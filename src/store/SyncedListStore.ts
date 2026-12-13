@@ -1,9 +1,9 @@
 import { newId } from './newId';
 import type { ApiFailure, CheckmeApi } from '../api/client';
-import { applyOp, type ListState } from './applyOp';
+import { amountFields, applyOp, type ListState } from './applyOp';
 import type { ListRecord, LocalDb, OutboxRecord } from './localDb';
 import { applyChanges, fromList, unknownServerState, type ServerState } from './serverState';
-import type { Item, ItemState, ListStore, ListView, Op, OpResult } from './types';
+import type { Amount, Item, ItemState, ListStore, ListView, Op, OpResult } from './types';
 
 export interface RetryOptions {
   /** First retry delay; doubles per failed pass. */
@@ -167,8 +167,8 @@ export class SyncedListStore implements ListStore {
     return view;
   }
 
-  add(name: string): Promise<OpResult> {
-    return this.apply({ opId: this.newId(), type: 'add', itemId: this.newId(), name });
+  add(name: string, amount?: Amount): Promise<OpResult> {
+    return this.apply({ opId: this.newId(), type: 'add', itemId: this.newId(), name, ...amountFields(amount) });
   }
 
   rename(itemId: string, name: string): Promise<OpResult> {
@@ -177,6 +177,10 @@ export class SyncedListStore implements ListStore {
 
   setState(itemId: string, state: ItemState): Promise<OpResult> {
     return this.apply({ opId: this.newId(), type: 'setState', itemId, state });
+  }
+
+  setQuantity(itemId: string, amount: Amount | null): Promise<OpResult> {
+    return this.apply({ opId: this.newId(), type: 'setQuantity', itemId, ...amountFields(amount) });
   }
 
   remove(itemId: string): Promise<OpResult> {

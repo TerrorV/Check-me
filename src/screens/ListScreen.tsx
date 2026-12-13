@@ -16,6 +16,7 @@ import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import { useListStore } from '../store/StoreContext';
 import type { Item, ListView } from '../store/types';
 import { AddField } from './AddField';
+import { formatAmount } from './amount';
 import { EditItemDialog } from './EditItemDialog';
 
 function newestFirst(a: Item, b: Item): number {
@@ -30,6 +31,7 @@ interface ItemRowProps {
 
 function ItemRow({ item, onToggle, onEdit }: ItemRowProps) {
   const done = item.state === 'done';
+  const amount = formatAmount(item);
   return (
     <ListItem
       disablePadding
@@ -42,7 +44,18 @@ function ItemRow({ item, onToggle, onEdit }: ItemRowProps) {
       <ListItemButton role="checkbox" aria-checked={done} onClick={() => onToggle(item)}>
         <ListItemIcon>{done ? <CheckBoxRounded /> : <CheckBoxOutlineBlankRounded />}</ListItemIcon>
         <ListItemText
-          primary={item.name}
+          primary={
+            amount === null ? (
+              item.name
+            ) : (
+              <>
+                {item.name}{' '}
+                <Typography component="span" variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                  {amount}
+                </Typography>
+              </>
+            )
+          }
           slotProps={{
             primary: done ? { sx: { textDecoration: 'line-through', color: 'text.secondary' } } : undefined,
           }}
@@ -81,8 +94,11 @@ export function ListScreen({ list }: { readonly list: ListView }) {
 
       <AddField
         doneItems={done}
-        onAdd={(name) => void store.add(name)}
-        onPutBack={(item) => void store.setState(item.id, 'outstanding')}
+        onAdd={(name, amount) => void store.add(name, amount)}
+        onPutBack={(item, amount) =>
+          // With an amount, an add of the same name puts it back and sets the amount in one op (rule 4).
+          void (amount === undefined ? store.setState(item.id, 'outstanding') : store.add(item.name, amount))
+        }
         onSearchingChange={setSearching}
       />
 
@@ -114,6 +130,7 @@ export function ListScreen({ list }: { readonly list: ListView }) {
           key={editing.id}
           item={editing}
           onRename={(name) => store.rename(editing.id, name)}
+          onSetQuantity={(amount) => store.setQuantity(editing.id, amount)}
           onRemove={() => {
             void store.remove(editing.id);
             setEditingId(null);

@@ -72,6 +72,25 @@ export class FakeEventStream implements EventStream {
   }
 }
 
+/** Kind of the one change an op records (api-v2.md rules 1 and 4). */
+function changeKind(op: Op, before: Item | undefined, after: Item): ChangeDto['kind'] {
+  switch (op.type) {
+    case 'add':
+      if (before === undefined) {
+        return 'added';
+      }
+      return before.state !== after.state ? 'stateChanged' : 'quantityChanged';
+    case 'rename':
+      return 'renamed';
+    case 'setState':
+      return 'stateChanged';
+    case 'setQuantity':
+      return 'quantityChanged';
+    case 'remove':
+      return 'removed';
+  }
+}
+
 export class FakeCheckmeServer {
   readonly baseUrl = 'http://checkme.test';
   /** False: every call fails like a dropped connection. */
@@ -279,18 +298,9 @@ export class FakeCheckmeServer {
     list.results.set(op.opId, result);
     list.state = after;
     if (after !== before) {
-      const kind: ChangeDto['kind'] =
-        op.type === 'add'
-          ? result.status === 'merged'
-            ? 'stateChanged'
-            : 'added'
-          : op.type === 'rename'
-            ? 'renamed'
-            : op.type === 'setState'
-              ? 'stateChanged'
-              : 'removed';
       const item =
         after.items.find((x) => x.id === result.itemId) ?? (before.items.find((x) => x.id === result.itemId) as Item);
+      const kind = changeKind(op, before.items.find((x) => x.id === result.itemId), item);
       list.changes.push({ changeId: `${before.id}:${after.version}`, version: after.version, kind, item, at });
     }
     return result;

@@ -1,6 +1,6 @@
 import { newId } from './newId';
-import { applyOp, emptyListState, type ListState } from './applyOp';
-import type { Item, ItemState, ListStore, ListView, Op, OpResult } from './types';
+import { amountFields, applyOp, emptyListState, type ListState } from './applyOp';
+import type { Amount, Item, ItemState, ListStore, ListView, Op, OpResult } from './types';
 
 export interface MemoryListStoreOptions {
   /** Lists the store starts with, e.g. in tests. */
@@ -53,8 +53,8 @@ export class MemoryListStore implements ListStore {
     return this.select(id);
   }
 
-  add(name: string): Promise<OpResult> {
-    return this.apply({ opId: this.newId(), type: 'add', itemId: this.newId(), name });
+  add(name: string, amount?: Amount): Promise<OpResult> {
+    return this.apply({ opId: this.newId(), type: 'add', itemId: this.newId(), name, ...amountFields(amount) });
   }
 
   rename(itemId: string, name: string): Promise<OpResult> {
@@ -63,6 +63,10 @@ export class MemoryListStore implements ListStore {
 
   setState(itemId: string, state: ItemState): Promise<OpResult> {
     return this.apply({ opId: this.newId(), type: 'setState', itemId, state });
+  }
+
+  setQuantity(itemId: string, amount: Amount | null): Promise<OpResult> {
+    return this.apply({ opId: this.newId(), type: 'setQuantity', itemId, ...amountFields(amount) });
   }
 
   remove(itemId: string): Promise<OpResult> {

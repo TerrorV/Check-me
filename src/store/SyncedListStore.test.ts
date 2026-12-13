@@ -155,6 +155,40 @@ describe('SyncedListStore with a fake server', () => {
     expect(store.status().pendingOps).toBe(0);
   });
 
+  it('sends amounts and takes the amount another client sets, keeping a queued amount on top', async () => {
+    const { server, start, fireRetry } = setup();
+    server.seed(listId, ['milk', 'flour']);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+    const [milk, flour] = (store.getList()?.items ?? []).map((x) => x.id);
+    const amounts = (items: readonly { name: string; quantity?: number; unit?: string }[] = []) =>
+      items.map((x) => `${x.name}${x.quantity === undefined ? '' : ` ${x.quantity}${x.unit === undefined ? '' : ` ${x.unit}`}`}`);
+
+    await store.add('eggs', { quantity: 6, unit: 'pcs' });
+    await store.idle();
+    expect(amounts(server.items(listId))).toEqual(['milk', 'flour', 'eggs 6 pcs']);
+
+    server.fail('POST', /\/ops$/, 503, { times: 100 });
+    await store.setQuantity(flour, { quantity: 500, unit: 'g' }); // queued
+    server.apply(listId, [
+      { opId: crypto.randomUUID(), type: 'setQuantity', itemId: milk, quantity: 2, unit: 'l' },
+      { opId: crypto.randomUUID(), type: 'setQuantity', itemId: flour, quantity: 1, unit: 'kg' },
+    ]);
+    await store.sync();
+    expect(amounts(store.getList()?.items)).toEqual(['milk 2 l', 'flour 500 g', 'eggs 6 pcs']);
+
+    server.clearFaults();
+    await fireRetry(store);
+    expect(amounts(server.items(listId))).toEqual(['milk 2 l', 'flour 500 g', 'eggs 6 pcs']);
+    expect(amounts(store.getList()?.items)).toEqual(['milk 2 l', 'flour 500 g', 'eggs 6 pcs']);
+
+    await store.setQuantity(milk, null);
+    await store.idle();
+    expect(amounts(server.items(listId))).toEqual(['milk', 'flour 500 g', 'eggs 6 pcs']);
+    expect(store.status().pendingOps).toBe(0);
+  });
+
   it('on 410 refetches the list and re-applies the outbox', async () => {
     const { server, start, fireRetry } = setup();
     server.seed(listId, ['milk']);

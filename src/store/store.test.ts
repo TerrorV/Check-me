@@ -62,6 +62,52 @@ describe('applyOp (api-v2.md rules)', () => {
   });
 });
 
+describe('applyOp: quantity and unit (api-v2.md rule 4, setQuantity)', () => {
+  const flour: Item = { ...milk, id: 'i-flour', name: 'flour', quantity: 1, unit: 'kg' };
+
+  it('adds an item with an amount', () => {
+    const { list } = applyOp(state([]), { opId: 'o', type: 'add', itemId: 'n', name: 'flour', quantity: 0.5, unit: 'kg' }, now);
+    expect(list.items).toEqual([{ id: 'n', name: 'flour', state: 'outstanding', quantity: 0.5, unit: 'kg', updatedAt: now }]);
+  });
+
+  it('lets an add of the same name replace the amount, and keeps it when the add has none', () => {
+    const start = state([flour]);
+    const replaced = applyOp(start, { opId: 'o', type: 'add', itemId: 'n', name: 'FLOUR', quantity: 3 }, now);
+    expect(replaced.result).toEqual({ opId: 'o', status: 'merged', itemId: 'i-flour' });
+    expect(replaced.list.items).toEqual([{ ...flour, quantity: 3, unit: undefined, updatedAt: now }]);
+    expect(replaced.list.items[0]).not.toHaveProperty('unit');
+    expect(replaced.list.version).toBe(1);
+
+    const same = applyOp(start, { opId: 'o', type: 'add', itemId: 'n', name: 'flour', quantity: 1, unit: 'kg' }, now);
+    expect(same.list).toBe(start);
+    expect(applyOp(start, { opId: 'o', type: 'add', itemId: 'n', name: 'flour' }, now).list).toBe(start);
+  });
+
+  it('revives a done item and sets its amount in one change', () => {
+    const { list, result } = applyOp(state([tea]), { opId: 'o', type: 'add', itemId: 'n', name: 'tea', quantity: 2, unit: 'pcs' }, now);
+    expect(result.status).toBe('merged');
+    expect(list.items).toEqual([{ ...tea, state: 'outstanding', quantity: 2, unit: 'pcs', updatedAt: now }]);
+    expect(list.version).toBe(1);
+  });
+
+  it('sets, changes and clears the amount; the same amount is a noop', () => {
+    const set = applyOp(state([milk]), { opId: 'o', type: 'setQuantity', itemId: 'i-milk', quantity: 2, unit: 'l' }, now);
+    expect(set.result.status).toBe('applied');
+    expect(set.list.items[0]).toMatchObject({ quantity: 2, unit: 'l', updatedAt: now });
+
+    const same = applyOp(set.list, { opId: 'p', type: 'setQuantity', itemId: 'i-milk', quantity: 2, unit: 'l' }, now);
+    expect(same.result.status).toBe('noop');
+    expect(same.list).toBe(set.list);
+
+    const cleared = applyOp(set.list, { opId: 'q', type: 'setQuantity', itemId: 'i-milk' }, now);
+    expect(cleared.result.status).toBe('applied');
+    expect(cleared.list.items[0]).not.toHaveProperty('quantity');
+    expect(cleared.list.items[0]).not.toHaveProperty('unit');
+
+    expect(applyOp(state([]), { opId: 'r', type: 'setQuantity', itemId: 'i-milk', quantity: 1 }, now).result.reason).toBe('not_found');
+  });
+});
+
 describe('MemoryListStore', () => {
   it('notifies subscribers only when the open list changes', async () => {
     const store = new MemoryListStore({ lists: [{ id: 'l', items: [milk] }] });

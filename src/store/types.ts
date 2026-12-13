@@ -4,6 +4,15 @@
 export type ItemState = 'outstanding' | 'done';
 export type Unit = 'pcs' | 'g' | 'kg' | 'ml' | 'l';
 
+/** Units in the order the picker offers them (api-v2.md `Unit`). */
+export const units: readonly Unit[] = ['pcs', 'g', 'kg', 'ml', 'l'];
+
+/** An item's optional amount: `quantity` > 0 with at most 3 decimals; `unit` requires `quantity` (api-v2.md). */
+export interface Amount {
+  readonly quantity: number;
+  readonly unit?: Unit;
+}
+
 export interface Item {
   readonly id: string;
   readonly name: string;
@@ -21,9 +30,18 @@ export interface ListView {
 }
 
 export type Op =
-  | { readonly opId: string; readonly type: 'add'; readonly itemId: string; readonly name: string }
+  | {
+      readonly opId: string;
+      readonly type: 'add';
+      readonly itemId: string;
+      readonly name: string;
+      readonly quantity?: number;
+      readonly unit?: Unit;
+    }
   | { readonly opId: string; readonly type: 'rename'; readonly itemId: string; readonly name: string }
   | { readonly opId: string; readonly type: 'setState'; readonly itemId: string; readonly state: ItemState }
+  /** Both absent clears the amount. */
+  | { readonly opId: string; readonly type: 'setQuantity'; readonly itemId: string; readonly quantity?: number; readonly unit?: Unit }
   | { readonly opId: string; readonly type: 'remove'; readonly itemId: string };
 
 export type OpStatus = 'applied' | 'duplicate' | 'merged' | 'noop' | 'rejected';
@@ -48,8 +66,11 @@ export interface ListStore {
   open(listId: string): Promise<ListView>;
   /** Create a new empty list and make it the current one. */
   create(): Promise<ListView>;
-  add(name: string): Promise<OpResult>;
+  /** Adds an item, optionally with an amount; a live item with the same name takes the amount instead (rule 4). */
+  add(name: string, amount?: Amount): Promise<OpResult>;
   rename(itemId: string, name: string): Promise<OpResult>;
   setState(itemId: string, state: ItemState): Promise<OpResult>;
+  /** Sets an item's amount; null clears it. */
+  setQuantity(itemId: string, amount: Amount | null): Promise<OpResult>;
   remove(itemId: string): Promise<OpResult>;
 }

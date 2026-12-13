@@ -1,4 +1,4 @@
-import { maxNameLength, type Item, type Op, type OpResult } from './types';
+import { maxNameLength, type Amount, type Item, type Op, type OpResult } from './types';
 
 /** List state including removed item IDs, which never come back (api-v2.md rule 6). */
 export interface ListState {
@@ -14,6 +14,26 @@ export function emptyListState(id: string): ListState {
 
 export function normalizeName(name: string): string {
   return name.trim();
+}
+
+/** Op/item fields for an amount: none for no amount, `unit` only when there is one. */
+export function amountFields(amount: Amount | null | undefined): { quantity?: number; unit?: Amount['unit'] } {
+  if (amount === null || amount === undefined) {
+    return {};
+  }
+  return amount.unit === undefined ? { quantity: amount.quantity } : { quantity: amount.quantity, unit: amount.unit };
+}
+
+/** The item with `amount` in place of its own (absent fields are left out, as the API does). */
+function withAmount(item: Item, amount: Amount | undefined): Item {
+  const rest: { -readonly [K in keyof Item]: Item[K] } = { ...item };
+  delete rest.quantity;
+  delete rest.unit;
+  return { ...rest, ...amountFields(amount) };
+}
+
+function amountOf(source: { readonly quantity?: number; readonly unit?: Amount['unit'] }): Amount | undefined {
+  return source.quantity === undefined ? undefined : { quantity: source.quantity, unit: source.unit };
 }
 
 function sameName(a: string, b: string): boolean {
@@ -38,15 +58,22 @@ export function applyOp(list: ListState, op: Op, now: string): { list: ListState
     if (list.removedIds.has(op.itemId) || list.items.some((x) => x.id === op.itemId)) {
       return { list, result: result('duplicate') };
     }
+    const amount = amountOf(op);
     const existing = list.items.find((x) => sameName(x.name, name));
     if (existing !== undefined) {
-      if (existing.state === 'outstanding') {
+      // Rule 4: a done item comes back; a given amount replaces the item's own.
+      const newAmount = amount !== undefined && (existing.quantity !== amount.quantity || existing.unit !== amount.unit);
+      if (existing.state === 'outstanding' && !newAmount) {
         return { list, result: result('merged', existing.id) };
       }
-      const revived: Item = { ...existing, state: 'outstanding', updatedAt: now };
-      return { list: bump(replace(revived)), result: result('merged', existing.id) };
+      const merged: Item = {
+        ...(newAmount ? withAmount(existing, amount) : existing),
+        state: 'outstanding',
+        updatedAt: now,
+      };
+      return { list: bump(replace(merged)), result: result('merged', existing.id) };
     }
-    const item: Item = { id: op.itemId, name, state: 'outstanding', updatedAt: now };
+    const item: Item = { id: op.itemId, name, state: 'outstanding', ...amountFields(amount), updatedAt: now };
     return { list: bump([...list.items, item]), result: result('applied') };
   }
 
@@ -74,6 +101,12 @@ export function applyOp(list: ListState, op: Op, now: string): { list: ListState
         return { list, result: result('noop') };
       }
       return { list: bump(replace({ ...item, state: op.state, updatedAt: now })), result: result('applied') };
+    }
+    case 'setQuantity': {
+      if (op.quantity === item.quantity && op.unit === item.unit) {
+        return { list, result: result('noop') };
+      }
+      return { list: bump(replace({ ...withAmount(item, amountOf(op)), updatedAt: now })), result: result('applied') };
     }
     case 'remove': {
       const removedIds = new Set(list.removedIds).add(item.id);
