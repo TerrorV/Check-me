@@ -1,7 +1,9 @@
 // In-memory Checkme v2 API (docs/api-v2.md in Checkme.API) behind a fetch function, for store tests.
 // Op rules come from applyOp, the same copy the client uses; the server adds opId dedupe, the
-// change log with `410`, and switches to go offline, fail calls or lose responses.
+// change log with `410`, switches to go offline, fail calls or lose responses, and a fake event
+// stream (`connectStream`) that sends `version` on connect and after every change.
 import type { ChangeDto, ListDto, OpDto, OpResultDto } from '../api/client';
+import type { EventStream } from '../store/LiveUpdates';
 import { applyOp, emptyListState, type ListState } from '../store/applyOp';
 import type { Item, Op } from '../store/types';
 
@@ -36,6 +38,40 @@ function problem(status: number, title: string, headers?: Record<string, string>
   return json(status, { status, title }, headers);
 }
 
+/** Stands in for EventSource. Events are delivered in a later microtask, like a network would. */
+export class FakeEventStream implements EventStream {
+  /** 0 connecting, 1 open, 2 closed (EventSource.readyState). */
+  readyState = 0;
+  private readonly listeners = new Map<string, Set<(event: Event) => void>>();
+
+  constructor(
+    readonly url: string,
+    private readonly onClose: (stream: FakeEventStream) => void,
+  ) {}
+
+  addEventListener(type: string, listener: (event: Event) => void): void {
+    const set = this.listeners.get(type) ?? new Set();
+    set.add(listener);
+    this.listeners.set(type, set);
+  }
+
+  close(): void {
+    this.readyState = 2;
+    this.onClose(this);
+  }
+
+  /** Sends one event as the server would; a closed stream gets nothing. */
+  emit(type: string, data?: string): void {
+    if (this.readyState === 2) {
+      return;
+    }
+    const event = data === undefined ? new Event(type) : new MessageEvent(type, { data });
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(event);
+    }
+  }
+}
+
 export class FakeCheckmeServer {
   readonly baseUrl = 'http://checkme.test';
   /** False: every call fails like a dropped connection. */
@@ -45,6 +81,48 @@ export class FakeCheckmeServer {
   private readonly faults: Fault[] = [];
   private readonly lost: { method: string; path: RegExp; remaining: number }[] = [];
   private clock = Date.parse('2026-12-13T12:00:00.000Z');
+  /** False: new event streams fail at once (like a `404`, a `429` or a proxy that refuses them). */
+  streamsUp = true;
+  /** Every stream URL a client asked for, in order. */
+  readonly streamUrls: string[] = [];
+  private readonly streams = new Set<FakeEventStream>();
+
+  /** Stands in for `new EventSource(url)`. */
+  readonly connectStream = (url: string): FakeEventStream => {
+    this.streamUrls.push(url);
+    const stream = new FakeEventStream(url, (s) => this.streams.delete(s));
+    queueMicrotask(() => {
+      const listId = /\/api\/v2\/lists\/([^/]+)\/events$/.exec(new URL(url).pathname)?.[1];
+      const list = listId === undefined ? undefined : this.lists.get(decodeURIComponent(listId));
+      if (stream.readyState === 2) {
+        return;
+      }
+      if (!this.online || !this.streamsUp || list === undefined) {
+        stream.emit('error'); // as EventSource does after a non-200 answer: error, then closed
+        stream.readyState = 2;
+        return;
+      }
+      stream.readyState = 1;
+      this.streams.add(stream);
+      stream.emit('open');
+      stream.emit('version', JSON.stringify({ version: list.state.version }));
+    });
+    return stream;
+  };
+
+  /** Open streams (all lists). */
+  openStreams(): readonly FakeEventStream[] {
+    return [...this.streams];
+  }
+
+  /** The connection breaks: every open stream gets `error` (EventSource would then be reconnecting). */
+  dropStreams(): void {
+    for (const stream of this.streams) {
+      this.streams.delete(stream);
+      stream.readyState = 0;
+      stream.emit('error');
+    }
+  }
 
   /** A list that exists on the server, e.g. made by another browser. */
   seed(listId: string, names: readonly string[] = []): void {
@@ -61,7 +139,12 @@ export class FakeCheckmeServer {
     if (list === undefined) {
       throw new Error(`No list ${listId}`);
     }
-    return ops.map((op) => this.applyOne(list, op));
+    const before = list.state.version;
+    const results = ops.map((op) => this.applyOne(list, op));
+    if (list.state.version !== before) {
+      this.notify(listId);
+    }
+    return results;
   }
 
   items(listId: string): readonly Item[] {
@@ -147,7 +230,11 @@ export class FakeCheckmeServer {
       if (!Array.isArray(ops) || ops.length < 1 || ops.length > 100) {
         return problem(400, 'Bad Request');
       }
+      const before = list.state.version;
       const results = ops.map((op) => this.applyOne(list, op as Op));
+      if (list.state.version !== before) {
+        this.notify(parts[3]);
+      }
       return json(200, { version: list.state.version, results });
     }
     if (parts[4] === 'changes' && method === 'GET') {
@@ -161,6 +248,18 @@ export class FakeCheckmeServer {
       return json(200, { version: list.state.version, changes: list.changes.filter((c) => c.version > since) });
     }
     return problem(405, 'Method Not Allowed');
+  }
+
+  /** After a write that changed the list, like the real server: `version` to its open streams. */
+  private notify(listId: string): void {
+    const version = this.version(listId);
+    queueMicrotask(() => {
+      for (const stream of this.streams) {
+        if (stream.url.endsWith(`/lists/${listId}/events`)) {
+          stream.emit('version', JSON.stringify({ version }));
+        }
+      }
+    });
   }
 
   private listDto(listId: string): ListDto {

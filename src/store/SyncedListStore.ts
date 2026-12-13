@@ -112,6 +112,8 @@ export class SyncedListStore implements ListStore {
   private cancelRetry: (() => void) | null = null;
   private retryInMs: number | null = null;
   private closed = false;
+  /** Highest version the server reported per list (live updates, CM-033); only the open list's counts. */
+  private readonly reported = new Map<string, number>();
 
   constructor(options: SyncedListStoreOptions) {
     this.api = options.api;
@@ -186,8 +188,29 @@ export class SyncedListStore implements ListStore {
   }
 
   /**
+   * The server reports that a list is at `version` (event stream or poll, PLAN.md D6). Fetches
+   * changes when that is newer than what this browser holds. While a pass runs nothing starts: the
+   * pass may already bring the list up to date (e.g. the version our own ops made), and its end
+   * checks again.
+   */
+  onServerVersion(listId: string, version: number): void {
+    if (this.closed || !Number.isInteger(version)) {
+      return;
+    }
+    this.reported.set(listId, Math.max(version, this.reported.get(listId) ?? -1));
+    if (this.running === null && this.queued === null && this.behind()) {
+      void this.sync();
+    }
+  }
+
+  /** Version this browser holds for a list from the server; null when never fetched or unknown. */
+  serverVersion(listId: string): number | null {
+    return this.lists.get(listId)?.version ?? null;
+  }
+
+  /**
    * Runs a sync pass after the one in progress, if any, and resolves when it ends. Called on
-   * start, after every action and on `online`; CM-033 calls it when the server reports a new version.
+   * start, after every action, on `online`, on a poll tick and when the server reports a new version.
    */
   sync(): Promise<void> {
     if (this.closed) {
@@ -296,6 +319,13 @@ export class SyncedListStore implements ListStore {
       .finally(() => {
         if (this.running === pass) {
           this.running = null;
+        }
+        // A version reported during the pass that the pass did not reach. After a failed pass the
+        // scheduled retry catches up instead, so a dead server does not cause a busy loop.
+        // Once per report: a server that answers with an older version cannot start a loop.
+        if (this.running === null && this.queued === null && this.failures === 0 && this.behind()) {
+          this.reported.clear();
+          void this.sync();
         }
       });
     this.running = pass;
@@ -462,6 +492,14 @@ export class SyncedListStore implements ListStore {
     }
     // 404: nobody has written to this list yet; it stays empty until the first op creates it.
     return list.status === 404 ? { ok: true, state } : list;
+  }
+
+  /** True when the server reported a newer version of the open list than this browser holds. */
+  private behind(): boolean {
+    const id = this.currentId;
+    const reported = id === null ? undefined : this.reported.get(id);
+    const entry = id === null ? undefined : this.lists.get(id);
+    return reported !== undefined && entry !== undefined && reported > (entry.version ?? -1);
   }
 
   private scheduleRetry(ms: number): void {
