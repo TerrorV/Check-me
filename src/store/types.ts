@@ -1,5 +1,5 @@
 // Client-side model of a Checkme list, shaped after docs/api-v2.md in Checkme.API.
-// Screens talk only to `ListStore`; CM-031 ships an in-memory store, CM-032 swaps in the real one.
+// Screens talk only to `ListStore`: SyncedListStore in the app (IndexedDB + v2 API), MemoryListStore in tests.
 
 export type ItemState = 'outstanding' | 'done';
 export type Unit = 'pcs' | 'g' | 'kg' | 'ml' | 'l';

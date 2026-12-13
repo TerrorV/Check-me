@@ -1,0 +1,339 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { createCheckmeApi } from '../api/client';
+import { FakeCheckmeServer } from '../test/fakeServer';
+import { openLocalDb } from './localDb';
+import { SyncedListStore } from './SyncedListStore';
+
+const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
+let dbCount = 0;
+const open: SyncedListStore[] = [];
+
+interface Timer {
+  readonly ms: number;
+  readonly run: () => void;
+  cancelled: boolean;
+}
+
+/** A fake server and a factory for stores on one IndexedDB database; a new store is a page reload. */
+function setup() {
+  const server = new FakeCheckmeServer();
+  const dbName = `checkme-test-${++dbCount}`;
+  const connectivity = new EventTarget();
+  const timers: Timer[] = [];
+  const logged: string[] = [];
+  let ids = 0;
+
+  const start = (): SyncedListStore => {
+    const store = new SyncedListStore({
+      api: createCheckmeApi(server.baseUrl, server.fetch),
+      db: openLocalDb(dbName),
+      newId: () => `00000000-0000-4000-8000-${String(++ids + dbCount * 10_000).padStart(12, '0')}`,
+      retry: { baseMs: 100, maxMs: 1_000 },
+      setTimer: (run, ms) => {
+        const timer: Timer = { ms, run, cancelled: false };
+        timers.push(timer);
+        return () => {
+          timer.cancelled = true;
+        };
+      },
+      connectivity,
+      log: (message) => logged.push(message),
+    });
+    open.push(store);
+    return store;
+  };
+
+  /** Fires the scheduled retry and waits for the pass it starts. */
+  const fireRetry = async (store: SyncedListStore): Promise<void> => {
+    const timer = timers.filter((t) => !t.cancelled).at(-1);
+    if (timer === undefined) {
+      throw new Error('No retry scheduled');
+    }
+    timer.cancelled = true;
+    timer.run();
+    await store.idle();
+  };
+
+  const goOnline = async (store: SyncedListStore): Promise<void> => {
+    server.online = true;
+    connectivity.dispatchEvent(new Event('online'));
+    await store.idle();
+  };
+
+  const opsCalls = () => server.requests.filter((r) => r.method === 'POST' && r.path.endsWith('/ops'));
+
+  return { server, start, timers, logged, fireRetry, goOnline, opsCalls };
+}
+
+const names = (store: SyncedListStore) => store.getList()?.items.map((x) => `${x.name}${x.state === 'done' ? ' (done)' : ''}`);
+const serverNames = (server: FakeCheckmeServer, id = listId) =>
+  server.items(id).map((x) => `${x.name}${x.state === 'done' ? ' (done)' : ''}`);
+
+afterEach(async () => {
+  await Promise.all(open.splice(0).map((store) => store.close()));
+});
+
+describe('SyncedListStore with a fake server', () => {
+  it('offline add -> reload -> still shown -> online -> the server has it once', async () => {
+    const { server, start, goOnline, opsCalls } = setup();
+    server.seed(listId, ['milk']);
+    let store = start();
+    await store.open(listId);
+    await store.idle();
+    expect(names(store)).toEqual(['milk']);
+
+    server.online = false;
+    await store.add('eggs');
+    await store.idle();
+    expect(names(store)).toEqual(['milk', 'eggs']);
+    expect(store.status().pendingOps).toBe(1);
+
+    await store.close();
+    store = start(); // reload, still offline
+    await store.open(listId);
+    await store.idle();
+    expect(names(store)).toEqual(['milk', 'eggs']);
+    expect(store.status().pendingOps).toBe(1);
+
+    await goOnline(store);
+    expect(serverNames(server)).toEqual(['milk', 'eggs']);
+    expect(names(store)).toEqual(['milk', 'eggs']);
+    expect(store.status()).toEqual({ pendingOps: 0, failures: 0, retryInMs: null });
+
+    await store.close();
+    store = start(); // another reload: nothing is sent again
+    await store.open(listId);
+    await store.idle();
+    expect(opsCalls()).toHaveLength(1);
+    expect(serverNames(server)).toEqual(['milk', 'eggs']);
+    expect(names(store)).toEqual(['milk', 'eggs']);
+  });
+
+  it('resends an op whose response was lost and the server still applies it once', async () => {
+    const { server, start, fireRetry, opsCalls } = setup();
+    server.seed(listId);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+
+    server.loseResponse('POST', /\/ops$/);
+    await store.add('eggs');
+    await store.idle();
+    expect(store.status().pendingOps).toBe(1);
+
+    await fireRetry(store);
+    const [first, second] = opsCalls();
+    expect(second.body).toEqual(first.body);
+    expect(serverNames(server)).toEqual(['eggs']);
+    expect(names(store)).toEqual(['eggs']);
+    expect(store.status().pendingOps).toBe(0);
+  });
+
+  it('a server-side change arrives without losing a queued op', async () => {
+    const { server, start, fireRetry } = setup();
+    server.seed(listId, ['milk']);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+    const milk = store.getList()?.items[0].id as string;
+
+    server.fail('POST', /\/ops$/, 503, { times: 100 });
+    await store.add('eggs'); // queued: the server refuses ops for now
+    server.apply(listId, [
+      { opId: crypto.randomUUID(), type: 'add', itemId: crypto.randomUUID(), name: 'bread' },
+      { opId: crypto.randomUUID(), type: 'setState', itemId: milk, state: 'done' },
+    ]);
+    await store.sync(); // fetches the other client's changes
+    expect(names(store)).toEqual(['milk (done)', 'bread', 'eggs']);
+    expect(store.status().pendingOps).toBe(1);
+    expect(serverNames(server)).toEqual(['milk (done)', 'bread']);
+
+    server.clearFaults();
+    await fireRetry(store);
+    expect(serverNames(server)).toEqual(['milk (done)', 'bread', 'eggs']);
+    expect(names(store)).toEqual(['milk (done)', 'bread', 'eggs']);
+    expect(store.status().pendingOps).toBe(0);
+  });
+
+  it('on 410 refetches the list and re-applies the outbox', async () => {
+    const { server, start, fireRetry } = setup();
+    server.seed(listId, ['milk']);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+
+    server.fail('POST', /\/ops$/, 503, { times: 100 });
+    await store.add('eggs');
+    await store.idle();
+    server.apply(listId, [{ opId: crypto.randomUUID(), type: 'add', itemId: crypto.randomUUID(), name: 'bread' }]);
+    server.trimLog(listId);
+    server.requests.length = 0;
+
+    await store.sync();
+    expect(server.requests.map((r) => `${r.method} ${r.path.replace(listId, 'L')}`)).toEqual([
+      'POST /api/v2/lists/L/ops',
+      'GET /api/v2/lists/L/changes?since=1',
+      'GET /api/v2/lists/L',
+    ]);
+    expect(names(store)).toEqual(['milk', 'bread', 'eggs']);
+    expect(store.status().pendingOps).toBe(1);
+
+    server.clearFaults();
+    await fireRetry(store);
+    expect(serverNames(server)).toEqual(['milk', 'bread', 'eggs']);
+    expect(store.getList()?.version).toBe(server.version(listId));
+  });
+
+  it('replays the queue in order, at most 100 ops per call', async () => {
+    const { server, start, goOnline, opsCalls } = setup();
+    server.seed(listId, ['milk']);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+    const milk = store.getList()?.items[0].id as string;
+
+    server.online = false;
+    await store.setState(milk, 'done');
+    await store.rename(milk, 'oat milk');
+    await store.setState(milk, 'outstanding');
+    for (let i = 0; i < 147; i += 1) {
+      await store.add(`item ${i}`);
+    }
+    await store.remove(milk);
+    await store.idle();
+
+    await goOnline(store);
+    expect(opsCalls().map((c) => (c.body as { ops: unknown[] }).ops.length)).toEqual([100, 51]);
+    const sent = opsCalls().flatMap((c) => (c.body as { ops: { type: string }[] }).ops.map((op) => op.type));
+    expect(sent.slice(0, 3)).toEqual(['setState', 'rename', 'setState']);
+    expect(sent.at(-1)).toBe('remove');
+    expect(server.items(listId)).toHaveLength(147);
+    expect(server.items(listId).some((x) => x.id === milk)).toBe(false);
+    expect(store.getList()?.items).toEqual(server.items(listId));
+  });
+
+  it('on 400 sends ops one by one and drops only the op the server refuses', async () => {
+    const { server, start, goOnline, opsCalls, logged } = setup();
+    server.seed(listId);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+
+    server.online = false;
+    await store.add('bad');
+    await store.add('good');
+    await store.idle();
+    server.fail('POST', /\/ops$/, 400, { times: 2 }); // the batch, then the first op alone
+    await goOnline(store);
+
+    expect(opsCalls().map((c) => (c.body as { ops: { name: string }[] }).ops.map((op) => op.name))).toEqual([
+      ['bad', 'good'],
+      ['bad'],
+      ['good'],
+    ]);
+    expect(serverNames(server)).toEqual(['good']);
+    expect(names(store)).toEqual(['good']);
+    expect(store.status().pendingOps).toBe(0);
+    expect(logged.some((m) => m.includes('dropping it'))).toBe(true);
+  });
+
+  it('retries with exponential backoff and honours Retry-After', async () => {
+    const { server, start, timers, fireRetry } = setup();
+    server.seed(listId);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+
+    server.online = false;
+    await store.add('eggs');
+    await store.idle();
+    await fireRetry(store);
+    await fireRetry(store);
+    await fireRetry(store);
+    await fireRetry(store);
+    await fireRetry(store);
+    expect(timers.map((t) => t.ms)).toEqual([100, 200, 400, 800, 1_000, 1_000]);
+
+    server.online = true;
+    server.fail('POST', /\/ops$/, 429, { retryAfter: '5' });
+    await fireRetry(store);
+    expect(store.status()).toEqual({ pendingOps: 1, failures: 7, retryInMs: 5_000 });
+
+    await fireRetry(store);
+    expect(store.status()).toEqual({ pendingOps: 0, failures: 0, retryInMs: null });
+    expect(serverNames(server)).toEqual(['eggs']);
+  });
+
+  it('creates a new list on the server once it can, even if made offline', async () => {
+    const { server, start, goOnline } = setup();
+    server.online = false;
+    let store = start();
+    const created = await store.create();
+    await store.add('milk');
+    await store.idle();
+    await store.close();
+
+    store = start();
+    await store.open(created.id);
+    expect(names(store)).toEqual(['milk']);
+    await goOnline(store);
+    expect(server.has(created.id)).toBe(true);
+    expect(serverNames(server, created.id)).toEqual(['milk']);
+  });
+
+  it('a list from a link the server does not know stays empty until its first op creates it', async () => {
+    const { server, start } = setup();
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+    expect(names(store)).toEqual([]);
+    expect(server.has(listId)).toBe(false);
+
+    await store.add('milk');
+    await store.idle();
+    expect(server.has(listId)).toBe(true);
+    expect(serverNames(server)).toEqual(['milk']);
+    expect(names(store)).toEqual(['milk']);
+  });
+
+  it('shows the server outcome when it rejects a queued op', async () => {
+    const { server, start, goOnline, logged } = setup();
+    server.seed(listId, ['milk']);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+    const milk = store.getList()?.items[0].id as string;
+
+    server.online = false;
+    await store.rename(milk, 'tea');
+    expect(names(store)).toEqual(['tea']);
+    server.online = true;
+    server.apply(listId, [{ opId: crypto.randomUUID(), type: 'add', itemId: crypto.randomUUID(), name: 'Tea' }]);
+    server.online = false;
+
+    await goOnline(store);
+    expect(names(store)).toEqual(['milk', 'Tea']);
+    expect(store.status().pendingOps).toBe(0);
+    expect(logged.some((m) => m.startsWith('server rejected op'))).toBe(true);
+  });
+
+  it('keeps ops of another list in the outbox and sends them on start', async () => {
+    const { server, start, goOnline } = setup();
+    const otherId = '9b2f3c1e-6d4a-4e8b-9f10-2a3b4c5d6e7f';
+    server.seed(listId);
+    server.seed(otherId);
+    server.online = false;
+    let store = start();
+    await store.open(otherId);
+    await store.add('nails');
+    await store.open(listId);
+    await store.idle();
+    await store.close();
+
+    store = start();
+    await store.open(listId);
+    await goOnline(store);
+    expect(serverNames(server, otherId)).toEqual(['nails']);
+    expect(store.status().pendingOps).toBe(0);
+  });
+});

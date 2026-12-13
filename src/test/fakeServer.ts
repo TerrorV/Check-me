@@ -1,0 +1,199 @@
+// In-memory Checkme v2 API (docs/api-v2.md in Checkme.API) behind a fetch function, for store tests.
+// Op rules come from applyOp, the same copy the client uses; the server adds opId dedupe, the
+// change log with `410`, and switches to go offline, fail calls or lose responses.
+import type { ChangeDto, ListDto, OpDto, OpResultDto } from '../api/client';
+import { applyOp, emptyListState, type ListState } from '../store/applyOp';
+import type { Item, Op } from '../store/types';
+
+interface ServerList {
+  state: ListState;
+  changes: ChangeDto[];
+  /** Changes up to this version were trimmed from the log. */
+  trimmedThrough: number;
+  results: Map<string, OpResultDto>;
+}
+
+interface Fault {
+  readonly method: string;
+  readonly path: RegExp;
+  readonly status: number;
+  readonly retryAfter?: string;
+  remaining: number;
+}
+
+export interface RecordedCall {
+  readonly method: string;
+  readonly path: string;
+  readonly body?: unknown;
+}
+
+function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
+  const contentType = status >= 400 ? 'application/problem+json' : 'application/json';
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': contentType, ...headers } });
+}
+
+function problem(status: number, title: string, headers?: Record<string, string>): Response {
+  return json(status, { status, title }, headers);
+}
+
+export class FakeCheckmeServer {
+  readonly baseUrl = 'http://checkme.test';
+  /** False: every call fails like a dropped connection. */
+  online = true;
+  readonly requests: RecordedCall[] = [];
+  private readonly lists = new Map<string, ServerList>();
+  private readonly faults: Fault[] = [];
+  private readonly lost: { method: string; path: RegExp; remaining: number }[] = [];
+  private clock = Date.parse('2026-12-13T12:00:00.000Z');
+
+  /** A list that exists on the server, e.g. made by another browser. */
+  seed(listId: string, names: readonly string[] = []): void {
+    this.lists.set(listId, { state: emptyListState(listId), changes: [], trimmedThrough: 0, results: new Map() });
+    this.apply(
+      listId,
+      names.map((name) => ({ opId: crypto.randomUUID(), type: 'add', itemId: crypto.randomUUID(), name })),
+    );
+  }
+
+  /** Another client changes the list. */
+  apply(listId: string, ops: readonly Op[]): OpResultDto[] {
+    const list = this.lists.get(listId);
+    if (list === undefined) {
+      throw new Error(`No list ${listId}`);
+    }
+    return ops.map((op) => this.applyOne(list, op));
+  }
+
+  items(listId: string): readonly Item[] {
+    return this.lists.get(listId)?.state.items ?? [];
+  }
+
+  has(listId: string): boolean {
+    return this.lists.has(listId);
+  }
+
+  version(listId: string): number {
+    return this.lists.get(listId)?.state.version ?? -1;
+  }
+
+  /** Drops the whole change log, so older `since` values get `410`. */
+  trimLog(listId: string): void {
+    const list = this.lists.get(listId);
+    if (list !== undefined) {
+      list.changes = [];
+      list.trimmedThrough = list.state.version;
+    }
+  }
+
+  /** The next `times` matching calls answer `status`. */
+  fail(method: string, path: RegExp, status: number, options: { times?: number; retryAfter?: string } = {}): void {
+    this.faults.push({ method, path, status, retryAfter: options.retryAfter, remaining: options.times ?? 1 });
+  }
+
+  clearFaults(): void {
+    this.faults.length = 0;
+  }
+
+  /** The next matching call is carried out, but its response never reaches the client. */
+  loseResponse(method: string, path: RegExp, times = 1): void {
+    this.lost.push({ method, path, remaining: times });
+  }
+
+  readonly fetch = async (input: Request): Promise<Response> => {
+    const url = new URL(input.url);
+    const text = await input.text();
+    const body: unknown = text === '' ? undefined : JSON.parse(text);
+    const call: RecordedCall = { method: input.method, path: `${url.pathname}${url.search}`, body };
+    if (!this.online) {
+      throw new TypeError('Failed to fetch');
+    }
+    this.requests.push(call);
+    const fault = this.faults.find((f) => f.remaining > 0 && f.method === call.method && f.path.test(call.path));
+    if (fault !== undefined) {
+      fault.remaining -= 1;
+      return problem(fault.status, 'injected', fault.retryAfter === undefined ? {} : { 'Retry-After': fault.retryAfter });
+    }
+    const response = this.handle(call.method, url, body);
+    const lost = this.lost.find((l) => l.remaining > 0 && l.method === call.method && l.path.test(call.path));
+    if (lost !== undefined) {
+      lost.remaining -= 1;
+      throw new TypeError('Failed to fetch');
+    }
+    return response;
+  };
+
+  private handle(method: string, url: URL, body: unknown): Response {
+    const parts = url.pathname.split('/').filter(Boolean); // api, v2, lists, {id}, ...
+    if (parts[0] !== 'api' || parts[1] !== 'v2' || parts[2] !== 'lists') {
+      return problem(404, 'Not Found');
+    }
+    if (parts.length === 3 && method === 'POST') {
+      const id = (body as { id?: string } | undefined)?.id ?? crypto.randomUUID();
+      if (this.lists.has(id)) {
+        return problem(409, 'Conflict');
+      }
+      this.seed(id);
+      return json(201, this.listDto(id), { Location: `/api/v2/lists/${id}` });
+    }
+    const list = this.lists.get(parts[3]);
+    if (list === undefined) {
+      return problem(404, 'Not Found');
+    }
+    if (parts.length === 4 && method === 'GET') {
+      return json(200, this.listDto(parts[3]));
+    }
+    if (parts[4] === 'ops' && method === 'POST') {
+      const ops = (body as { ops?: OpDto[] } | undefined)?.ops;
+      if (!Array.isArray(ops) || ops.length < 1 || ops.length > 100) {
+        return problem(400, 'Bad Request');
+      }
+      const results = ops.map((op) => this.applyOne(list, op as Op));
+      return json(200, { version: list.state.version, results });
+    }
+    if (parts[4] === 'changes' && method === 'GET') {
+      const since = Number(url.searchParams.get('since'));
+      if (!url.searchParams.has('since') || !Number.isInteger(since) || since < 0) {
+        return problem(400, 'Bad Request');
+      }
+      if (since < list.trimmedThrough) {
+        return problem(410, 'Gone');
+      }
+      return json(200, { version: list.state.version, changes: list.changes.filter((c) => c.version > since) });
+    }
+    return problem(405, 'Method Not Allowed');
+  }
+
+  private listDto(listId: string): ListDto {
+    const { state } = this.lists.get(listId) as ServerList;
+    return { id: listId, version: state.version, items: [...state.items] };
+  }
+
+  private applyOne(list: ServerList, op: Op): OpResultDto {
+    const seen = list.results.get(op.opId);
+    if (seen !== undefined) {
+      return { ...seen, status: 'duplicate' };
+    }
+    this.clock += 1000;
+    const at = new Date(this.clock).toISOString();
+    const before = list.state;
+    const { list: after, result } = applyOp(before, op, at);
+    list.results.set(op.opId, result);
+    list.state = after;
+    if (after !== before) {
+      const kind: ChangeDto['kind'] =
+        op.type === 'add'
+          ? result.status === 'merged'
+            ? 'stateChanged'
+            : 'added'
+          : op.type === 'rename'
+            ? 'renamed'
+            : op.type === 'setState'
+              ? 'stateChanged'
+              : 'removed';
+      const item =
+        after.items.find((x) => x.id === result.itemId) ?? (before.items.find((x) => x.id === result.itemId) as Item);
+      list.changes.push({ changeId: `${before.id}:${after.version}`, version: after.version, kind, item, at });
+    }
+    return result;
+  }
+}

@@ -1,3 +1,4 @@
+import { newId } from './newId';
 import { applyOp, emptyListState, type ListState } from './applyOp';
 import type { Item, ItemState, ListStore, ListView, Op, OpResult } from './types';
 
@@ -10,7 +11,7 @@ export interface MemoryListStoreOptions {
 
 /**
  * Keeps lists in memory only. Opening an unknown ID starts that list empty, the way an
- * offline-first store shows a list before its first fetch. Replaced by the real store in CM-032.
+ * offline-first store shows a list before its first fetch. Used in component tests; the app runs SyncedListStore.
  */
 export class MemoryListStore implements ListStore {
   private readonly lists = new Map<string, ListState>();
@@ -21,7 +22,7 @@ export class MemoryListStore implements ListStore {
   private view: ListView | null = null;
 
   constructor(options: MemoryListStoreOptions = {}) {
-    this.newId = options.newId ?? (() => crypto.randomUUID());
+    this.newId = options.newId ?? newId;
     this.now = options.now ?? (() => new Date().toISOString());
     for (const list of options.lists ?? []) {
       this.lists.set(list.id, { ...emptyListState(list.id), items: list.items });

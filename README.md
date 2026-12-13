@@ -12,7 +12,8 @@ React + TypeScript + Vite client for Checkme shared checklists. Plan, backlog an
 | `npm run typecheck` | `tsc -b` |
 | `npm test` | Vitest + Testing Library (jsdom) |
 | `npm run build` | Production build into `dist/` |
-| `./scripts/check.sh` | install, lint, typecheck, test, build; must exit 0 before a commit |
+| `npm run gen:api` | Regenerate `src/api/schema.ts` from `api/openapi-v2.json` |
+| `./scripts/check.sh` | install, API types up to date, lint, typecheck, test, build; must exit 0 before a commit |
 
 ## Configuration
 
@@ -20,6 +21,9 @@ React + TypeScript + Vite client for Checkme shared checklists. Plan, backlog an
 
 ## Structure
 
-- `src/store/` - `ListStore` interface the screens use, `applyOp` (local copy of the api-v2 op rules) and `MemoryListStore`. Until CM-032 the app runs on the in-memory store, so lists do not survive a reload.
+- `api/openapi-v2.json` - copy of the published contract (Checkme.API `docs/openapi-v2.json`); `check.sh` warns when the API repo's copy differs.
+- `src/api/` - `schema.ts` (generated, do not edit) and `client.ts`, the typed v2 client (openapi-fetch).
+- `src/store/` - `ListStore` interface the screens use; `applyOp` (local copy of the api-v2 op rules); `SyncedListStore`, the app's store: every action is an op applied locally and queued in IndexedDB (`localDb.ts`, database `checkme`), sent in order with retry and backoff, then the list catches up from `/changes` (`410`: full reload, outbox re-applied). `MemoryListStore` backs component tests.
+- `src/test/fakeServer.ts` - in-memory v2 API used by the store tests (offline, lost responses, injected errors, trimmed change log).
 - `src/screens/` - function components: list screen (outstanding, add/search field, collapsible done section), edit dialog, open-list dialog.
 - `src/routing/` - share links `/#/l/{listId}` and the browser-local pointer to the last open list.

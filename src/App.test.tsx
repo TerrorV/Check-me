@@ -4,7 +4,11 @@ import userEvent from '@testing-library/user-event';
 import App from './App';
 import { lastListKey } from './routing/lastList';
 import { listIdFromHash } from './routing/shareLink';
+import { createCheckmeApi } from './api/client';
 import { MemoryListStore } from './store/MemoryListStore';
+import { MemoryLocalDb } from './store/localDb';
+import { SyncedListStore } from './store/SyncedListStore';
+import { FakeCheckmeServer } from './test/fakeServer';
 import type { Item, ItemState } from './store/types';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
@@ -233,5 +237,30 @@ describe('opening and creating lists', () => {
 
     expect(await screen.findByRole('checkbox', { name: 'nails' })).toBeInTheDocument();
     await waitFor(() => expect(window.location.hash).toBe(`#/l/${otherListId}`));
+  });
+});
+
+describe('with the synced store', () => {
+  it('shows the list from the server and sends what the user adds and ticks', async () => {
+    const server = new FakeCheckmeServer();
+    server.seed(listId, ['milk']);
+    const store = new SyncedListStore({
+      api: createCheckmeApi(server.baseUrl, server.fetch),
+      db: new MemoryLocalDb(),
+      connectivity: null,
+      log: () => {},
+    });
+    window.history.replaceState(null, '', `/#/l/${listId}`);
+    const user = userEvent.setup();
+    render(<App store={store} />);
+
+    await user.click(await screen.findByRole('checkbox', { name: 'milk' }));
+    await user.type(screen.getByLabelText('Add or search'), 'eggs{Enter}');
+
+    expect(within(outstanding()).getByRole('checkbox', { name: 'eggs' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(server.items(listId).map((x) => `${x.name}:${x.state}`)).toEqual(['milk:done', 'eggs:outstanding']),
+    );
+    await store.close();
   });
 });
