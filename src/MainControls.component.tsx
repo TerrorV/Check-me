@@ -1,20 +1,26 @@
-import { AddCircleRounded, CloseRounded, CloudDownload, DeleteRounded, DoneRounded, PostAddRounded, SyncRounded } from '@material-ui/icons';
-import React from 'react';
+import AddCircleRounded from '@mui/icons-material/AddCircleRounded';
+import CloudDownload from '@mui/icons-material/CloudDownload';
+import DeleteRounded from '@mui/icons-material/DeleteRounded';
+import SyncRounded from '@mui/icons-material/SyncRounded';
 import './index.css';
-import { MainControlsState } from './MainControlsState';
+import type { MainControlsState } from './MainControlsState';
 
-function MainControls(props:MainControlsState) {
-//   var onClickMethod=props.onClick;
-//   if  (onClickMethod===undefined){
-//     onClickMethod=()=>{};
-//   }
-
+function MainControls({ onAddExisting, onSync, onNew, onDelete }: MainControlsState) {
   return (
     <div className="main__buttons__row">
-      <span className="main__button"  onClick={props.onAddExisting} ><CloudDownload/></span>
-      <span className="main__button" onClick={props.onSync}><SyncRounded /></span>
-      <span className="main__button" onClick={props.onNew}><AddCircleRounded /></span>
-      <span className="main__button" onClick={props.onDelete}><DeleteRounded /></span> </div>
+      <span className="main__button" aria-label="Open list" onClick={onAddExisting}>
+        <CloudDownload />
+      </span>
+      <span className="main__button" aria-label="Sync" onClick={onSync}>
+        <SyncRounded />
+      </span>
+      <span className="main__button" aria-label="New" onClick={onNew}>
+        <AddCircleRounded />
+      </span>
+      <span className="main__button" aria-label="Delete list" onClick={onDelete}>
+        <DeleteRounded />
+      </span>
+    </div>
   );
 }
 

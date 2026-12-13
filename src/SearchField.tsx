@@ -1,97 +1,68 @@
-import React, { Component } from 'react';
+import { useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import ListItem from './ListItem';
-import { SearchInput } from './SearchInput';
+import type { SearchInput } from './SearchInput';
 
-type    SearchState = {
-        searchTerm:string,
-        state:SearchInput,
-        showList:boolean
+export function SearchField({ listItems, onSelect, onOpen, onClose }: SearchInput) {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [showList, setShowList] = useState(false);
+
+  const onChange = (e: ChangeEvent<HTMLInputElement>): void => {
+    const value = e.currentTarget.value;
+    setSearchTerm(value);
+    setShowList(value !== '');
+    if (value !== '') {
+      onOpen();
+    } else {
+      onClose();
+    }
+  };
+
+  const onBlur = (): void => {
+    setShowList(searchTerm !== '');
+    if (searchTerm === '') {
+      onClose();
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key === 'Enter' && searchTerm.trim() !== '') {
+      onSelect(searchTerm);
+      onClose();
+      setSearchTerm('');
+      setShowList(false);
+    }
+  };
+
+  const term = searchTerm.toLowerCase();
+  return (
+    <div>
+      <div>
+        <input
+          className="main__search_input"
+          id="search-box"
+          type="text"
+          aria-label="Add or search"
+          value={searchTerm}
+          onChange={onChange}
+          onKeyDown={onKeyDown}
+          onBlur={onBlur}
+        />
+      </div>
+      <span className="main__search">
+        {showList &&
+          listItems
+            .filter((x) => x.toLowerCase().includes(term))
+            .map((item) => (
+              <ListItem
+                key={item}
+                input={item}
+                onClick={() => {
+                  onSelect(item);
+                  setShowList(false);
+                }}
+              />
+            ))}
+      </span>
+    </div>
+  );
 }
-
-export class SearchField extends Component<SearchInput, SearchState> {
-
-        /**
-         *
-         */
-
-        public parent1:SearchField = this;
-        constructor(props: SearchInput) {
-                super(props);
-                this.state = {
-                        searchTerm : "",
-                        state : props,
-                        showList:false
-                }
-        }
-
-        onChange = (e:React.FormEvent<HTMLInputElement>):void => {
-                // console.log(e.currentTarget.value);
-                //this.setState({showList:})
-
-                var state: SearchState = {
-                        searchTerm : e.currentTarget.value,
-                        state : this.state.state,
-                        showList:e.currentTarget.value !== ""
-                };
-
-                if(state.showList){
-                        this.props.onOpen();
-                }
-                else{
-                        this.props.onClose();
-                }
-
-                this.parent1.setState(state);
-        }
-
-        onBlure = (e:React.FormEvent<HTMLInputElement>):void => {
-                //var searchBox:HTMLInputElement = document.getElementById("search-box") as HTMLInputElement;
-
-                this.setState({showList:this.state.searchTerm !== ""})
-                if(!this.state.showList){
-                        this.props.onClose();
-                }
-        }
-
-        onKeyDown = (e:React.KeyboardEvent):void=>{
-                // console.log(e)
-                // console.log("Show list:" + this.state.showList)
-                if (e.key==="Enter") {
-                        this.props.onSelect(this.state.searchTerm);
-                        this.props.onClose();
-                        var state: SearchState = {
-                                searchTerm : "",
-                                state : this.state.state,
-                                showList:this.state.showList
-                        };
-        
-                        this.parent1.setState(state);
-                        var searchBox:HTMLInputElement = document.getElementById("search-box") as HTMLInputElement;
-                        searchBox.value="";
-                        // console.log(searchBox);
-                }
-
-                // console.log(this.state.searchTerm !== "");
-                //this.setState({showList:this.state.searchTerm !== ""})
-        }   
-
-        // const SearchField:React.FC<ListInput>=({children,listItems})=> (
-        render() {
-                // const mystyle = { textDecoration: "line-through" };
-
-                return (<div>
-                        <div>
-                        <input className="main__search_input" id="search-box" type="text" onChange={this.onChange} onKeyDown={this.onKeyDown} onFocus={()=>{}} onBlur={this.onBlure} />
-                        </div>
-                        <span className="main__search">
-                          
-                        {
-                                this.state.showList?this.props.listItems.filter(x=>x.toLowerCase().includes(this.state.searchTerm.toLowerCase())).map((i)=><ListItem key={i.toString()} input={i} onClick={()=>{console.log("search click");this.props.onSelect(i);this.setState({showList:false})}} />): null
-                        }
-                        </span>
-                </div>
-                );
-        }
-}
-// export default SearchField;
-

@@ -1,6 +1,6 @@
 export interface MainControlsState {
-    onDelete:() =>void;
-    onSync:() =>void;
-    onAddExisting:() =>void;
-    onNew:() =>void;
+  onDelete: () => void;
+  onSync: () => void;
+  onAddExisting: () => void;
+  onNew: () => void;
 }

@@ -1,5 +1,5 @@
 export interface AddListState {
-    value:string;
-    onAccept:(value:string) =>void;
-    onCancel:() =>void;
+  value: string;
+  onAccept: (value: string) => void;
+  onCancel: () => void;
 }

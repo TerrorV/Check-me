@@ -1,6 +1,6 @@
 export interface EditItemState {
-    value:string;
-    onDelete:() =>void;
-    onUpdate:(value:string) =>void;
-    onCancel:() =>void;
+  value: string;
+  onDelete: () => void;
+  onUpdate: (value: string) => void;
+  onCancel: () => void;
 }

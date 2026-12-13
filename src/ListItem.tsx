@@ -1,14 +1,14 @@
-import React from 'react';
 import './App.css';
 
-function ListItem(props:any) {
-  var onClickMethod=props.onClick;
-  if  (onClickMethod===undefined){
-    onClickMethod=()=>{};
-  }
+interface ListItemProps {
+  input: string;
+  onClick?: (value: string) => void;
+}
+
+function ListItem({ input, onClick }: ListItemProps) {
   return (
-    <div className="list-item" onClick={()=>{onClickMethod(props.input)}}>
-      {props.input}
+    <div className="list-item" onClick={() => onClick?.(input)}>
+      {input}
     </div>
   );
 }
