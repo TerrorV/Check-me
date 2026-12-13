@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install, lint, typecheck, test and build the Check-me web client. Exits non-zero on the first failure.
+# Install, lint, typecheck, test and build the Check-me web client, then check the PWA output. Exits non-zero on the first failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -21,4 +21,7 @@ echo "==> test"
 npm test
 echo "==> build"
 npm run build
+echo "==> pwa output"
+# The build must contain the web manifest and a service worker that precaches the app shell (CM-035).
+node scripts/check-pwa.mjs dist
 echo "check.sh: OK"

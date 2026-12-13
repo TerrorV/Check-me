@@ -13,6 +13,8 @@ import { readLastListId, writeLastListId } from './routing/lastList';
 import { listHash, listIdFromHash, shareLink } from './routing/shareLink';
 import { ListScreen } from './screens/ListScreen';
 import { OpenListDialog } from './screens/OpenListDialog';
+import type { AppUpdates } from './pwa/appUpdates';
+import { UpdatePrompt } from './pwa/UpdatePrompt';
 import { ListStoreProvider, useListStore, useOpenList } from './store/StoreContext';
 import type { ListStore } from './store/types';
 
@@ -108,11 +110,13 @@ function Shell() {
   );
 }
 
-export default function App({ store }: { readonly store: ListStore }) {
+/** `updates` is the installed app's service worker (main.tsx); without it no "new version" prompt shows. */
+export default function App({ store, updates }: { readonly store: ListStore; readonly updates?: AppUpdates }) {
   return (
     <ListStoreProvider store={store}>
       <CssBaseline />
       <Shell />
+      {updates !== undefined && <UpdatePrompt updates={updates} />}
     </ListStoreProvider>
   );
 }
