@@ -1,0 +1,97 @@
+import { applyOp, emptyListState, type ListState } from './applyOp';
+import type { Item, ItemState, ListStore, ListView, Op, OpResult } from './types';
+
+export interface MemoryListStoreOptions {
+  /** Lists the store starts with, e.g. in tests. */
+  readonly lists?: readonly { readonly id: string; readonly items: readonly Item[] }[];
+  readonly newId?: () => string;
+  readonly now?: () => string;
+}
+
+/**
+ * Keeps lists in memory only. Opening an unknown ID starts that list empty, the way an
+ * offline-first store shows a list before its first fetch. Replaced by the real store in CM-032.
+ */
+export class MemoryListStore implements ListStore {
+  private readonly lists = new Map<string, ListState>();
+  private readonly listeners = new Set<() => void>();
+  private readonly newId: () => string;
+  private readonly now: () => string;
+  private currentId: string | null = null;
+  private view: ListView | null = null;
+
+  constructor(options: MemoryListStoreOptions = {}) {
+    this.newId = options.newId ?? (() => crypto.randomUUID());
+    this.now = options.now ?? (() => new Date().toISOString());
+    for (const list of options.lists ?? []) {
+      this.lists.set(list.id, { ...emptyListState(list.id), items: list.items });
+    }
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  getList(): ListView | null {
+    return this.view;
+  }
+
+  async open(listId: string): Promise<ListView> {
+    if (!this.lists.has(listId)) {
+      this.lists.set(listId, emptyListState(listId));
+    }
+    return this.select(listId);
+  }
+
+  async create(): Promise<ListView> {
+    const id = this.newId();
+    this.lists.set(id, emptyListState(id));
+    return this.select(id);
+  }
+
+  add(name: string): Promise<OpResult> {
+    return this.apply({ opId: this.newId(), type: 'add', itemId: this.newId(), name });
+  }
+
+  rename(itemId: string, name: string): Promise<OpResult> {
+    return this.apply({ opId: this.newId(), type: 'rename', itemId, name });
+  }
+
+  setState(itemId: string, state: ItemState): Promise<OpResult> {
+    return this.apply({ opId: this.newId(), type: 'setState', itemId, state });
+  }
+
+  remove(itemId: string): Promise<OpResult> {
+    return this.apply({ opId: this.newId(), type: 'remove', itemId });
+  }
+
+  private async apply(op: Op): Promise<OpResult> {
+    const current = this.currentId === null ? undefined : this.lists.get(this.currentId);
+    if (current === undefined) {
+      throw new Error('No list is open');
+    }
+    const { list, result } = applyOp(current, op, this.now());
+    if (list !== current) {
+      this.lists.set(list.id, list);
+      this.publish(list);
+    }
+    return result;
+  }
+
+  private select(listId: string): ListView {
+    this.currentId = listId;
+    // A list is always in the map here: open() and create() add it first.
+    return this.publish(this.lists.get(listId) as ListState);
+  }
+
+  private publish(list: ListState): ListView {
+    this.view = { id: list.id, version: list.version, items: list.items };
+    for (const listener of this.listeners) {
+      listener();
+    }
+    return this.view;
+  }
+}

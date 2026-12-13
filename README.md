@@ -17,3 +17,9 @@ React + TypeScript + Vite client for Checkme shared checklists. Plan, backlog an
 ## Configuration
 
 `VITE_API_BASE` is the API origin (e.g. `https://localhost:5001`), set in `.env.development` / `.env.production` or `.env.local`. Empty means the page's own origin.
+
+## Structure
+
+- `src/store/` - `ListStore` interface the screens use, `applyOp` (local copy of the api-v2 op rules) and `MemoryListStore`. Until CM-032 the app runs on the in-memory store, so lists do not survive a reload.
+- `src/screens/` - function components: list screen (outstanding, add/search field, collapsible done section), edit dialog, open-list dialog.
+- `src/routing/` - share links `/#/l/{listId}` and the browser-local pointer to the last open list.

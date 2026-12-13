@@ -1,0 +1,126 @@
+import { useState } from 'react';
+import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
+import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
+import ListItemButton from '@mui/material/ListItemButton';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import CheckBoxOutlineBlankRounded from '@mui/icons-material/CheckBoxOutlineBlankRounded';
+import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded';
+import EditRounded from '@mui/icons-material/EditRounded';
+import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
+import { useListStore } from '../store/StoreContext';
+import type { Item, ListView } from '../store/types';
+import { AddField } from './AddField';
+import { EditItemDialog } from './EditItemDialog';
+
+function newestFirst(a: Item, b: Item): number {
+  return b.updatedAt.localeCompare(a.updatedAt);
+}
+
+interface ItemRowProps {
+  readonly item: Item;
+  readonly onToggle: (item: Item) => void;
+  readonly onEdit: (item: Item) => void;
+}
+
+function ItemRow({ item, onToggle, onEdit }: ItemRowProps) {
+  const done = item.state === 'done';
+  return (
+    <ListItem
+      disablePadding
+      secondaryAction={
+        <IconButton edge="end" aria-label={`Edit ${item.name}`} onClick={() => onEdit(item)}>
+          <EditRounded />
+        </IconButton>
+      }
+    >
+      <ListItemButton role="checkbox" aria-checked={done} onClick={() => onToggle(item)}>
+        <ListItemIcon>{done ? <CheckBoxRounded /> : <CheckBoxOutlineBlankRounded />}</ListItemIcon>
+        <ListItemText
+          primary={item.name}
+          slotProps={{
+            primary: done ? { sx: { textDecoration: 'line-through', color: 'text.secondary' } } : undefined,
+          }}
+        />
+      </ListItemButton>
+    </ListItem>
+  );
+}
+
+export function ListScreen({ list }: { readonly list: ListView }) {
+  const store = useListStore();
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [doneOpen, setDoneOpen] = useState(true);
+  const [searching, setSearching] = useState(false);
+
+  const outstanding = list.items.filter((item) => item.state === 'outstanding');
+  const done = list.items.filter((item) => item.state === 'done').sort(newestFirst);
+  const editing = editingId === null ? undefined : list.items.find((item) => item.id === editingId);
+
+  const toggle = (item: Item): void => {
+    void store.setState(item.id, item.state === 'done' ? 'outstanding' : 'done');
+  };
+  const edit = (item: Item): void => setEditingId(item.id);
+
+  return (
+    <Stack spacing={1} sx={{ p: 2 }}>
+      {outstanding.length === 0 ? (
+        <Typography color="text.secondary">Nothing left to get.</Typography>
+      ) : (
+        <List aria-label="Outstanding">
+          {outstanding.map((item) => (
+            <ItemRow key={item.id} item={item} onToggle={toggle} onEdit={edit} />
+          ))}
+        </List>
+      )}
+
+      <AddField
+        doneItems={done}
+        onAdd={(name) => void store.add(name)}
+        onPutBack={(item) => void store.setState(item.id, 'outstanding')}
+        onSearchingChange={setSearching}
+      />
+
+      {!searching && done.length > 0 && (
+        <section aria-label="Done section">
+          <Button
+            fullWidth
+            color="inherit"
+            aria-expanded={doneOpen}
+            aria-controls="done-items"
+            onClick={() => setDoneOpen((open) => !open)}
+            endIcon={doneOpen ? <ExpandLessRounded /> : <ExpandMoreRounded />}
+            sx={{ justifyContent: 'space-between', textTransform: 'none' }}
+          >
+            Done ({done.length})
+          </Button>
+          {doneOpen && (
+            <List id="done-items" aria-label="Done">
+              {done.map((item) => (
+                <ItemRow key={item.id} item={item} onToggle={toggle} onEdit={edit} />
+              ))}
+            </List>
+          )}
+        </section>
+      )}
+
+      {editing !== undefined && (
+        <EditItemDialog
+          key={editing.id}
+          item={editing}
+          onRename={(name) => store.rename(editing.id, name)}
+          onRemove={() => {
+            void store.remove(editing.id);
+            setEditingId(null);
+          }}
+          onClose={() => setEditingId(null)}
+        />
+      )}
+    </Stack>
+  );
+}

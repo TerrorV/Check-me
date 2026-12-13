@@ -1,0 +1,21 @@
+import { isListId } from './shareLink';
+
+/** Browser-local pointer to the last open list. Not the legacy `list` key, whose data is ignored. */
+export const lastListKey = 'checkme.lastListId';
+
+export function readLastListId(): string | null {
+  try {
+    const value = localStorage.getItem(lastListKey);
+    return value !== null && isListId(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLastListId(listId: string): void {
+  try {
+    localStorage.setItem(lastListKey, listId);
+  } catch {
+    // Storage can be unavailable (private mode); the share link still works.
+  }
+}
