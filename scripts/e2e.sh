@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# End-to-end check (CM-037): builds Checkme.API and this client, starts the API on a temporary
+# SQLite database and serves the built client on one origin with /api proxied to it, then runs the
+# Playwright tests in e2e/ (two browser contexts on one list; an offline add arrives once).
+# Everything runs on 127.0.0.1 and in a temporary directory; nothing talks to production.
+#
+# Environment (all optional):
+#   CHECKME_API_DIR   Checkme.API checkout (default ../Checkme.API)
+#   CHECKME_API_REF   git revision of it to build (default HEAD; "WORKTREE" builds the working tree)
+#   CHECKME_E2E_KEEP  1 keeps the temporary directory (logs, database, traces) after the run
+# Exits non-zero when a step or a test fails; the API and preview logs are printed on failure.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root="$PWD"
+
+api_dir="$(cd "${CHECKME_API_DIR:-../Checkme.API}" && pwd)"
+api_ref="${CHECKME_API_REF:-HEAD}"
+work="$(mktemp -d "${TMPDIR:-/tmp}/checkme-e2e.XXXXXX")"
+pids=()
+status=1
+
+cleanup() {
+  for pid in "${pids[@]}"; do
+    kill "$pid" 2>/dev/null || true
+  done
+  wait 2>/dev/null || true
+  if [[ $status -ne 0 ]]; then
+    for log in "$work"/api.log "$work"/preview.log; do
+      [[ -f "$log" ]] && { echo "---- $log (last 60 lines)" >&2; tail -n 60 "$log" >&2; }
+    done
+  fi
+  if [[ "${CHECKME_E2E_KEEP:-0}" == 1 || $status -ne 0 ]]; then
+    echo "e2e: kept $work" >&2
+  else
+    rm -rf "$work"
+  fi
+}
+trap cleanup EXIT
+
+free_port() {
+  node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close();});'
+}
+
+wait_for() { # url, name, pid
+  for _ in $(seq 1 120); do
+    if curl -fsS -o /dev/null "$1" 2>/dev/null; then
+      return 0
+    fi
+    if ! kill -0 "$3" 2>/dev/null; then
+      echo "e2e: $2 exited before it answered on $1" >&2
+      return 1
+    fi
+    sleep 0.5
+  done
+  echo "e2e: $2 did not answer on $1 within 60 s" >&2
+  return 1
+}
+
+echo "==> install"
+if [[ ! -d node_modules ]]; then
+  npm ci --no-audit --no-fund
+fi
+node node_modules/@playwright/test/cli.js install chromium
+
+echo "==> build api ($api_dir @ $api_ref)"
+# Built from a copy so the API checkout (where another agent may be working) gets no build output.
+mkdir -p "$work/api-src"
+if [[ "$api_ref" == WORKTREE ]]; then
+  (cd "$api_dir" && git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -) | tar -xf - -C "$work/api-src"
+else
+  git -C "$api_dir" archive "$api_ref" | tar -xf - -C "$work/api-src"
+fi
+dotnet publish "$work/api-src/Checkme.API/Checkme.API.csproj" -c Release -o "$work/api-bin" --nologo -v quiet
+
+echo "==> build client"
+# Empty VITE_API_BASE: the client calls its own origin (overrides .env.production's production URL).
+vite="node_modules/vite/bin/vite.js"
+VITE_API_BASE='' node "$vite" build --outDir "$work/dist" --emptyOutDir --logLevel warn
+if grep -rqs 'azurewebsites' "$work/dist"; then
+  echo "e2e: the build still points at the production API" >&2
+  exit 1
+fi
+
+api_port="$(free_port)"
+web_port="$(free_port)"
+api_url="http://127.0.0.1:$api_port"
+web_url="http://127.0.0.1:$web_port"
+
+echo "==> start api on $api_url (database $work/checkme.db)"
+(
+  cd "$work"
+  ASPNETCORE_ENVIRONMENT=Production \
+  ASPNETCORE_URLS="$api_url" \
+  ConnectionStrings__Checkme="Data Source=$work/checkme.db" \
+  RateLimiting__PermitLimit=100000 \
+  exec dotnet "$work/api-bin/Checkme.API.dll"
+) >"$work/api.log" 2>&1 &
+pids+=($!)
+wait_for "$api_url/health" api "${pids[-1]}"
+
+echo "==> serve client on $web_url"
+CHECKME_E2E_DIST="$work/dist" CHECKME_E2E_API="$api_url" \
+  node "$vite" preview --config e2e/preview.config.ts --port "$web_port" >"$work/preview.log" 2>&1 &
+pids+=($!)
+wait_for "$web_url/" preview "${pids[-1]}"
+# The proxy reaches the API on the client's origin.
+curl -fsS -o /dev/null -X POST "$web_url/api/v2/lists" -H 'content-type: application/json' -d '{}' \
+  || { echo "e2e: POST $web_url/api/v2/lists through the proxy failed" >&2; exit 1; }
+
+echo "==> playwright"
+CHECKME_E2E_BASE_URL="$web_url" CHECKME_E2E_OUTPUT_DIR="$work/test-results" \
+  node node_modules/@playwright/test/cli.js test --config "$root/playwright.config.ts"
+
+status=0
+echo "e2e.sh: OK"
