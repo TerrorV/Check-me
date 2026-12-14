@@ -19,6 +19,7 @@ import {
   type InventorySettings,
 } from './settings';
 import { SettingsScreen } from './SettingsScreen';
+import { StockScreen } from './StockScreen';
 
 interface InventorySectionProps {
   readonly page: InventoryPage;
@@ -27,7 +28,7 @@ interface InventorySectionProps {
   readonly apiFor: (settings: InventorySettings) => InventoryApi;
 }
 
-/** Inventory screens (PLAN.md D11): settings and "Put away" for now; stock, deductions and reorder follow. */
+/** Inventory screens (PLAN.md D11): settings, "Put away" and stock for now; deductions and reorder follow. */
 export function InventorySection({ page, onLeave, apiFor }: InventorySectionProps) {
   const [settings, setSettings] = useState<InventorySettings | null>(readInventorySettings);
   const api = useMemo(() => (settings === null ? null : apiFor(settings)), [settings, apiFor]);
@@ -75,6 +76,7 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
         {page !== 'settings' && (
           <Tabs value={page} textColor="inherit" indicatorColor="secondary" aria-label="Inventory screens">
             <Tab label="Put away" value="putAway" onClick={() => go('putAway')} />
+            <Tab label="Stock" value="stock" onClick={() => go('stock')} />
           </Tabs>
         )}
       </AppBar>
@@ -91,6 +93,8 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
             onForget={forget}
             apiFor={apiFor}
           />
+        ) : page === 'stock' ? (
+          <StockScreen api={api} />
         ) : (
           <PutAwayScreen api={api} />
         )}

@@ -1,0 +1,153 @@
+import { useEffect, useRef, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import CircularProgress from '@mui/material/CircularProgress';
+import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
+import ListItemText from '@mui/material/ListItemText';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
+import type { Unit } from '../store/types';
+import { describeFailure, type InventoryApi, type StockItem, type StockMovement } from './client';
+import { MovementForm } from './MovementForm';
+import { formatChange, formatStock, formatWhen, reasonLabels } from './stockFormat';
+
+type History =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'ready'; readonly movements: readonly StockMovement[] };
+
+interface StockItemViewProps {
+  readonly item: StockItem;
+  readonly api: InventoryApi;
+  readonly onBack: () => void;
+  /** The item changed here (new amount, narrowed units). */
+  readonly onChange: (item: StockItem) => void;
+  /** InventoryService no longer has the item. */
+  readonly onGone: () => void;
+}
+
+/** One item: amount, locations, a form to record a movement and the item's history, newest first. */
+export function StockItemView({ item, api, onBack, onChange, onGone }: StockItemViewProps) {
+  const [history, setHistory] = useState<History>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  // The latest onGone, so a new closure from the parent does not reload the history.
+  const goneRef = useRef(onGone);
+  useEffect(() => {
+    goneRef.current = onGone;
+  });
+
+  useEffect(() => {
+    let live = true;
+    void api.getMovements(item.id).then((result) => {
+      if (!live) {
+        return;
+      }
+      if (result.ok) {
+        setHistory({ kind: 'ready', movements: [...result.value].reverse() });
+      } else if (result.status === 404) {
+        goneRef.current();
+      } else {
+        setHistory({ kind: 'failed', message: describeFailure(result) });
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, item.id, attempt]);
+
+  const recorded = (movement: StockMovement, message: string): void => {
+    setNotice(message);
+    onChange({ ...item, amount: movement.amountAfter });
+    setHistory((current) => (current.kind === 'ready' ? { ...current, movements: [movement, ...current.movements] } : current));
+  };
+
+  const titleId = `stock-item-${item.id}-title`;
+
+  return (
+    <Stack spacing={2} sx={{ p: 2 }} component="section" aria-labelledby={titleId}>
+      <Box>
+        <Button startIcon={<ArrowBackRounded />} onClick={onBack}>
+          All items
+        </Button>
+      </Box>
+      <Box>
+        <Typography id={titleId} variant="h5" component="h2">
+          {item.name}
+        </Typography>
+        <Typography variant="h6" component="p" aria-label="In stock">
+          {formatStock(item.amount, item.baseUnit)}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {item.locations.length > 0 ? `Kept in ${item.locations.map((l) => l.name).join(', ')}` : 'No location'}
+        </Typography>
+      </Box>
+      {notice !== null && (
+        <Alert severity="success" role="status" onClose={() => setNotice(null)}>
+          {notice}
+        </Alert>
+      )}
+      <Card variant="outlined">
+        <CardContent>
+          <MovementForm
+            key={item.id}
+            item={item}
+            api={api}
+            onRecorded={recorded}
+            onAllowedUnits={(allowed: readonly Unit[]) => onChange({ ...item, allowedUnits: allowed })}
+            onAmount={(amount) => onChange({ ...item, amount })}
+            onGone={onGone}
+          />
+        </CardContent>
+      </Card>
+      <Typography variant="subtitle1" component="h3" id={`${titleId}-history`}>
+        History
+      </Typography>
+      {history.kind === 'loading' && (
+        <Box sx={{ display: 'flex', justifyContent: 'center', p: 2 }}>
+          <CircularProgress aria-label="Loading history" />
+        </Box>
+      )}
+      {history.kind === 'failed' && (
+        <Stack spacing={1}>
+          <Alert severity="error">{history.message}</Alert>
+          <Box>
+            <Button
+              variant="outlined"
+              onClick={() => {
+                setHistory({ kind: 'loading' });
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
+            </Button>
+          </Box>
+        </Stack>
+      )}
+      {history.kind === 'ready' &&
+        (history.movements.length === 0 ? (
+          <Typography color="text.secondary">No movements yet.</Typography>
+        ) : (
+          <List dense disablePadding aria-labelledby={`${titleId}-history`}>
+            {history.movements.map((movement) => (
+              <ListItem key={movement.id} divider disableGutters>
+                <ListItemText
+                  primary={`${reasonLabels[movement.reason]} ${formatChange(movement.enteredQuantity, movement.enteredUnit)}`}
+                  secondary={[
+                    formatWhen(movement.createdAt),
+                    `then ${formatStock(movement.amountAfter, item.baseUnit)}`,
+                    ...(movement.note !== null ? [movement.note] : []),
+                  ].join(' · ')}
+                />
+              </ListItem>
+            ))}
+          </List>
+        ))}
+    </Stack>
+  );
+}

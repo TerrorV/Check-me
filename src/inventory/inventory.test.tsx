@@ -3,22 +3,16 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { MemoryListStore } from '../store/MemoryListStore';
-import { FakeInventoryApi } from '../test/fakeInventory';
+import { FakeInventoryApi, stockItem } from '../test/fakeInventory';
 import type { IntakeEntry, StockItem } from './client';
 import { inventorySettingsKey, type InventorySettings } from './settings';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
 const saved: InventorySettings = { baseUrl: 'http://inventory.test:5190', apiKey: 'household-key' };
 
-const milk: StockItem = { id: 1, name: 'Milk', baseUnit: 'l', allowedUnits: ['ml', 'l'], locations: [] };
-const flour: StockItem = {
-  id: 2,
-  name: 'Flour',
-  baseUnit: 'g',
-  allowedUnits: ['g', 'kg'],
-  locations: [{ id: 11, name: 'Pantry' }],
-};
-const eggs: StockItem = { id: 3, name: 'Eggs', baseUnit: 'pcs', allowedUnits: ['pcs'], locations: [] };
+const milk: StockItem = stockItem(1, 'Milk', { baseUnit: 'l' });
+const flour: StockItem = stockItem(2, 'Flour', { baseUnit: 'g', locations: [{ id: 11, name: 'Pantry' }] });
+const eggs: StockItem = stockItem(3, 'Eggs');
 const locations = [
   { id: 10, name: 'Fridge' },
   { id: 11, name: 'Pantry' },

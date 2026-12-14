@@ -76,6 +76,80 @@ describe('InventoryService client', () => {
     expect(await api.dismissIntake(1)).toEqual({ ok: false, status: 409, title: 'Intake entry is assigned.', entryStatus: 'assigned' });
   });
 
+  it('records a movement with its idempotency key and reads the history', async () => {
+    const row = {
+      id: 9,
+      itemId: 3,
+      delta: -0.25,
+      enteredQuantity: -250,
+      enteredUnit: 'ml',
+      reason: 'consumption',
+      sourceRef: null,
+      note: 'cereal',
+      idempotencyKey: 'k-1',
+      createdAt: '2026-12-14T09:00:00Z',
+      amountAfter: 1.75,
+    };
+    const { requests, api } = recording((request) => json(200, request.method === 'POST' ? row : [row]));
+    const expected = {
+      id: 9,
+      itemId: 3,
+      delta: -0.25,
+      enteredQuantity: -250,
+      enteredUnit: 'ml',
+      reason: 'consumption',
+      note: 'cereal',
+      createdAt: '2026-12-14T09:00:00Z',
+      amountAfter: 1.75,
+    };
+
+    const recorded = await api.recordMovement(3, { quantity: -250, unit: 'ml', reason: 'consumption', note: 'cereal' }, 'k-1');
+    const history = await api.getMovements(3);
+
+    expect(requests[0].method).toBe('POST');
+    expect(requests[0].url).toBe('http://inventory.test:5190/api/Items/3/movements');
+    expect(requests[0].headers.get('Idempotency-Key')).toBe('k-1');
+    expect(requests[0].headers.get('X-Api-Key')).toBe('household-key');
+    expect(await requests[0].json()).toEqual({ quantity: -250, unit: 'ml', reason: 'consumption', note: 'cereal' });
+    expect(recorded).toEqual({ ok: true, value: expected });
+    expect(requests[1].method).toBe('GET');
+    expect(requests[1].url).toBe('http://inventory.test:5190/api/Items/3/movements');
+    expect(history).toEqual({ ok: true, value: [expected] });
+  });
+
+  it('reads the shortfall of a 409 and the amount of an item', async () => {
+    const { api } = recording((request) =>
+      request.method === 'POST'
+        ? json(
+            409,
+            {
+              title: 'Not enough stock.',
+              status: 409,
+              code: 'insufficient-stock',
+              baseUnit: 'l',
+              available: 0.5,
+              required: 1,
+            },
+            'application/problem+json',
+          )
+        : json(200, [{ id: 3, name: 'Milk', amount: 1.75, baseUnit: 'l', defaultConsumptionUnit: 'ml', allowedUnits: ['ml', 'l'] }]),
+    );
+
+    expect(await api.recordMovement(3, { quantity: -1, unit: 'l', reason: 'sale' }, 'k-2')).toEqual({
+      ok: false,
+      status: 409,
+      title: 'Not enough stock.',
+      code: 'insufficient-stock',
+      baseUnit: 'l',
+      available: 0.5,
+      required: 1,
+    });
+    expect(await api.getItems()).toEqual({
+      ok: true,
+      value: [{ id: 3, name: 'Milk', amount: 1.75, baseUnit: 'l', defaultConsumptionUnit: 'ml', allowedUnits: ['ml', 'l'], locations: [] }],
+    });
+  });
+
   it('reports no response as status 0 and a refused key as 401', async () => {
     const offline = createInventoryApi(settings, () => Promise.reject(new TypeError('Failed to fetch')));
     const refused = recording(() => new Response(null, { status: 401 })).api;
@@ -93,6 +167,8 @@ describe('InventoryService client', () => {
       id: 1,
       name: 'Salt',
       baseUnit: 'g',
+      amount: 0,
+      defaultConsumptionUnit: null,
       allowedUnits: ['g'],
       locations: [],
     });

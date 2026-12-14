@@ -9,6 +9,31 @@ import type { InventorySettings } from './settings';
 type Schemas = components['schemas'];
 export type AssignIntakeRequest = Schemas['AssignIntakeRequest'];
 export type IntakeStatus = Schemas['IntakeStatus'];
+export type MovementReason = Schemas['MovementReason'];
+
+/** Body of a stock movement (POST /api/Items/{id}/movements). `quantity` is signed: + intake, - consumption and sale. */
+export interface MovementRequest {
+  readonly quantity: number;
+  readonly unit: Unit;
+  readonly reason: MovementReason;
+  readonly note?: string;
+}
+
+/** One row of an item's ledger (InventoryService PLAN D8). */
+export interface StockMovement {
+  readonly id: number;
+  readonly itemId: number;
+  /** Change in the item's base unit. */
+  readonly delta: number;
+  /** What was entered, in `enteredUnit` (signed like `delta`). */
+  readonly enteredQuantity: number;
+  readonly enteredUnit: Unit | null;
+  readonly reason: MovementReason;
+  readonly note: string | null;
+  readonly createdAt: string;
+  /** The item's amount after this movement, in its base unit. */
+  readonly amountAfter: number;
+}
 
 /** A purchase read from the shopping list, waiting to be put away. */
 export interface IntakeEntry {
@@ -30,6 +55,10 @@ export interface StockItem {
   readonly id: number;
   readonly name: string;
   readonly baseUnit: Unit;
+  /** Current stock in the base unit. */
+  readonly amount: number;
+  /** Preferred unit for consumption and sale (InventoryService PLAN D7), when set. */
+  readonly defaultConsumptionUnit: Unit | null;
   /** Units a movement into this item may use (InventoryService PLAN D6). */
   readonly allowedUnits: readonly Unit[];
   readonly locations: readonly StockLocation[];
@@ -45,6 +74,12 @@ export interface InventoryFailure {
   readonly allowedUnits?: readonly Unit[];
   /** 409: the entry's status on the server. */
   readonly entryStatus?: IntakeStatus;
+  /** 409 of a movement: `insufficient-stock` or `idempotency-key-conflict`. */
+  readonly code?: string;
+  /** 409 insufficient-stock: stock on hand and what the movement takes, in `baseUnit`. */
+  readonly available?: number;
+  readonly required?: number;
+  readonly baseUnit?: Unit;
 }
 
 export type InventoryResult<T> = { readonly ok: true; readonly value: T } | InventoryFailure;
@@ -55,6 +90,10 @@ export interface InventoryApi {
   getLocations(): Promise<InventoryResult<StockLocation[]>>;
   assignIntake(entryId: number, request: AssignIntakeRequest): Promise<InventoryResult<{ readonly itemId: number }>>;
   dismissIntake(entryId: number): Promise<InventoryResult<void>>;
+  /** The item's movements, oldest first. */
+  getMovements(itemId: number): Promise<InventoryResult<StockMovement[]>>;
+  /** Sending the same key and body again writes nothing and answers the first result. */
+  recordMovement(itemId: number, request: MovementRequest, idempotencyKey: string): Promise<InventoryResult<StockMovement>>;
 }
 
 export function isUnit(value: unknown): value is Unit {
@@ -76,6 +115,8 @@ export function toStockItem(item: Schemas['Item']): StockItem {
     id: item.id ?? 0,
     name: item.name ?? '',
     baseUnit,
+    amount: item.amount ?? 0,
+    defaultConsumptionUnit: isUnit(item.defaultConsumptionUnit) ? item.defaultConsumptionUnit : null,
     allowedUnits: allowed.length > 0 ? allowed : [baseUnit],
     locations: (item.locations ?? []).map(toLocation),
   };
@@ -92,6 +133,24 @@ function toIntakeEntry(entry: Schemas['IntakeEntry']): IntakeEntry {
   };
 }
 
+function toMovement(movement: Schemas['StockMovement']): StockMovement {
+  return {
+    id: movement.id ?? 0,
+    itemId: movement.itemId ?? 0,
+    delta: movement.delta ?? 0,
+    enteredQuantity: movement.enteredQuantity ?? 0,
+    enteredUnit: isUnit(movement.enteredUnit) ? movement.enteredUnit : null,
+    reason: movement.reason ?? 'correction',
+    note: text(movement.note) ?? null,
+    createdAt: movement.createdAt ?? '',
+    amountAfter: movement.amountAfter ?? 0,
+  };
+}
+
+function number(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
 }
@@ -101,6 +160,8 @@ export function failureFrom(status: number, body: unknown): InventoryFailure {
   const problem = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
   const allowed = Array.isArray(problem.allowedUnits) ? knownUnits(problem.allowedUnits as unknown[] as string[]) : undefined;
   const entryStatus = problem.entryStatus;
+  const available = number(problem.available);
+  const required = number(problem.required);
   return {
     ok: false,
     status,
@@ -108,6 +169,10 @@ export function failureFrom(status: number, body: unknown): InventoryFailure {
     ...(text(problem.detail) !== undefined && { detail: text(problem.detail) }),
     ...(allowed !== undefined && { allowedUnits: allowed }),
     ...((entryStatus === 'pending' || entryStatus === 'assigned' || entryStatus === 'dismissed') && { entryStatus }),
+    ...(text(problem.code) !== undefined && { code: text(problem.code) }),
+    ...(available !== undefined && { available }),
+    ...(required !== undefined && { required }),
+    ...(isUnit(problem.baseUnit) && { baseUnit: problem.baseUnit }),
   };
 }
 
@@ -170,6 +235,25 @@ export function createInventoryApi(
       call(
         () => client.POST('/api/intake/{id}/dismiss', { params: { path: { id: entryId } } }),
         () => undefined,
+      ),
+    getMovements: (itemId) =>
+      call(
+        () => client.GET('/api/Items/{id}/movements', { params: { path: { id: itemId } } }),
+        (movements) => movements.map(toMovement),
+      ),
+    recordMovement: (itemId, request, idempotencyKey) =>
+      call(
+        () =>
+          client.POST('/api/Items/{id}/movements', {
+            params: { path: { id: itemId }, header: { 'Idempotency-Key': idempotencyKey } },
+            body: {
+              quantity: request.quantity,
+              unit: request.unit,
+              reason: request.reason,
+              ...(request.note !== undefined && { note: request.note }),
+            },
+          }),
+        toMovement,
       ),
   };
 }
