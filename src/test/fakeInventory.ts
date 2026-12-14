@@ -1,7 +1,9 @@
 // In-memory InventoryService for component tests: the intake rules of INV-033, the movement rules of
 // INV-022/INV-023 (sign per reason, unit check with 422, no negative stock, idempotency keys) and the consumption and
 // recipe rules of INV-041/INV-042 (edit only while proposed, confirm all lines or none with every shortfall listed,
-// confirm twice writes once, recipes scaled to the servings asked for) that the screens rely on.
+// confirm twice writes once, recipes scaled to the servings asked for) and the reorder rules of INV-050..052 (threshold
+// and mode with their 400s, one open suggestion per low item, accept pushes once with a fixed list item id, a failed
+// push stays queued, dismiss only before the push, a closed suggestion refuses both) that the screens rely on.
 import type {
   AssignIntakeRequest,
   ConsumptionLine,
@@ -14,6 +16,8 @@ import type {
   MovementRequest,
   ProposalLine,
   Recipe,
+  ReorderSettings,
+  ReorderSuggestion,
   Shortfall,
   StockItem,
   StockLocation,
@@ -47,9 +51,32 @@ export function stockItem(id: number, name: string, extra: Partial<StockItem> = 
     defaultConsumptionUnit: null,
     allowedUnits: sameDimension(baseUnit),
     locations: [],
+    reorderThreshold: null,
+    reorderMode: 'off',
     ...extra,
   };
 }
+
+/** An open reorder suggestion for tests: status suggested, nothing pushed yet. */
+export function suggestion(id: number, item: StockItem, extra: Partial<ReorderSuggestion> = {}): ReorderSuggestion {
+  return {
+    id,
+    itemId: item.id,
+    name: item.name,
+    baseUnit: item.baseUnit,
+    amount: item.amount,
+    threshold: item.reorderThreshold ?? 0,
+    status: 'suggested',
+    isOpen: true,
+    createdAt: '2026-12-14T09:00:00Z',
+    pushAttempts: 0,
+    lastPushError: null,
+    ...extra,
+  };
+}
+
+/** The shopping list behind InventoryService: takes a pushed suggestion, or names the push error. */
+export type ShoppingListPush = (suggestion: ReorderSuggestion) => Promise<'added' | 'source_unavailable' | 'list_not_found'>;
 
 /** A proposed proposal for tests: kind manual, no note, lines numbered from `id * 100`. */
 export function proposal(id: number, lines: readonly ConsumptionLine[], extra: Partial<ConsumptionProposal> = {}): ConsumptionProposal {
@@ -94,6 +121,15 @@ export class FakeInventoryApi implements InventoryApi {
   readonly proposed: { recipeId: number; servings: number }[] = [];
   private nextProposalId = 700;
   private nextLineId = 9000;
+  /** Every suggestion, closed ones included; the API lists the open ones. */
+  suggestions: ReorderSuggestion[];
+  /** Suggestions the shopping list took, each once (the fixed list item id). */
+  readonly pushedToList: number[] = [];
+  /** Every accepted updateReorderSettings call. */
+  readonly reorderUpdates: { itemId: number; settings: ReorderSettings }[] = [];
+  private nextSuggestionId = 300;
+  /** The shopping list; without one, accept only queues (no Intake:ListId). */
+  pushToList: ShoppingListPush | undefined;
 
   constructor(
     init: {
@@ -103,6 +139,8 @@ export class FakeInventoryApi implements InventoryApi {
       movements?: StockMovement[];
       proposals?: ConsumptionProposal[];
       recipes?: Recipe[];
+      suggestions?: ReorderSuggestion[];
+      pushToList?: ShoppingListPush;
     } = {},
   ) {
     this.entries = init.entries ?? [];
@@ -111,6 +149,8 @@ export class FakeInventoryApi implements InventoryApi {
     this.movements = init.movements ?? [];
     this.proposals = init.proposals ?? [];
     this.recipes = init.recipes ?? [];
+    this.suggestions = init.suggestions ?? [];
+    this.pushToList = init.pushToList;
   }
 
   /** 400 for a missing item, 422 for a unit the item does not accept, else undefined. */
@@ -422,5 +462,118 @@ export class FakeInventoryApi implements InventoryApi {
     };
     this.proposals = [...this.proposals, created];
     return { ok: true, value: created };
+  }
+  private storeSuggestion(updated: ReorderSuggestion): ReorderSuggestion {
+    this.suggestions = this.suggestions.map((x) => (x.id === updated.id ? updated : x));
+    return updated;
+  }
+
+  private suggestionConflict(found: ReorderSuggestion, detail: string): InventoryFailure {
+    return {
+      ok: false,
+      status: 409,
+      title: found.isOpen || found.status !== 'suggested' ? `Reorder suggestion is ${found.status}.` : 'Reorder suggestion is closed.',
+      detail,
+      suggestionStatus: found.status,
+      isOpen: found.isOpen,
+    };
+  }
+
+  /** INV-051: open one suggestion when the item is at or below its threshold, close it when back above or off. */
+  private evaluate(item: StockItem): void {
+    const open = this.suggestions.find((x) => x.itemId === item.id && x.isOpen);
+    const low = item.reorderMode !== 'off' && item.reorderThreshold !== null && item.amount <= item.reorderThreshold;
+    if (open !== undefined && !low) {
+      this.storeSuggestion({ ...open, isOpen: false });
+    } else if (open === undefined && low) {
+      const created = suggestion(this.nextSuggestionId++, item, {
+        status: item.reorderMode === 'auto' ? 'queued' : 'suggested',
+        createdAt: new Date().toISOString(),
+      });
+      this.suggestions = [...this.suggestions, created];
+    }
+  }
+
+  async getReorderSuggestions(): Promise<InventoryResult<ReorderSuggestion[]>> {
+    return this.injected('getReorderSuggestions') ?? { ok: true, value: this.suggestions.filter((x) => x.isOpen) };
+  }
+
+  async acceptReorderSuggestion(suggestionId: number): Promise<InventoryResult<ReorderSuggestion>> {
+    const failure = this.injected('acceptReorderSuggestion');
+    if (failure !== undefined) {
+      return failure;
+    }
+    let found = this.suggestions.find((x) => x.id === suggestionId);
+    if (found === undefined) {
+      return { ok: false, status: 404, title: 'Reorder suggestion not found.' };
+    }
+    if (found.status === 'pushed') {
+      return { ok: true, value: found };
+    }
+    if (found.status === 'dismissed') {
+      return this.suggestionConflict(found, `Reorder suggestion ${suggestionId} is dismissed.`);
+    }
+    if (!found.isOpen) {
+      return this.suggestionConflict(found, `Reorder suggestion ${suggestionId} is closed: the item's stock went back above its threshold before it was put on the list.`);
+    }
+    found = this.storeSuggestion({ ...found, status: 'queued' });
+    if (this.pushToList === undefined) {
+      return { ok: true, value: found };
+    }
+    const outcome = await this.pushToList(found);
+    if (outcome !== 'added') {
+      return { ok: true, value: this.storeSuggestion({ ...found, pushAttempts: found.pushAttempts + 1, lastPushError: outcome }) };
+    }
+    if (!this.pushedToList.includes(found.id)) {
+      this.pushedToList.push(found.id);
+    }
+    return {
+      ok: true,
+      value: this.storeSuggestion({ ...found, status: 'pushed', pushAttempts: found.pushAttempts + 1, lastPushError: null }),
+    };
+  }
+
+  async dismissReorderSuggestion(suggestionId: number): Promise<InventoryResult<ReorderSuggestion>> {
+    const failure = this.injected('dismissReorderSuggestion');
+    if (failure !== undefined) {
+      return failure;
+    }
+    const found = this.suggestions.find((x) => x.id === suggestionId);
+    if (found === undefined) {
+      return { ok: false, status: 404, title: 'Reorder suggestion not found.' };
+    }
+    if (found.status === 'dismissed') {
+      return { ok: true, value: found };
+    }
+    if (found.status === 'pushed') {
+      return this.suggestionConflict(found, `Reorder suggestion ${suggestionId} is already on the shopping list.`);
+    }
+    if (!found.isOpen) {
+      return this.suggestionConflict(found, `Reorder suggestion ${suggestionId} is closed: the item's stock went back above its threshold.`);
+    }
+    return { ok: true, value: this.storeSuggestion({ ...found, status: 'dismissed' }) };
+  }
+
+  async updateReorderSettings(itemId: number, settings: ReorderSettings): Promise<InventoryResult<StockItem>> {
+    const failure = this.injected('updateReorderSettings');
+    if (failure !== undefined) {
+      return failure;
+    }
+    const item = this.items.find((x) => x.id === itemId);
+    if (item === undefined) {
+      return { ok: false, status: 404, title: 'Not Found' };
+    }
+    const { threshold, mode } = settings;
+    if (threshold !== null && (threshold < 0 || Math.round(threshold * 1000) !== threshold * 1000)) {
+      return { ok: false, status: 400, detail: 'Reorder threshold must be non-negative with at most three decimal places.' };
+    }
+    if (mode !== 'off' && threshold === null) {
+      return { ok: false, status: 400, detail: `Reorder mode '${mode}' needs a reorder threshold.` };
+    }
+    const updated: StockItem = { ...item, reorderThreshold: threshold, reorderMode: mode };
+    this.items = this.items.map((x) => (x.id === itemId ? updated : x));
+    this.reorderUpdates.push({ itemId, settings });
+    this.evaluate(updated);
+    return { ok: true, value: updated };
   }
 }

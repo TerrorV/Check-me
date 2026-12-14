@@ -12,6 +12,7 @@ import SettingsRounded from '@mui/icons-material/SettingsRounded';
 import type { InventoryApi } from './client';
 import { DeductionsScreen } from './DeductionsScreen';
 import { PutAwayScreen } from './PutAwayScreen';
+import { ReorderScreen } from './ReorderScreen';
 import { inventoryHash, type InventoryPage } from './route';
 import {
   clearInventorySettings,
@@ -29,7 +30,7 @@ interface InventorySectionProps {
   readonly apiFor: (settings: InventorySettings) => InventoryApi;
 }
 
-/** Inventory screens (PLAN.md D11): settings, "Put away", stock and deductions for now; reorder follows. */
+/** Inventory screens (PLAN.md D11): settings, "Put away", stock, deductions and reorder. */
 export function InventorySection({ page, onLeave, apiFor }: InventorySectionProps) {
   const [settings, setSettings] = useState<InventorySettings | null>(readInventorySettings);
   const api = useMemo(() => (settings === null ? null : apiFor(settings)), [settings, apiFor]);
@@ -75,10 +76,18 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
           )}
         </Toolbar>
         {page !== 'settings' && (
-          <Tabs value={page} textColor="inherit" indicatorColor="secondary" aria-label="Inventory screens">
+          <Tabs
+            value={page}
+            textColor="inherit"
+            indicatorColor="secondary"
+            variant="scrollable"
+            scrollButtons={false}
+            aria-label="Inventory screens"
+          >
             <Tab label="Put away" value="putAway" onClick={() => go('putAway')} />
             <Tab label="Stock" value="stock" onClick={() => go('stock')} />
             <Tab label="Deductions" value="deductions" onClick={() => go('deductions')} />
+            <Tab label="Reorder" value="reorder" onClick={() => go('reorder')} />
           </Tabs>
         )}
       </AppBar>
@@ -99,6 +108,8 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
           <StockScreen api={api} />
         ) : page === 'deductions' ? (
           <DeductionsScreen api={api} />
+        ) : page === 'reorder' ? (
+          <ReorderScreen api={api} />
         ) : (
           <PutAwayScreen api={api} />
         )}

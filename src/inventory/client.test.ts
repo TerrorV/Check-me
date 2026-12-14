@@ -147,7 +147,19 @@ describe('InventoryService client', () => {
     });
     expect(await api.getItems()).toEqual({
       ok: true,
-      value: [{ id: 3, name: 'Milk', amount: 1.75, baseUnit: 'l', defaultConsumptionUnit: 'ml', allowedUnits: ['ml', 'l'], locations: [] }],
+      value: [
+        {
+          id: 3,
+          name: 'Milk',
+          amount: 1.75,
+          baseUnit: 'l',
+          defaultConsumptionUnit: 'ml',
+          allowedUnits: ['ml', 'l'],
+          locations: [],
+          reorderThreshold: null,
+          reorderMode: 'off',
+        },
+      ],
     });
   });
 
@@ -287,6 +299,156 @@ describe('InventoryService client', () => {
       defaultConsumptionUnit: null,
       allowedUnits: ['g'],
       locations: [],
+      reorderThreshold: null,
+      reorderMode: 'off',
     });
+  });
+
+  it('takes suggest as the reorder mode of an item with a threshold and no mode', () => {
+    expect(toStockItem({ id: 1, name: 'Milk', baseUnit: 'l', reorderThreshold: 1 })).toMatchObject({
+      reorderThreshold: 1,
+      reorderMode: 'suggest',
+    });
+    expect(toStockItem({ id: 1, name: 'Milk', baseUnit: 'l', reorderThreshold: 1, reorderMode: 'auto' }).reorderMode).toBe('auto');
+  });
+
+  it('lists open reorder suggestions, accepts one and dismisses one', async () => {
+    const stored = {
+      id: 5,
+      itemId: 1,
+      name: 'Milk',
+      baseUnit: 'l',
+      amount: 0.5,
+      threshold: 1,
+      status: 'suggested',
+      listItemId: '00000000-0000-4000-8000-000000000005',
+      isOpen: true,
+      createdAt: '2026-12-14T09:00:00Z',
+      updatedAt: '2026-12-14T09:00:00Z',
+      closedAt: null,
+      pushAttempts: 0,
+      lastPushAttemptAt: null,
+      lastPushError: null,
+      pushedAt: null,
+    };
+    const { requests, api } = recording((request) => {
+      if (request.method === 'GET') {
+        return json(200, [stored]);
+      }
+      return request.url.endsWith('/accept')
+        ? json(200, { ...stored, status: 'queued', pushAttempts: 1, lastPushError: 'source_unavailable' })
+        : json(200, { ...stored, status: 'dismissed' });
+    });
+
+    const listed = await api.getReorderSuggestions();
+    const accepted = await api.acceptReorderSuggestion(5);
+    const dismissed = await api.dismissReorderSuggestion(5);
+
+    const mapped = {
+      id: 5,
+      itemId: 1,
+      name: 'Milk',
+      baseUnit: 'l',
+      amount: 0.5,
+      threshold: 1,
+      status: 'suggested',
+      isOpen: true,
+      createdAt: '2026-12-14T09:00:00Z',
+      pushAttempts: 0,
+      lastPushError: null,
+    };
+    expect(listed).toEqual({ ok: true, value: [mapped] });
+    expect(accepted).toEqual({ ok: true, value: { ...mapped, status: 'queued', pushAttempts: 1, lastPushError: 'source_unavailable' } });
+    expect(dismissed).toEqual({ ok: true, value: { ...mapped, status: 'dismissed' } });
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([
+      'GET http://inventory.test:5190/api/reorder/suggestions',
+      'POST http://inventory.test:5190/api/reorder/suggestions/5/accept',
+      'POST http://inventory.test:5190/api/reorder/suggestions/5/dismiss',
+    ]);
+  });
+
+  it('reads the status and openness of a reorder suggestion from a 409', async () => {
+    const { api } = recording(() =>
+      json(
+        409,
+        {
+          status: 409,
+          title: 'Reorder suggestion is closed.',
+          detail: "Reorder suggestion 5 is closed: the item's stock went back above its threshold.",
+          suggestionStatus: 'suggested',
+          isOpen: false,
+        },
+        'application/problem+json',
+      ),
+    );
+
+    expect(await api.dismissReorderSuggestion(5)).toEqual({
+      ok: false,
+      status: 409,
+      title: 'Reorder suggestion is closed.',
+      detail: "Reorder suggestion 5 is closed: the item's stock went back above its threshold.",
+      suggestionStatus: 'suggested',
+      isOpen: false,
+    });
+  });
+
+  it('sets reorder settings by writing back the item it just read with only those two fields changed', async () => {
+    const item = {
+      id: 1,
+      name: 'Milk',
+      description: 'Semi-skimmed',
+      typeId: 2,
+      amount: 1.5,
+      baseUnit: 'l',
+      defaultConsumptionUnit: 'ml',
+      conversions: [],
+      reorderThreshold: null,
+      reorderMode: 'off',
+      allowedUnits: ['ml', 'l'],
+      createdAt: '2026-12-01T08:00:00Z',
+      updatedAt: '2026-12-14T08:00:00Z',
+      expiresAt: null,
+      locations: [{ id: 10, name: 'Fridge' }],
+    };
+    const { requests, api } = recording(async (request) =>
+      request.method === 'GET' ? json(200, item) : json(200, { ...(await request.clone().json()), allowedUnits: ['ml', 'l'] }),
+    );
+
+    const result = await api.updateReorderSettings(1, { threshold: 0.75, mode: 'auto' });
+
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([
+      'GET http://inventory.test:5190/api/Items/1',
+      'PUT http://inventory.test:5190/api/Items/1',
+    ]);
+    const writable = Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'allowedUnits'));
+    expect(await requests[1].json()).toEqual({ ...writable, reorderThreshold: 0.75, reorderMode: 'auto' });
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        id: 1,
+        name: 'Milk',
+        baseUnit: 'l',
+        amount: 1.5,
+        defaultConsumptionUnit: 'ml',
+        allowedUnits: ['ml', 'l'],
+        locations: [{ id: 10, name: 'Fridge' }],
+        reorderThreshold: 0.75,
+        reorderMode: 'auto',
+      },
+    });
+  });
+
+  it('does not write when the item is gone and reads a plain-text 400 as the detail', async () => {
+    const gone = recording(() => json(404, { status: 404, title: 'Not Found' }, 'application/problem+json'));
+    const refused = recording((request) =>
+      request.method === 'GET'
+        ? json(200, { id: 1, name: 'Milk', amount: 1, baseUnit: 'l' })
+        : new Response("Reorder mode 'auto' needs a reorder threshold.", { status: 400, headers: { 'Content-Type': 'text/plain' } }),
+    );
+
+    expect(await gone.api.updateReorderSettings(1, { threshold: null, mode: 'off' })).toEqual({ ok: false, status: 404, title: 'Not Found' });
+    expect(gone.requests).toHaveLength(1);
+    const failure = await refused.api.updateReorderSettings(1, { threshold: null, mode: 'auto' });
+    expect(failure).toEqual({ ok: false, status: 400, detail: "Reorder mode 'auto' needs a reorder threshold." });
   });
 });

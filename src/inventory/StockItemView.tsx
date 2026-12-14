@@ -14,6 +14,8 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import type { Unit } from '../store/types';
 import { describeFailure, type InventoryApi, type StockItem, type StockMovement } from './client';
 import { MovementForm } from './MovementForm';
+import { describeReorder } from './reorderFormat';
+import { ReorderSettingsForm } from './ReorderSettingsForm';
 import { formatChange, formatStock, formatWhen, reasonLabels } from './stockFormat';
 
 type History =
@@ -25,13 +27,13 @@ interface StockItemViewProps {
   readonly item: StockItem;
   readonly api: InventoryApi;
   readonly onBack: () => void;
-  /** The item changed here (new amount, narrowed units). */
+  /** The item changed here (new amount, narrowed units, reorder settings). */
   readonly onChange: (item: StockItem) => void;
   /** InventoryService no longer has the item. */
   readonly onGone: () => void;
 }
 
-/** One item: amount, locations, a form to record a movement and the item's history, newest first. */
+/** One item: amount, locations, a form to record a movement, its reorder settings and its history, newest first. */
 export function StockItemView({ item, api, onBack, onChange, onGone }: StockItemViewProps) {
   const [history, setHistory] = useState<History>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -101,6 +103,20 @@ export function StockItemView({ item, api, onBack, onChange, onGone }: StockItem
             onRecorded={recorded}
             onAllowedUnits={(allowed: readonly Unit[]) => onChange({ ...item, allowedUnits: allowed })}
             onAmount={(amount) => onChange({ ...item, amount })}
+            onGone={onGone}
+          />
+        </CardContent>
+      </Card>
+      <Card variant="outlined">
+        <CardContent>
+          <ReorderSettingsForm
+            key={item.id}
+            item={item}
+            api={api}
+            onSaved={(saved) => {
+              setNotice(`Saved. ${describeReorder(saved)}`);
+              onChange(saved);
+            }}
             onGone={onGone}
           />
         </CardContent>

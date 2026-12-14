@@ -12,6 +12,8 @@ export type IntakeStatus = Schemas['IntakeStatus'];
 export type MovementReason = Schemas['MovementReason'];
 export type ConsumptionKind = Schemas['ConsumptionKind'];
 export type ConsumptionStatus = Schemas['ConsumptionStatus'];
+export type ReorderMode = Schemas['ReorderMode'];
+export type ReorderSuggestionStatus = Schemas['ReorderSuggestionStatus'];
 
 /** Body of a stock movement (POST /api/Items/{id}/movements). `quantity` is signed: + intake, - consumption and sale. */
 export interface MovementRequest {
@@ -103,6 +105,36 @@ export interface StockItem {
   /** Units a movement into this item may use (InventoryService PLAN D6). */
   readonly allowedUnits: readonly Unit[];
   readonly locations: readonly StockLocation[];
+  /** Stock level, in the base unit, at or below which the item is reordered; null for none (InventoryService PLAN D10). */
+  readonly reorderThreshold: number | null;
+  readonly reorderMode: ReorderMode;
+}
+
+/** An item's reorder settings as the user edits them; suggest and auto need a threshold. */
+export interface ReorderSettings {
+  readonly threshold: number | null;
+  readonly mode: ReorderMode;
+}
+
+/** An item that ran low (INV-051/052): accept puts it on the shopping list, dismiss drops it. */
+export interface ReorderSuggestion {
+  readonly id: number;
+  readonly itemId: number;
+  /** The name put on the shopping list. */
+  readonly name: string;
+  /** Unit of `amount` and `threshold`: the item's base unit. */
+  readonly baseUnit: string;
+  /** Stock when the suggestion opened. */
+  readonly amount: number;
+  /** The threshold when the suggestion opened. */
+  readonly threshold: number;
+  readonly status: ReorderSuggestionStatus;
+  /** False once stock went back above the threshold (or reorder was turned off). */
+  readonly isOpen: boolean;
+  readonly createdAt: string;
+  readonly pushAttempts: number;
+  /** Why the last push to the shopping list failed (`source_unavailable`, `list_not_found`, `invalid_request`), or null. */
+  readonly lastPushError: string | null;
 }
 
 /** A call that did not succeed. `status` 0 means no response (offline, wrong address, CORS). */
@@ -127,6 +159,9 @@ export interface InventoryFailure {
   readonly shortfalls?: readonly Shortfall[];
   /** 422: the unit that was refused. */
   readonly unit?: string;
+  /** 409 of a reorder suggestion: its status and whether it is still open. */
+  readonly suggestionStatus?: ReorderSuggestionStatus;
+  readonly isOpen?: boolean;
 }
 
 export type InventoryResult<T> = { readonly ok: true; readonly value: T } | InventoryFailure;
@@ -152,6 +187,16 @@ export interface InventoryApi {
   getRecipes(): Promise<InventoryResult<Recipe[]>>;
   /** A new proposal of kind recipe, the recipe's lines scaled to `servings`. */
   proposeRecipe(recipeId: number, servings: number): Promise<InventoryResult<ConsumptionProposal>>;
+  /** Open reorder suggestions (any status), oldest first. */
+  getReorderSuggestions(): Promise<InventoryResult<ReorderSuggestion[]>>;
+  /** Puts the item on the shopping list: answers `pushed`, or `queued` when the list could not take it yet. Accepting again adds nothing. */
+  acceptReorderSuggestion(suggestionId: number): Promise<InventoryResult<ReorderSuggestion>>;
+  dismissReorderSuggestion(suggestionId: number): Promise<InventoryResult<ReorderSuggestion>>;
+  /**
+   * Sets the item's reorder threshold and mode. InventoryService only replaces a whole item, so this reads the item
+   * and writes it back at once with just these two fields changed.
+   */
+  updateReorderSettings(itemId: number, settings: ReorderSettings): Promise<InventoryResult<StockItem>>;
 }
 
 export function isUnit(value: unknown): value is Unit {
@@ -177,6 +222,25 @@ export function toStockItem(item: Schemas['Item']): StockItem {
     defaultConsumptionUnit: isUnit(item.defaultConsumptionUnit) ? item.defaultConsumptionUnit : null,
     allowedUnits: allowed.length > 0 ? allowed : [baseUnit],
     locations: (item.locations ?? []).map(toLocation),
+    reorderThreshold: item.reorderThreshold ?? null,
+    // InventoryService always answers a mode; its default is suggest with a threshold, else off (PLAN D10).
+    reorderMode: item.reorderMode ?? (item.reorderThreshold != null ? 'suggest' : 'off'),
+  };
+}
+
+function toSuggestion(suggestion: Schemas['ReorderSuggestion']): ReorderSuggestion {
+  return {
+    id: suggestion.id ?? 0,
+    itemId: suggestion.itemId ?? 0,
+    name: suggestion.name ?? '',
+    baseUnit: suggestion.baseUnit ?? '',
+    amount: suggestion.amount ?? 0,
+    threshold: suggestion.threshold ?? 0,
+    status: suggestion.status ?? 'suggested',
+    isOpen: suggestion.isOpen ?? true,
+    createdAt: suggestion.createdAt ?? '',
+    pushAttempts: suggestion.pushAttempts ?? 0,
+    lastPushError: text(suggestion.lastPushError) ?? null,
   };
 }
 
@@ -245,6 +309,7 @@ function toShortfall(value: unknown): Shortfall | undefined {
 }
 
 const consumptionStatuses: readonly ConsumptionStatus[] = ['proposed', 'confirmed', 'rejected'];
+const suggestionStatuses: readonly ReorderSuggestionStatus[] = ['suggested', 'queued', 'pushed', 'dismissed'];
 
 function number(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
@@ -254,14 +319,22 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
 }
 
-/** Reads a ProblemDetails body (with the 409 and 422 extensions) into a failure. */
+/**
+ * Reads a ProblemDetails body (with the 409 and 422 extensions) into a failure. A plain text body (PUT of an item
+ * answers 400 with the reason as text) becomes the detail.
+ */
 export function failureFrom(status: number, body: unknown): InventoryFailure {
+  if (typeof body === 'string') {
+    const detail = text(body);
+    return { ok: false, status, ...(detail !== undefined && { detail }) };
+  }
   const problem = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
   const allowed = Array.isArray(problem.allowedUnits) ? knownUnits(problem.allowedUnits as unknown[] as string[]) : undefined;
   const entryStatus = problem.entryStatus;
   const available = number(problem.available);
   const required = number(problem.required);
   const proposalStatus = consumptionStatuses.find((s) => s === problem.proposalStatus);
+  const suggestionStatus = suggestionStatuses.find((s) => s === problem.suggestionStatus);
   const shortfalls = Array.isArray(problem.shortfalls)
     ? problem.shortfalls.map(toShortfall).filter((s): s is Shortfall => s !== undefined)
     : undefined;
@@ -279,6 +352,8 @@ export function failureFrom(status: number, body: unknown): InventoryFailure {
     ...(proposalStatus !== undefined && { proposalStatus }),
     ...(shortfalls !== undefined && shortfalls.length > 0 && { shortfalls }),
     ...(text(problem.unit) !== undefined && { unit: text(problem.unit) }),
+    ...(suggestionStatus !== undefined && { suggestionStatus }),
+    ...(typeof problem.isOpen === 'boolean' && { isOpen: problem.isOpen }),
   };
 }
 
@@ -395,6 +470,41 @@ export function createInventoryApi(
         () => client.POST('/api/recipes/{id}/propose', { params: { path: { id: recipeId } }, body: { servings } }),
         toProposal,
       ),
+    getReorderSuggestions: () =>
+      call(
+        () => client.GET('/api/reorder/suggestions'),
+        (suggestions) => suggestions.map(toSuggestion),
+      ),
+    acceptReorderSuggestion: (suggestionId) =>
+      call(
+        () => client.POST('/api/reorder/suggestions/{id}/accept', { params: { path: { id: suggestionId } } }),
+        toSuggestion,
+      ),
+    dismissReorderSuggestion: (suggestionId) =>
+      call(
+        () => client.POST('/api/reorder/suggestions/{id}/dismiss', { params: { path: { id: suggestionId } } }),
+        toSuggestion,
+      ),
+    updateReorderSettings: async (itemId, settings) => {
+      // PUT replaces the whole item (a changed amount even becomes a correction), so send back exactly what was just
+      // read; only the reorder fields differ. allowedUnits is read-only.
+      const current = await call(
+        () => client.GET('/api/Items/{id}', { params: { path: { id: itemId } } }),
+        (item) => item,
+      );
+      if (!current.ok) {
+        return current;
+      }
+      const item = Object.fromEntries(Object.entries(current.value).filter(([key]) => key !== 'allowedUnits')) as Schemas['Item'];
+      return call(
+        () =>
+          client.PUT('/api/Items/{id}', {
+            params: { path: { id: itemId } },
+            body: { ...item, id: itemId, reorderThreshold: settings.threshold, reorderMode: settings.mode },
+          }),
+        toStockItem,
+      );
+    },
   };
 }
 

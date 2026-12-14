@@ -325,6 +325,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reorder/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetReorderSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reorder/suggestions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetReorderSuggestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reorder/suggestions/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AcceptReorderSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reorder/suggestions/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DismissReorderSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -449,6 +513,9 @@ export interface components {
             baseUnit?: string | null;
             defaultConsumptionUnit?: string | null;
             conversions?: components["schemas"]["ItemUnitConversion"][] | null;
+            /** Format: decimal */
+            reorderThreshold?: number | null;
+            reorderMode?: components["schemas"]["ReorderMode"] | null;
             readonly allowedUnits?: string[] | null;
             /** Format: date-time */
             createdAt?: string;
@@ -562,6 +629,51 @@ export interface components {
             reason: components["schemas"]["MovementReason"];
             note?: string | null;
         };
+        ReorderConflictProblem: {
+            type?: string | null;
+            title?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            detail?: string | null;
+            instance?: string | null;
+            suggestionStatus?: components["schemas"]["ReorderSuggestionStatus"];
+            isOpen?: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @enum {string} */
+        ReorderMode: "off" | "suggest" | "auto";
+        ReorderSuggestion: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            itemId?: number;
+            name?: string | null;
+            baseUnit?: string | null;
+            /** Format: decimal */
+            amount?: number;
+            /** Format: decimal */
+            threshold?: number;
+            status?: components["schemas"]["ReorderSuggestionStatus"];
+            /** Format: uuid */
+            listItemId?: string;
+            isOpen?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: date-time */
+            closedAt?: string | null;
+            /** Format: int32 */
+            pushAttempts?: number;
+            /** Format: date-time */
+            lastPushAttemptAt?: string | null;
+            lastPushError?: string | null;
+            /** Format: date-time */
+            pushedAt?: string | null;
+        };
+        /** @enum {string} */
+        ReorderSuggestionStatus: "suggested" | "queued" | "pushed" | "dismissed";
         ReplaceConsumptionLinesRequest: {
             lines: components["schemas"]["ConsumptionLineBody"][];
         };
@@ -2091,6 +2203,169 @@ export interface operations {
                     "text/plain": components["schemas"]["UnitNotAllowedProblem"];
                     "application/json": components["schemas"]["UnitNotAllowedProblem"];
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
+    GetReorderSuggestions: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ReorderSuggestionStatus"];
+                includeClosed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ReorderSuggestion"][];
+                    "application/json": components["schemas"]["ReorderSuggestion"][];
+                    "text/json": components["schemas"]["ReorderSuggestion"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetReorderSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ReorderSuggestion"];
+                    "application/json": components["schemas"]["ReorderSuggestion"];
+                    "text/json": components["schemas"]["ReorderSuggestion"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AcceptReorderSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ReorderSuggestion"];
+                    "application/json": components["schemas"]["ReorderSuggestion"];
+                    "text/json": components["schemas"]["ReorderSuggestion"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ReorderConflictProblem"];
+                    "application/json": components["schemas"]["ReorderConflictProblem"];
+                    "text/json": components["schemas"]["ReorderConflictProblem"];
+                };
+            };
+        };
+    };
+    DismissReorderSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ReorderSuggestion"];
+                    "application/json": components["schemas"]["ReorderSuggestion"];
+                    "text/json": components["schemas"]["ReorderSuggestion"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ReorderConflictProblem"];
+                    "application/json": components["schemas"]["ReorderConflictProblem"];
+                    "text/json": components["schemas"]["ReorderConflictProblem"];
                 };
             };
         };
