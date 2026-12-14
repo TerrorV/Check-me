@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "scripts/e2e.sh",
-    "gen:api": "openapi-typescript api/openapi-v2.json -o src/api/schema.ts"
+    "gen:api": "openapi-typescript api/openapi-v2.json -o src/api/schema.ts",
+    "gen:inventory-api": "openapi-typescript api/inventory-swagger.json -o src/inventory/schema.ts"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

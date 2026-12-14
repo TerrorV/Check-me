@@ -13,6 +13,12 @@ contract="../Checkme.API/docs/openapi-v2.json"
 if [[ -f "$contract" ]] && ! cmp -s "$contract" api/openapi-v2.json; then
   echo "warning: api/openapi-v2.json differs from $contract; update it in a task that adopts the new contract" >&2
 fi
+# src/inventory/schema.ts must be what `npm run gen:inventory-api` makes from api/inventory-swagger.json (CM-040).
+npm run gen:inventory-api -- --check
+inventory_swagger="../InventoryService/InventoryService.Client/swagger.json"
+if [[ -f "$inventory_swagger" ]] && ! cmp -s "$inventory_swagger" api/inventory-swagger.json; then
+  echo "warning: api/inventory-swagger.json differs from $inventory_swagger; update it in a task that adopts the new API" >&2
+fi
 echo "==> lint"
 npm run lint
 echo "==> typecheck"

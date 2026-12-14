@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -8,7 +8,11 @@ import IconButton from '@mui/material/IconButton';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import FolderOpenRounded from '@mui/icons-material/FolderOpenRounded';
+import Inventory2Rounded from '@mui/icons-material/Inventory2Rounded';
 import PlaylistAddRounded from '@mui/icons-material/PlaylistAddRounded';
+import { createInventoryApi, type InventoryApi } from './inventory/client';
+import { inventoryHash, inventoryPageFromHash } from './inventory/route';
+import type { InventorySettings } from './inventory/settings';
 import { readLastListId, writeLastListId } from './routing/lastList';
 import { listHash, listIdFromHash, shareLink } from './routing/shareLink';
 import { ListScreen } from './screens/ListScreen';
@@ -18,13 +22,31 @@ import { UpdatePrompt } from './pwa/UpdatePrompt';
 import { ListStoreProvider, useListStore, useOpenList } from './store/StoreContext';
 import type { ListStore } from './store/types';
 
+// The inventory screens are their own chunk: the shopping list does not load them (the service worker still precaches it).
+const InventorySection = lazy(() =>
+  import('./inventory/InventorySection').then((module) => ({ default: module.InventorySection })),
+);
+
+function subscribeToHash(onChange: () => void): () => void {
+  window.addEventListener('hashchange', onChange);
+  return () => window.removeEventListener('hashchange', onChange);
+}
+
+function useLocationHash(): string {
+  return useSyncExternalStore(subscribeToHash, () => window.location.hash);
+}
+
 /**
  * The location hash `#/l/{id}` names the open list. Without one, the last list is opened,
- * or a new list is created, and the hash is set to match.
+ * or a new list is created, and the hash is set to match. While an inventory page is shown
+ * (`active` false) no list is opened or created.
  */
-function useListFromLocation(store: ListStore): void {
+function useListFromLocation(store: ListStore, active: boolean): void {
   const started = useRef(false);
   useEffect(() => {
+    if (!active) {
+      return;
+    }
     const follow = (): boolean => {
       const listId = listIdFromHash(window.location.hash);
       if (listId === null) {
@@ -44,6 +66,8 @@ function useListFromLocation(store: ListStore): void {
           window.history.replaceState(null, '', listHash(list.id));
         });
       }
+    } else {
+      follow();
     }
 
     const onHashChange = (): void => {
@@ -51,14 +75,15 @@ function useListFromLocation(store: ListStore): void {
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [store]);
+  }, [store, active]);
 }
 
-function Shell() {
+function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySettings) => InventoryApi }) {
   const store = useListStore();
   const list = useOpenList();
   const [openDialog, setOpenDialog] = useState(false);
-  useListFromLocation(store);
+  const inventoryPage = inventoryPageFromHash(useLocationHash());
+  useListFromLocation(store, inventoryPage === null);
 
   const listId = list?.id;
   useEffect(() => {
@@ -72,6 +97,27 @@ function Shell() {
     window.location.hash = listHash(created.id);
   };
 
+  if (inventoryPage !== null) {
+    return (
+      <Suspense
+        fallback={
+          <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+            <CircularProgress aria-label="Opening inventory" />
+          </Box>
+        }
+      >
+        <InventorySection
+          page={inventoryPage}
+          apiFor={inventoryApi}
+          onLeave={() => {
+            const id = listId ?? readLastListId();
+            window.location.hash = id === null ? '' : listHash(id);
+          }}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <>
       <AppBar position="sticky">
@@ -79,6 +125,9 @@ function Shell() {
           <Typography variant="h6" component="h1" sx={{ flexGrow: 1 }}>
             Check-me
           </Typography>
+          <IconButton color="inherit" aria-label="Inventory" onClick={() => (window.location.hash = inventoryHash('putAway'))}>
+            <Inventory2Rounded />
+          </IconButton>
           <IconButton color="inherit" aria-label="Open list" onClick={() => setOpenDialog(true)}>
             <FolderOpenRounded />
           </IconButton>
@@ -110,12 +159,21 @@ function Shell() {
   );
 }
 
-/** `updates` is the installed app's service worker (main.tsx); without it no "new version" prompt shows. */
-export default function App({ store, updates }: { readonly store: ListStore; readonly updates?: AppUpdates }) {
+interface AppProps {
+  readonly store: ListStore;
+  /** The installed app's service worker (main.tsx); without it no "new version" prompt shows. */
+  readonly updates?: AppUpdates;
+  /** Makes the InventoryService client from the saved settings; tests pass a fake. */
+  readonly inventoryApi?: (settings: InventorySettings) => InventoryApi;
+}
+
+const defaultInventoryApi = (settings: InventorySettings): InventoryApi => createInventoryApi(settings);
+
+export default function App({ store, updates, inventoryApi = defaultInventoryApi }: AppProps) {
   return (
     <ListStoreProvider store={store}>
       <CssBaseline />
-      <Shell />
+      <Shell inventoryApi={inventoryApi} />
       {updates !== undefined && <UpdatePrompt updates={updates} />}
     </ListStoreProvider>
   );

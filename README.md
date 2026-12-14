@@ -13,12 +13,15 @@ React + TypeScript + Vite client for Checkme shared checklists. Plan, backlog an
 | `npm test` | Vitest + Testing Library (jsdom) |
 | `npm run build` | Production build into `dist/` |
 | `npm run gen:api` | Regenerate `src/api/schema.ts` from `api/openapi-v2.json` |
+| `npm run gen:inventory-api` | Regenerate `src/inventory/schema.ts` from `api/inventory-swagger.json` |
 | `./scripts/e2e.sh` (`npm run e2e`) | End-to-end check against the real API (see below); not part of `check.sh` |
-| `./scripts/check.sh` | install, API types up to date, lint, typecheck, test, build, PWA output (`scripts/check-pwa.mjs`); must exit 0 before a commit |
+| `./scripts/check.sh` | install, API types (Checkme and InventoryService) up to date, lint, typecheck, test, build, PWA output (`scripts/check-pwa.mjs`); must exit 0 before a commit |
 
 ## Configuration
 
 `VITE_API_BASE` is the API origin (e.g. `https://localhost:5001`), set in `.env.development` / `.env.production` or `.env.local`. Empty means the page's own origin.
+
+The inventory screens (`#/inventory`) need the InventoryService address and its API key. They are entered on the inventory settings screen (`#/inventory/settings`) and kept in this browser's `localStorage` only (key `checkme.inventory.settings`); the key goes to that address in the `X-Api-Key` header and nowhere else. InventoryService must list the page's origin in `Access:CorsOrigins`.
 
 ## End-to-end check
 
@@ -33,4 +36,6 @@ React + TypeScript + Vite client for Checkme shared checklists. Plan, backlog an
 - `src/test/fakeServer.ts` - in-memory v2 API used by the store tests (offline, lost responses, injected errors, trimmed change log, fake event stream).
 - `src/screens/` - function components: list screen (outstanding, add/search field, collapsible done section), edit dialog, open-list dialog.
 - `src/pwa/` - installable app (vite-plugin-pwa, configured in `vite.config.ts`): the service worker precaches the app shell (`index.html`, scripts, icons, `manifest.webmanifest`), so the app starts offline and the lists come from IndexedDB; a new deploy waits until the user picks Reload in the "new version" prompt (`UpdatePrompt`), and an open page checks for one every hour. There is no service worker in `npm run dev`; a service worker needs HTTPS or `localhost`.
+- `api/inventory-swagger.json` - copy of InventoryService's `InventoryService.Client/swagger.json`; `check.sh` warns when that repo's copy differs.
+- `src/inventory/` - inventory section (PLAN.md D11): `schema.ts` (generated, do not edit) and `client.ts`, the typed InventoryService client (openapi-fetch, `X-Api-Key`); `settings.ts` (address and key in `localStorage`); `route.ts` (`#/inventory`, `#/inventory/settings`); `InventorySection` (app bar, tabs, settings icon), `SettingsScreen` (saving checks the connection) and `PutAwayScreen`: pending intake, each with the suggested item preselected (or a new item), quantity, a unit picker limited to the item's `allowedUnits`, a location picker, Put away (assign) and Dismiss. `src/test/fakeInventory.ts` is the fake client the component tests use.
 - `src/routing/` - share links `/#/l/{listId}` and the browser-local pointer to the last open list.
