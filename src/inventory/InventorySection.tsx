@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import SettingsRounded from '@mui/icons-material/SettingsRounded';
 import type { InventoryApi } from './client';
+import { DeductionsScreen } from './DeductionsScreen';
 import { PutAwayScreen } from './PutAwayScreen';
 import { inventoryHash, type InventoryPage } from './route';
 import {
@@ -28,7 +29,7 @@ interface InventorySectionProps {
   readonly apiFor: (settings: InventorySettings) => InventoryApi;
 }
 
-/** Inventory screens (PLAN.md D11): settings, "Put away" and stock for now; deductions and reorder follow. */
+/** Inventory screens (PLAN.md D11): settings, "Put away", stock and deductions for now; reorder follows. */
 export function InventorySection({ page, onLeave, apiFor }: InventorySectionProps) {
   const [settings, setSettings] = useState<InventorySettings | null>(readInventorySettings);
   const api = useMemo(() => (settings === null ? null : apiFor(settings)), [settings, apiFor]);
@@ -77,6 +78,7 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
           <Tabs value={page} textColor="inherit" indicatorColor="secondary" aria-label="Inventory screens">
             <Tab label="Put away" value="putAway" onClick={() => go('putAway')} />
             <Tab label="Stock" value="stock" onClick={() => go('stock')} />
+            <Tab label="Deductions" value="deductions" onClick={() => go('deductions')} />
           </Tabs>
         )}
       </AppBar>
@@ -95,6 +97,8 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
           />
         ) : page === 'stock' ? (
           <StockScreen api={api} />
+        ) : page === 'deductions' ? (
+          <DeductionsScreen api={api} />
         ) : (
           <PutAwayScreen api={api} />
         )}

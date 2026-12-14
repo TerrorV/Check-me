@@ -4,6 +4,86 @@
  */
 
 export interface paths {
+    "/api/consumption/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetConsumptionProposals"];
+        put?: never;
+        post: operations["CreateConsumptionProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consumption/proposals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetConsumptionProposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consumption/proposals/{id}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ReplaceConsumptionProposalLines"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consumption/proposals/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfirmConsumptionProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consumption/proposals/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RejectConsumptionProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intake": {
         parameters: {
             query?: never;
@@ -197,6 +277,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetRecipes"];
+        put?: never;
+        post: operations["CreateRecipe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetRecipe"];
+        put: operations["ReplaceRecipe"];
+        post?: never;
+        delete: operations["DeleteRecipe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{id}/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProposeRecipe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -209,6 +337,73 @@ export interface components {
             quantity: number;
             unit: string;
             locationIds: number[];
+        };
+        ConsumptionConfirmationResponse: {
+            proposal?: components["schemas"]["ConsumptionProposal"];
+            movements?: components["schemas"]["StockMovement"][] | null;
+        };
+        ConsumptionConflictProblem: {
+            type?: string | null;
+            title?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            detail?: string | null;
+            instance?: string | null;
+            code?: string | null;
+            proposalStatus?: components["schemas"]["ConsumptionStatus"];
+            shortfalls?: components["schemas"]["ConsumptionShortfall"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @enum {string} */
+        ConsumptionKind: "sale" | "recipe" | "manual";
+        ConsumptionLineBody: {
+            /** Format: int64 */
+            itemId: number;
+            /** Format: decimal */
+            quantity: number;
+            unit?: string | null;
+        };
+        ConsumptionProposal: {
+            /** Format: int64 */
+            id?: number;
+            kind?: components["schemas"]["ConsumptionKind"];
+            note?: string | null;
+            status?: components["schemas"]["ConsumptionStatus"];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: date-time */
+            decidedAt?: string | null;
+            lines?: components["schemas"]["ConsumptionProposalLine"][] | null;
+        };
+        ConsumptionProposalLine: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            itemId?: number;
+            /** Format: decimal */
+            quantity?: number;
+            unit?: string | null;
+        };
+        ConsumptionShortfall: {
+            /** Format: int64 */
+            lineId?: number;
+            /** Format: int64 */
+            itemId?: number;
+            baseUnit?: string | null;
+            /** Format: decimal */
+            available?: number;
+            /** Format: decimal */
+            required?: number;
+        };
+        /** @enum {string} */
+        ConsumptionStatus: "proposed" | "confirmed" | "rejected";
+        CreateConsumptionProposalRequest: {
+            kind?: components["schemas"]["ConsumptionKind"];
+            note?: string | null;
+            lines: components["schemas"]["ConsumptionLineBody"][];
         };
         IntakeAssignmentResponse: {
             entry?: components["schemas"]["IntakeEntry"];
@@ -318,12 +513,57 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        ProposeRecipeRequest: {
+            /** Format: int32 */
+            servings?: number | null;
+        };
+        Recipe: {
+            /** Format: int64 */
+            id?: number;
+            name?: string | null;
+            /** Format: int32 */
+            servings?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            lines?: components["schemas"]["RecipeLine"][] | null;
+        };
+        RecipeBody: {
+            name: string;
+            /** Format: int32 */
+            servings: number;
+            lines: components["schemas"]["ConsumptionLineBody"][];
+        };
+        RecipeConflictProblem: {
+            type?: string | null;
+            title?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            detail?: string | null;
+            instance?: string | null;
+            code?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        RecipeLine: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            itemId?: number;
+            /** Format: decimal */
+            quantity?: number;
+            unit?: string | null;
+        };
         RecordMovementRequest: {
             /** Format: decimal */
             quantity: number;
             unit?: string | null;
             reason: components["schemas"]["MovementReason"];
             note?: string | null;
+        };
+        ReplaceConsumptionLinesRequest: {
+            lines: components["schemas"]["ConsumptionLineBody"][];
         };
         StockMovement: {
             /** Format: int64 */
@@ -365,6 +605,314 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    GetConsumptionProposals: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ConsumptionStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ConsumptionProposal"][];
+                    "application/json": components["schemas"]["ConsumptionProposal"][];
+                    "text/json": components["schemas"]["ConsumptionProposal"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateConsumptionProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateConsumptionProposalRequest"];
+                "text/json": components["schemas"]["CreateConsumptionProposalRequest"];
+                "application/*+json": components["schemas"]["CreateConsumptionProposalRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ConsumptionProposal"];
+                    "application/json": components["schemas"]["ConsumptionProposal"];
+                    "text/json": components["schemas"]["ConsumptionProposal"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
+    GetConsumptionProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ConsumptionProposal"];
+                    "application/json": components["schemas"]["ConsumptionProposal"];
+                    "text/json": components["schemas"]["ConsumptionProposal"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReplaceConsumptionProposalLines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReplaceConsumptionLinesRequest"];
+                "text/json": components["schemas"]["ReplaceConsumptionLinesRequest"];
+                "application/*+json": components["schemas"]["ReplaceConsumptionLinesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ConsumptionProposal"];
+                    "application/json": components["schemas"]["ConsumptionProposal"];
+                    "text/json": components["schemas"]["ConsumptionProposal"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ConsumptionConflictProblem"];
+                    "application/json": components["schemas"]["ConsumptionConflictProblem"];
+                    "text/json": components["schemas"]["ConsumptionConflictProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
+    ConfirmConsumptionProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ConsumptionConfirmationResponse"];
+                    "application/json": components["schemas"]["ConsumptionConfirmationResponse"];
+                    "text/json": components["schemas"]["ConsumptionConfirmationResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ConsumptionConflictProblem"];
+                    "application/json": components["schemas"]["ConsumptionConflictProblem"];
+                    "text/json": components["schemas"]["ConsumptionConflictProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
+    RejectConsumptionProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ConsumptionProposal"];
+                    "application/json": components["schemas"]["ConsumptionProposal"];
+                    "text/json": components["schemas"]["ConsumptionProposal"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ConsumptionConflictProblem"];
+                    "application/json": components["schemas"]["ConsumptionConflictProblem"];
+                    "text/json": components["schemas"]["ConsumptionConflictProblem"];
+                };
+            };
+        };
+    };
     GetIntakeEntries: {
         parameters: {
             query?: {
@@ -1246,6 +1794,303 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetRecipes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Recipe"][];
+                    "application/json": components["schemas"]["Recipe"][];
+                    "text/json": components["schemas"]["Recipe"][];
+                };
+            };
+        };
+    };
+    CreateRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RecipeBody"];
+                "text/json": components["schemas"]["RecipeBody"];
+                "application/*+json": components["schemas"]["RecipeBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Recipe"];
+                    "application/json": components["schemas"]["Recipe"];
+                    "text/json": components["schemas"]["Recipe"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["RecipeConflictProblem"];
+                    "application/json": components["schemas"]["RecipeConflictProblem"];
+                    "text/json": components["schemas"]["RecipeConflictProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
+    GetRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Recipe"];
+                    "application/json": components["schemas"]["Recipe"];
+                    "text/json": components["schemas"]["Recipe"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReplaceRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RecipeBody"];
+                "text/json": components["schemas"]["RecipeBody"];
+                "application/*+json": components["schemas"]["RecipeBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Recipe"];
+                    "application/json": components["schemas"]["Recipe"];
+                    "text/json": components["schemas"]["Recipe"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["RecipeConflictProblem"];
+                    "application/json": components["schemas"]["RecipeConflictProblem"];
+                    "text/json": components["schemas"]["RecipeConflictProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
+    DeleteRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ProposeRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ProposeRecipeRequest"];
+                "text/json": components["schemas"]["ProposeRecipeRequest"];
+                "application/*+json": components["schemas"]["ProposeRecipeRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ConsumptionProposal"];
+                    "application/json": components["schemas"]["ConsumptionProposal"];
+                    "text/json": components["schemas"]["ConsumptionProposal"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["RecipeConflictProblem"];
+                    "application/json": components["schemas"]["RecipeConflictProblem"];
+                    "text/json": components["schemas"]["RecipeConflictProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
         };

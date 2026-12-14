@@ -10,6 +10,8 @@ type Schemas = components['schemas'];
 export type AssignIntakeRequest = Schemas['AssignIntakeRequest'];
 export type IntakeStatus = Schemas['IntakeStatus'];
 export type MovementReason = Schemas['MovementReason'];
+export type ConsumptionKind = Schemas['ConsumptionKind'];
+export type ConsumptionStatus = Schemas['ConsumptionStatus'];
 
 /** Body of a stock movement (POST /api/Items/{id}/movements). `quantity` is signed: + intake, - consumption and sale. */
 export interface MovementRequest {
@@ -46,6 +48,45 @@ export interface IntakeEntry {
   readonly suggestedItemId: number | null;
 }
 
+/** What to use up of one item, in `unit` (a unit the item accepts; InventoryService PLAN D6). */
+export interface ConsumptionLine {
+  readonly itemId: number;
+  readonly quantity: number;
+  readonly unit: string;
+}
+
+/** A line as InventoryService stores it; replacing the lines gives every line a new id. */
+export interface ProposalLine extends ConsumptionLine {
+  readonly id: number;
+}
+
+/** Stock about to be used up (InventoryService PLAN D9); nothing changes until it is confirmed. */
+export interface ConsumptionProposal {
+  readonly id: number;
+  readonly kind: ConsumptionKind;
+  readonly note: string | null;
+  readonly status: ConsumptionStatus;
+  readonly createdAt: string;
+  readonly lines: readonly ProposalLine[];
+}
+
+/** A named recipe: its lines make `servings` servings. */
+export interface Recipe {
+  readonly id: number;
+  readonly name: string;
+  readonly servings: number;
+  readonly lines: readonly ProposalLine[];
+}
+
+/** One short line of a 409 insufficient-stock on confirm: stock on hand and what the line takes, in `baseUnit`. */
+export interface Shortfall {
+  readonly lineId: number;
+  readonly itemId: number;
+  readonly baseUnit: string;
+  readonly available: number;
+  readonly required: number;
+}
+
 export interface StockLocation {
   readonly id: number;
   readonly name: string;
@@ -80,6 +121,12 @@ export interface InventoryFailure {
   readonly available?: number;
   readonly required?: number;
   readonly baseUnit?: Unit;
+  /** 409 of a proposal: its status on the server. */
+  readonly proposalStatus?: ConsumptionStatus;
+  /** 409 insufficient-stock of a proposal: every short line. */
+  readonly shortfalls?: readonly Shortfall[];
+  /** 422: the unit that was refused. */
+  readonly unit?: string;
 }
 
 export type InventoryResult<T> = { readonly ok: true; readonly value: T } | InventoryFailure;
@@ -94,6 +141,17 @@ export interface InventoryApi {
   getMovements(itemId: number): Promise<InventoryResult<StockMovement[]>>;
   /** Sending the same key and body again writes nothing and answers the first result. */
   recordMovement(itemId: number, request: MovementRequest, idempotencyKey: string): Promise<InventoryResult<StockMovement>>;
+  /** Proposals with this status, oldest first. */
+  getProposals(status: ConsumptionStatus): Promise<InventoryResult<ConsumptionProposal[]>>;
+  /** Replaces every line of a proposed proposal. */
+  replaceProposalLines(proposalId: number, lines: readonly ConsumptionLine[]): Promise<InventoryResult<ConsumptionProposal>>;
+  /** Writes one movement per line, all or none; confirming again writes nothing. */
+  confirmProposal(proposalId: number): Promise<InventoryResult<ConsumptionProposal>>;
+  rejectProposal(proposalId: number): Promise<InventoryResult<ConsumptionProposal>>;
+  /** Every recipe, by name. */
+  getRecipes(): Promise<InventoryResult<Recipe[]>>;
+  /** A new proposal of kind recipe, the recipe's lines scaled to `servings`. */
+  proposeRecipe(recipeId: number, servings: number): Promise<InventoryResult<ConsumptionProposal>>;
 }
 
 export function isUnit(value: unknown): value is Unit {
@@ -147,6 +205,47 @@ function toMovement(movement: Schemas['StockMovement']): StockMovement {
   };
 }
 
+function toLine(line: Schemas['ConsumptionProposalLine'] | Schemas['RecipeLine']): ProposalLine {
+  return { id: line.id ?? 0, itemId: line.itemId ?? 0, quantity: line.quantity ?? 0, unit: line.unit ?? '' };
+}
+
+function toProposal(proposal: Schemas['ConsumptionProposal']): ConsumptionProposal {
+  return {
+    id: proposal.id ?? 0,
+    kind: proposal.kind ?? 'manual',
+    note: text(proposal.note) ?? null,
+    status: proposal.status ?? 'proposed',
+    createdAt: proposal.createdAt ?? '',
+    lines: (proposal.lines ?? []).map(toLine),
+  };
+}
+
+function toRecipe(recipe: Schemas['Recipe']): Recipe {
+  return {
+    id: recipe.id ?? 0,
+    name: recipe.name ?? '',
+    servings: recipe.servings ?? 1,
+    lines: (recipe.lines ?? []).map(toLine),
+  };
+}
+
+function toShortfall(value: unknown): Shortfall | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  const row = value as Record<string, unknown>;
+  const lineId = number(row.lineId);
+  const itemId = number(row.itemId);
+  const available = number(row.available);
+  const required = number(row.required);
+  if (lineId === undefined || itemId === undefined || available === undefined || required === undefined) {
+    return undefined;
+  }
+  return { lineId, itemId, available, required, baseUnit: typeof row.baseUnit === 'string' ? row.baseUnit : '' };
+}
+
+const consumptionStatuses: readonly ConsumptionStatus[] = ['proposed', 'confirmed', 'rejected'];
+
 function number(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
@@ -162,6 +261,10 @@ export function failureFrom(status: number, body: unknown): InventoryFailure {
   const entryStatus = problem.entryStatus;
   const available = number(problem.available);
   const required = number(problem.required);
+  const proposalStatus = consumptionStatuses.find((s) => s === problem.proposalStatus);
+  const shortfalls = Array.isArray(problem.shortfalls)
+    ? problem.shortfalls.map(toShortfall).filter((s): s is Shortfall => s !== undefined)
+    : undefined;
   return {
     ok: false,
     status,
@@ -173,6 +276,9 @@ export function failureFrom(status: number, body: unknown): InventoryFailure {
     ...(available !== undefined && { available }),
     ...(required !== undefined && { required }),
     ...(isUnit(problem.baseUnit) && { baseUnit: problem.baseUnit }),
+    ...(proposalStatus !== undefined && { proposalStatus }),
+    ...(shortfalls !== undefined && shortfalls.length > 0 && { shortfalls }),
+    ...(text(problem.unit) !== undefined && { unit: text(problem.unit) }),
   };
 }
 
@@ -254,6 +360,40 @@ export function createInventoryApi(
             },
           }),
         toMovement,
+      ),
+    getProposals: (status) =>
+      call(
+        () => client.GET('/api/consumption/proposals', { params: { query: { status } } }),
+        (proposals) => proposals.map(toProposal),
+      ),
+    replaceProposalLines: (proposalId, lines) =>
+      call(
+        () =>
+          client.PUT('/api/consumption/proposals/{id}/lines', {
+            params: { path: { id: proposalId } },
+            body: { lines: lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, unit: l.unit })) },
+          }),
+        toProposal,
+      ),
+    confirmProposal: (proposalId) =>
+      call(
+        () => client.POST('/api/consumption/proposals/{id}/confirm', { params: { path: { id: proposalId } } }),
+        (confirmation) => toProposal(confirmation.proposal ?? {}),
+      ),
+    rejectProposal: (proposalId) =>
+      call(
+        () => client.POST('/api/consumption/proposals/{id}/reject', { params: { path: { id: proposalId } } }),
+        toProposal,
+      ),
+    getRecipes: () =>
+      call(
+        () => client.GET('/api/recipes'),
+        (recipes) => recipes.map(toRecipe),
+      ),
+    proposeRecipe: (recipeId, servings) =>
+      call(
+        () => client.POST('/api/recipes/{id}/propose', { params: { path: { id: recipeId } }, body: { servings } }),
+        toProposal,
       ),
   };
 }

@@ -72,6 +72,7 @@ describe('InventoryService client', () => {
       status: 422,
       title: 'Unit not allowed for this item.',
       allowedUnits: ['ml', 'l'],
+      unit: 'pcs',
     });
     expect(await api.dismissIntake(1)).toEqual({ ok: false, status: 409, title: 'Intake entry is assigned.', entryStatus: 'assigned' });
   });
@@ -148,6 +149,121 @@ describe('InventoryService client', () => {
       ok: true,
       value: [{ id: 3, name: 'Milk', amount: 1.75, baseUnit: 'l', defaultConsumptionUnit: 'ml', allowedUnits: ['ml', 'l'], locations: [] }],
     });
+  });
+
+  it('lists, edits, confirms and rejects consumption proposals', async () => {
+    const stored = {
+      id: 12,
+      kind: 'recipe',
+      note: 'Pancakes for 6 servings',
+      status: 'proposed',
+      createdAt: '2026-12-14T09:00:00Z',
+      updatedAt: '2026-12-14T09:00:00Z',
+      decidedAt: null,
+      lines: [{ id: 31, itemId: 3, quantity: 450, unit: 'ml' }],
+    };
+    const confirmed = { ...stored, status: 'confirmed', decidedAt: '2026-12-14T09:05:00Z' };
+    const { requests, api } = recording((request) => {
+      if (request.url.endsWith('/confirm')) {
+        return json(200, { proposal: confirmed, movements: [{ id: 1, itemId: 3, delta: -0.45 }] });
+      }
+      if (request.url.endsWith('/reject')) {
+        return json(200, { ...stored, status: 'rejected' });
+      }
+      return json(200, request.method === 'GET' ? [stored] : stored);
+    });
+    const expected = {
+      id: 12,
+      kind: 'recipe',
+      note: 'Pancakes for 6 servings',
+      status: 'proposed',
+      createdAt: '2026-12-14T09:00:00Z',
+      lines: [{ id: 31, itemId: 3, quantity: 450, unit: 'ml' }],
+    };
+
+    expect(await api.getProposals('proposed')).toEqual({ ok: true, value: [expected] });
+    expect(await api.replaceProposalLines(12, [{ itemId: 3, quantity: 450, unit: 'ml' }])).toEqual({ ok: true, value: expected });
+    expect(await api.confirmProposal(12)).toEqual({ ok: true, value: { ...expected, status: 'confirmed' } });
+    expect(await api.rejectProposal(12)).toEqual({ ok: true, value: { ...expected, status: 'rejected' } });
+
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([
+      'GET http://inventory.test:5190/api/consumption/proposals?status=proposed',
+      'PUT http://inventory.test:5190/api/consumption/proposals/12/lines',
+      'POST http://inventory.test:5190/api/consumption/proposals/12/confirm',
+      'POST http://inventory.test:5190/api/consumption/proposals/12/reject',
+    ]);
+    expect(await requests[1].json()).toEqual({ lines: [{ itemId: 3, quantity: 450, unit: 'ml' }] });
+    expect(requests.every((r) => r.headers.get('X-Api-Key') === 'household-key')).toBe(true);
+  });
+
+  it('reads every short line of a 409 on confirm and the status of a decided proposal', async () => {
+    const { api } = recording((request) =>
+      request.url.endsWith('/confirm')
+        ? json(
+            409,
+            {
+              title: 'Not enough stock.',
+              status: 409,
+              code: 'insufficient-stock',
+              proposalStatus: 'proposed',
+              shortfalls: [
+                { lineId: 31, itemId: 3, baseUnit: 'l', available: 0.2, required: 0.45 },
+                { lineId: 32, itemId: 4, baseUnit: 'cups', available: 0, required: 2 },
+                { lineId: 'x' },
+              ],
+            },
+            'application/problem+json',
+          )
+        : json(409, { title: 'Consumption proposal is confirmed.', status: 409, code: 'proposal-decided', proposalStatus: 'confirmed' }),
+    );
+
+    expect(await api.confirmProposal(12)).toEqual({
+      ok: false,
+      status: 409,
+      title: 'Not enough stock.',
+      code: 'insufficient-stock',
+      proposalStatus: 'proposed',
+      shortfalls: [
+        { lineId: 31, itemId: 3, baseUnit: 'l', available: 0.2, required: 0.45 },
+        { lineId: 32, itemId: 4, baseUnit: 'cups', available: 0, required: 2 },
+      ],
+    });
+    expect(await api.rejectProposal(12)).toEqual({
+      ok: false,
+      status: 409,
+      title: 'Consumption proposal is confirmed.',
+      code: 'proposal-decided',
+      proposalStatus: 'confirmed',
+    });
+  });
+
+  it('lists recipes and proposes one for some servings', async () => {
+    const recipe = {
+      id: 20,
+      name: 'Pancakes',
+      servings: 4,
+      createdAt: '2026-12-14T08:00:00Z',
+      updatedAt: '2026-12-14T08:00:00Z',
+      lines: [{ id: 1, itemId: 3, quantity: 300, unit: 'ml' }],
+    };
+    const { requests, api } = recording((request) =>
+      request.method === 'GET'
+        ? json(200, [recipe])
+        : json(201, { id: 13, kind: 'recipe', note: null, status: 'proposed', createdAt: '2026-12-14T09:00:00Z', lines: [] }),
+    );
+
+    expect(await api.getRecipes()).toEqual({
+      ok: true,
+      value: [{ id: 20, name: 'Pancakes', servings: 4, lines: [{ id: 1, itemId: 3, quantity: 300, unit: 'ml' }] }],
+    });
+    expect(await api.proposeRecipe(20, 6)).toEqual({
+      ok: true,
+      value: { id: 13, kind: 'recipe', note: null, status: 'proposed', createdAt: '2026-12-14T09:00:00Z', lines: [] },
+    });
+    expect(requests[0].url).toBe('http://inventory.test:5190/api/recipes');
+    expect(requests[1].method).toBe('POST');
+    expect(requests[1].url).toBe('http://inventory.test:5190/api/recipes/20/propose');
+    expect(await requests[1].json()).toEqual({ servings: 6 });
   });
 
   it('reports no response as status 0 and a refused key as 401', async () => {

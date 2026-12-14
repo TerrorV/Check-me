@@ -1,12 +1,20 @@
-// In-memory InventoryService for component tests: the intake rules of INV-033 and the movement rules of
-// INV-022/INV-023 (sign per reason, unit check with 422, no negative stock, idempotency keys) that the screens rely on.
+// In-memory InventoryService for component tests: the intake rules of INV-033, the movement rules of
+// INV-022/INV-023 (sign per reason, unit check with 422, no negative stock, idempotency keys) and the consumption and
+// recipe rules of INV-041/INV-042 (edit only while proposed, confirm all lines or none with every shortfall listed,
+// confirm twice writes once, recipes scaled to the servings asked for) that the screens rely on.
 import type {
   AssignIntakeRequest,
+  ConsumptionLine,
+  ConsumptionProposal,
+  ConsumptionStatus,
   IntakeEntry,
   InventoryApi,
   InventoryFailure,
   InventoryResult,
   MovementRequest,
+  ProposalLine,
+  Recipe,
+  Shortfall,
   StockItem,
   StockLocation,
   StockMovement,
@@ -43,6 +51,24 @@ export function stockItem(id: number, name: string, extra: Partial<StockItem> = 
   };
 }
 
+/** A proposed proposal for tests: kind manual, no note, lines numbered from `id * 100`. */
+export function proposal(id: number, lines: readonly ConsumptionLine[], extra: Partial<ConsumptionProposal> = {}): ConsumptionProposal {
+  return {
+    id,
+    kind: 'manual',
+    note: null,
+    status: 'proposed',
+    createdAt: '2026-12-14T09:00:00Z',
+    lines: lines.map((line, index) => ({ id: id * 100 + index, ...line })),
+    ...extra,
+  };
+}
+
+/** Rounds half away from zero to three decimal places, like InventoryService. */
+function round3(value: number): number {
+  return (Math.sign(value) * Math.round(Math.abs(value) * 1000)) / 1000;
+}
+
 type Method = keyof InventoryApi;
 
 export class FakeInventoryApi implements InventoryApi {
@@ -60,14 +86,71 @@ export class FakeInventoryApi implements InventoryApi {
   /** The next call of a method answers this failure instead. */
   readonly failNext = new Map<Method, InventoryFailure>();
   private nextItemId = 1000;
+  proposals: ConsumptionProposal[];
+  recipes: Recipe[];
+  /** Every replaceProposalLines call that was accepted. */
+  readonly replaced: { proposalId: number; lines: readonly ConsumptionLine[] }[] = [];
+  /** Every proposeRecipe call, accepted or not. */
+  readonly proposed: { recipeId: number; servings: number }[] = [];
+  private nextProposalId = 700;
+  private nextLineId = 9000;
 
   constructor(
-    init: { entries?: IntakeEntry[]; items?: StockItem[]; locations?: StockLocation[]; movements?: StockMovement[] } = {},
+    init: {
+      entries?: IntakeEntry[];
+      items?: StockItem[];
+      locations?: StockLocation[];
+      movements?: StockMovement[];
+      proposals?: ConsumptionProposal[];
+      recipes?: Recipe[];
+    } = {},
   ) {
     this.entries = init.entries ?? [];
     this.items = init.items ?? [];
     this.locations = init.locations ?? [];
     this.movements = init.movements ?? [];
+    this.proposals = init.proposals ?? [];
+    this.recipes = init.recipes ?? [];
+  }
+
+  /** 400 for a missing item, 422 for a unit the item does not accept, else undefined. */
+  private checkLines(lines: readonly ConsumptionLine[]): InventoryFailure | undefined {
+    for (const line of lines) {
+      const item = this.items.find((x) => x.id === line.itemId);
+      if (item === undefined) {
+        return { ok: false, status: 400, title: 'Item not found.', detail: `Item ${line.itemId} was not found.` };
+      }
+      if (!(item.allowedUnits as readonly string[]).includes(line.unit)) {
+        return {
+          ok: false,
+          status: 422,
+          title: 'Unit not allowed for this item.',
+          detail: `Unit '${line.unit}' is not allowed for item ${item.id}. Allowed units: ${item.allowedUnits.join(', ')}.`,
+          unit: line.unit,
+          allowedUnits: item.allowedUnits,
+        };
+      }
+    }
+    return undefined;
+  }
+
+  private withNewIds(lines: readonly ConsumptionLine[]): ProposalLine[] {
+    return lines.map((line) => ({ id: this.nextLineId++, itemId: line.itemId, quantity: line.quantity, unit: line.unit }));
+  }
+
+  private decided(found: ConsumptionProposal): InventoryFailure {
+    return {
+      ok: false,
+      status: 409,
+      title: `Consumption proposal is ${found.status}.`,
+      code: 'proposal-decided',
+      proposalStatus: found.status,
+    };
+  }
+
+  private store(updated: ConsumptionProposal): ConsumptionProposal {
+    this.proposals = this.proposals.map((p) => (p.id === updated.id ? updated : p));
+    return updated;
   }
 
   private injected(method: Method): InventoryFailure | undefined {
@@ -200,5 +283,144 @@ export class FakeInventoryApi implements InventoryApi {
     this.movements = [...this.movements, movement];
     this.byKey.set(idempotencyKey, { itemId, body, movement });
     return { ok: true, value: movement };
+  }
+
+  async getProposals(status: ConsumptionStatus): Promise<InventoryResult<ConsumptionProposal[]>> {
+    return this.injected('getProposals') ?? { ok: true, value: this.proposals.filter((p) => p.status === status) };
+  }
+
+  async replaceProposalLines(proposalId: number, lines: readonly ConsumptionLine[]): Promise<InventoryResult<ConsumptionProposal>> {
+    const failure = this.injected('replaceProposalLines');
+    if (failure !== undefined) {
+      return failure;
+    }
+    const found = this.proposals.find((p) => p.id === proposalId);
+    if (found === undefined) {
+      return { ok: false, status: 404, title: 'Consumption proposal not found.' };
+    }
+    if (found.status !== 'proposed') {
+      return this.decided(found);
+    }
+    const invalid = this.checkLines(lines);
+    if (invalid !== undefined) {
+      return invalid;
+    }
+    this.replaced.push({ proposalId, lines });
+    return { ok: true, value: this.store({ ...found, lines: this.withNewIds(lines) }) };
+  }
+
+  async confirmProposal(proposalId: number): Promise<InventoryResult<ConsumptionProposal>> {
+    const failure = this.injected('confirmProposal');
+    if (failure !== undefined) {
+      return failure;
+    }
+    const found = this.proposals.find((p) => p.id === proposalId);
+    if (found === undefined) {
+      return { ok: false, status: 404, title: 'Consumption proposal not found.' };
+    }
+    if (found.status === 'confirmed') {
+      return { ok: true, value: found };
+    }
+    if (found.status === 'rejected') {
+      return this.decided(found);
+    }
+    if (found.lines.length === 0) {
+      return { ok: false, status: 409, title: 'Consumption proposal has no lines.', code: 'proposal-empty', proposalStatus: 'proposed' };
+    }
+    const invalid = this.checkLines(found.lines);
+    if (invalid !== undefined) {
+      return invalid;
+    }
+    // Running stock per item in line order; a short line takes nothing, every short line is listed.
+    const running = new Map(this.items.map((x) => [x.id, x.amount]));
+    const shortfalls: Shortfall[] = [];
+    const deltas: { line: ProposalLine; item: StockItem; delta: number }[] = [];
+    for (const line of found.lines) {
+      const item = this.items.find((x) => x.id === line.itemId)!;
+      const required = toBase(line.quantity, line.unit as Unit, item.baseUnit);
+      const available = running.get(item.id) ?? 0;
+      if (available < required) {
+        shortfalls.push({ lineId: line.id, itemId: item.id, baseUnit: item.baseUnit, available, required });
+        continue;
+      }
+      running.set(item.id, round3(available - required));
+      deltas.push({ line, item, delta: -required });
+    }
+    if (shortfalls.length > 0) {
+      return { ok: false, status: 409, title: 'Not enough stock.', code: 'insufficient-stock', proposalStatus: 'proposed', shortfalls };
+    }
+    const after = new Map(this.items.map((x) => [x.id, x.amount]));
+    for (const { line, item, delta } of deltas) {
+      const amountAfter = round3((after.get(item.id) ?? 0) + delta);
+      after.set(item.id, amountAfter);
+      this.movements = [
+        ...this.movements,
+        {
+          id: this.nextMovementId++,
+          itemId: item.id,
+          delta,
+          enteredQuantity: -line.quantity,
+          enteredUnit: line.unit as Unit,
+          reason: found.kind === 'sale' ? 'sale' : 'consumption',
+          note: found.note,
+          createdAt: new Date().toISOString(),
+          amountAfter,
+        },
+      ];
+    }
+    this.items = this.items.map((x) => ({ ...x, amount: after.get(x.id) ?? x.amount }));
+    return { ok: true, value: this.store({ ...found, status: 'confirmed' }) };
+  }
+
+  async rejectProposal(proposalId: number): Promise<InventoryResult<ConsumptionProposal>> {
+    const failure = this.injected('rejectProposal');
+    if (failure !== undefined) {
+      return failure;
+    }
+    const found = this.proposals.find((p) => p.id === proposalId);
+    if (found === undefined) {
+      return { ok: false, status: 404, title: 'Consumption proposal not found.' };
+    }
+    if (found.status === 'confirmed') {
+      return this.decided(found);
+    }
+    return { ok: true, value: this.store({ ...found, status: 'rejected' }) };
+  }
+
+  async getRecipes(): Promise<InventoryResult<Recipe[]>> {
+    return this.injected('getRecipes') ?? { ok: true, value: [...this.recipes].sort((a, b) => a.name.localeCompare(b.name)) };
+  }
+
+  async proposeRecipe(recipeId: number, servings: number): Promise<InventoryResult<ConsumptionProposal>> {
+    this.proposed.push({ recipeId, servings });
+    const failure = this.injected('proposeRecipe');
+    if (failure !== undefined) {
+      return failure;
+    }
+    const recipe = this.recipes.find((r) => r.id === recipeId);
+    if (recipe === undefined) {
+      return { ok: false, status: 404, title: 'Recipe not found.' };
+    }
+    if (!Number.isInteger(servings) || servings < 1) {
+      return { ok: false, status: 400, title: 'Invalid recipe.', detail: 'servings must be at least 1.' };
+    }
+    if (recipe.lines.length === 0) {
+      return { ok: false, status: 409, title: 'Recipe has no lines.', code: 'recipe-empty' };
+    }
+    const lines = recipe.lines.map((line) => ({ ...line, quantity: round3((line.quantity * servings) / recipe.servings) }));
+    const invalid = this.checkLines(lines);
+    if (invalid !== undefined) {
+      return invalid;
+    }
+    const created: ConsumptionProposal = {
+      id: this.nextProposalId++,
+      kind: 'recipe',
+      note: `${recipe.name} for ${servings} ${servings === 1 ? 'serving' : 'servings'}`,
+      status: 'proposed',
+      createdAt: new Date().toISOString(),
+      lines: this.withNewIds(lines),
+    };
+    this.proposals = [...this.proposals, created];
+    return { ok: true, value: created };
   }
 }
