@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { RegisterSWOptions } from 'virtual:pwa-register';
+import { brand } from '../brand';
 import { registerAppUpdates } from './appUpdates';
 import { UpdatePrompt } from './UpdatePrompt';
 
@@ -89,10 +90,10 @@ describe('new version prompt', () => {
     const user = userEvent.setup();
     render(<UpdatePrompt updates={updates} />);
 
-    expect(screen.queryByText('A new version of Check-me is ready.')).not.toBeInTheDocument();
+    expect(screen.queryByText(`A new version of ${brand.name} is ready.`)).not.toBeInTheDocument();
 
     fake.registered().onNeedRefresh?.();
-    expect(await screen.findByText('A new version of Check-me is ready.')).toBeInTheDocument();
+    expect(await screen.findByText(`A new version of ${brand.name} is ready.`)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     expect(fake.updateServiceWorker).toHaveBeenCalledWith(true);

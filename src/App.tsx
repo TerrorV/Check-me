@@ -7,9 +7,12 @@ import CssBaseline from '@mui/material/CssBaseline';
 import IconButton from '@mui/material/IconButton';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
+import { ThemeProvider } from '@mui/material/styles';
 import FolderOpenRounded from '@mui/icons-material/FolderOpenRounded';
+import HelpOutlineRounded from '@mui/icons-material/HelpOutlineRounded';
 import Inventory2Rounded from '@mui/icons-material/Inventory2Rounded';
 import PlaylistAddRounded from '@mui/icons-material/PlaylistAddRounded';
+import { brand } from './brand';
 import { createInventoryApi, type InventoryApi } from './inventory/client';
 import { inventoryHash, inventoryPageFromHash } from './inventory/route';
 import type { InventorySettings } from './inventory/settings';
@@ -21,6 +24,9 @@ import type { AppUpdates } from './pwa/appUpdates';
 import { UpdatePrompt } from './pwa/UpdatePrompt';
 import { ListStoreProvider, useListStore, useOpenList } from './store/StoreContext';
 import type { ListStore } from './store/types';
+import { createBrandTheme } from './theme';
+
+const theme = createBrandTheme(brand);
 
 // The inventory screens are their own chunk: the shopping list does not load them (the service worker still precaches it).
 const InventorySection = lazy(() =>
@@ -123,8 +129,13 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
       <AppBar position="sticky">
         <Toolbar>
           <Typography variant="h6" component="h1" sx={{ flexGrow: 1 }}>
-            Check-me
+            {brand.name}
           </Typography>
+          {brand.supportUrl !== null && (
+            <IconButton color="inherit" aria-label="Help" component="a" href={brand.supportUrl} target="_blank" rel="noreferrer">
+              <HelpOutlineRounded />
+            </IconButton>
+          )}
           <IconButton color="inherit" aria-label="Inventory" onClick={() => (window.location.hash = inventoryHash('putAway'))}>
             <Inventory2Rounded />
           </IconButton>
@@ -171,10 +182,12 @@ const defaultInventoryApi = (settings: InventorySettings): InventoryApi => creat
 
 export default function App({ store, updates, inventoryApi = defaultInventoryApi }: AppProps) {
   return (
-    <ListStoreProvider store={store}>
-      <CssBaseline />
-      <Shell inventoryApi={inventoryApi} />
-      {updates !== undefined && <UpdatePrompt updates={updates} />}
-    </ListStoreProvider>
+    <ThemeProvider theme={theme}>
+      <ListStoreProvider store={store}>
+        <CssBaseline enableColorScheme={brand.colors.dark !== null} />
+        <Shell inventoryApi={inventoryApi} />
+        {updates !== undefined && <UpdatePrompt updates={updates} />}
+      </ListStoreProvider>
+    </ThemeProvider>
   );
 }

@@ -30,4 +30,12 @@ npm run build
 echo "==> pwa output"
 # The build must contain the web manifest and a service worker that precaches the app shell (CM-035).
 node scripts/check-pwa.mjs dist
+echo "==> brands"
+# The default build, and a build of the sample brand, must carry their own name, icons and colours only (CM-070).
+node scripts/check-brand.mjs dist "${BRAND:-default}"
+sample_dist="$(mktemp -d "${TMPDIR:-/tmp}/checkme-brand.XXXXXX")"
+trap 'rm -rf "$sample_dist"' EXIT
+BRAND=sample npm run build -- --outDir "$sample_dist" --emptyOutDir --logLevel error
+node scripts/check-pwa.mjs "$sample_dist"
+node scripts/check-brand.mjs "$sample_dist" sample
 echo "check.sh: OK"

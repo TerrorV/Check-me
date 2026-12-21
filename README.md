@@ -11,11 +11,11 @@ React + TypeScript + Vite client for Checkme shared checklists. Plan, backlog an
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `tsc -b` |
 | `npm test` | Vitest + Testing Library (jsdom) |
-| `npm run build` | Production build into `dist/` |
+| `npm run build` | Production build into `dist/`; `BRAND=<name>` builds another brand (see Brands) |
 | `npm run gen:api` | Regenerate `src/api/schema.ts` from `api/openapi-v2.json` |
 | `npm run gen:inventory-api` | Regenerate `src/inventory/schema.ts` from `api/inventory-swagger.json` |
 | `./scripts/e2e.sh` (`npm run e2e`) | End-to-end check against the real API (see below); not part of `check.sh` |
-| `./scripts/check.sh` | install, API types (Checkme and InventoryService) up to date, lint, typecheck, test, build, PWA output (`scripts/check-pwa.mjs`); must exit 0 before a commit |
+| `./scripts/check.sh` | install, API types (Checkme and InventoryService) up to date, lint, typecheck, test, build, PWA output (`scripts/check-pwa.mjs`), default and sample brand (`scripts/check-brand.mjs`); must exit 0 before a commit |
 
 ## Configuration
 
@@ -23,12 +23,22 @@ React + TypeScript + Vite client for Checkme shared checklists. Plan, backlog an
 
 The inventory screens (`#/inventory`) need the InventoryService address and its API key. They are entered on the inventory settings screen (`#/inventory/settings`) and kept in this browser's `localStorage` only (key `checkme.inventory.settings`); the key goes to that address in the `X-Api-Key` header and nowhere else. InventoryService must list the page's origin in `Access:CorsOrigins`.
 
+## Brands
+
+`brand/<name>/` holds everything that carries the product's name or look; `BRAND=<name>` (default `default`) picks the folder for `npm run dev` and `npm run build`. The build stops with the reasons when a brand is incomplete.
+
+- `brand.json` (shape: `brand/types.ts`): `name`, `shortName` (under the installed app's icon), `description`, `language`, `supportUrl` (a Help button in the app bar; `null` for none), `colors` (`statusBar` and `splash` for the installed app; `light` and `dark` theme colours, each a `#rrggbb` or its `main`/`light`/`dark` shades; `dark: null` keeps the app light on a device in dark mode, as the default brand does) and the `features` switches `inventory`, `scan` and `recognition`. The switches are read and checked but do not hide anything yet (CM-071).
+- `public/`: `logo192.png`, `logo512.png` (PNG of exactly that size), `favicon.ico` and `robots.txt`, served from the site root as they are.
+
+`brand/sample/` exists only for the checks. Code takes the name from `brand` in `src/brand.ts`; ESLint fails on a brand's name written in `src/`. Storage keys and the database name (`checkme…`) are the same in every brand.
+
 ## End-to-end check
 
 `./scripts/e2e.sh` needs .NET 10, `curl` and a Checkme.API checkout next to this repo (`CHECKME_API_DIR`). It builds the API from that checkout's `HEAD` (`CHECKME_API_REF`, or `WORKTREE` for uncommitted changes) in a temporary directory, starts it on `127.0.0.1` with a new SQLite database there, builds the client with an empty `VITE_API_BASE` and serves it with `vite preview` (`e2e/preview.config.ts`), proxying `/api` so client and API share one origin. Playwright (Chromium, installed on first run into `~/.cache/ms-playwright`) then runs `e2e/*.e2e.ts`: two browser contexts on one list, an add in one shows in the other, and an add made offline shows once in both and on the server after reconnecting and after a reload; and the scanner ticking off products from a generated camera video, online and offline. It exits non-zero on failure and then prints the API and preview logs and keeps the temporary directory (traces under `test-results/`); `CHECKME_E2E_KEEP=1` keeps it after a pass too.
 
 ## Structure
 
+- `brand/` - the brands (see Brands); `brand.ts` reads and checks them at build time and fills `index.html`, the manifest and `src/brand.ts`. `src/theme.ts` makes the MUI theme from the brand's colours.
 - `api/openapi-v2.json` - copy of the published contract (Checkme.API `docs/openapi-v2.json`); `check.sh` warns when the API repo's copy differs.
 - `src/api/` - `schema.ts` (generated, do not edit) and `client.ts`, the typed v2 client (openapi-fetch).
 - `src/store/` - `ListStore` interface the screens use; `applyOp` (local copy of the api-v2 op rules); `SyncedListStore`, the app's store: every action is an op applied locally and queued in IndexedDB (`localDb.ts`, database `checkme`), sent in order with retry and backoff, then the list catches up from `/changes` (`410`: full reload, outbox re-applied). `LiveUpdates` keeps the open list's event stream (`/events`) open: a newer `version` makes the store fetch changes; a failed stream reconnects with backoff (1 s .. 60 s, at once on `online`) and the store polls every 30 s until it delivers again. `MemoryListStore` backs component tests.

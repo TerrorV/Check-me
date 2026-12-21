@@ -1,5 +1,6 @@
 import { newId } from './newId';
 import type { ApiFailure, CheckmeApi } from '../api/client';
+import { brand } from '../brand';
 import { amountFields, applyOp, type ListState } from './applyOp';
 import type { ListRecord, LocalDb, OutboxRecord } from './localDb';
 import { applyChanges, fromList, unknownServerState, type ServerState } from './serverState';
@@ -128,7 +129,7 @@ export class SyncedListStore implements ListStore {
         return () => clearTimeout(timer);
       });
     this.connectivity = options.connectivity === undefined ? window : options.connectivity;
-    this.log = options.log ?? ((message, detail) => console.warn(`Check-me: ${message}`, detail ?? ''));
+    this.log = options.log ?? ((message, detail) => console.warn(`${brand.name}: ${message}`, detail ?? ''));
     this.ready = this.load(options.db);
     this.connectivity?.addEventListener('online', this.onOnline);
     // On start: send whatever the outbox still holds, then catch up.

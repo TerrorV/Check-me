@@ -1,5 +1,6 @@
 // Live updates (PLAN.md D6): the open list's event stream `GET /api/v2/lists/{id}/events` sends only
 // `event: version` / `data: {"version":N}` (api-v2.md); on a newer version the store fetches changes.
+import { brand } from '../brand';
 
 /** The part of `EventSource` this module uses, so tests can pass a fake stream. */
 export interface EventStream {
@@ -99,7 +100,7 @@ export class LiveUpdates {
         return () => clearTimeout(timer);
       });
     this.connectivity = options.connectivity === undefined ? window : options.connectivity;
-    this.log = options.log ?? ((message, detail) => console.warn(`Check-me: ${message}`, detail ?? ''));
+    this.log = options.log ?? ((message, detail) => console.warn(`${brand.name}: ${message}`, detail ?? ''));
   }
 
   /** Follows the target's open list from now on. */

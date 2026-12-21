@@ -1,5 +1,6 @@
 // Browser persistence for the synced store: what the server last said about each list, and the
 // outbox of ops not yet confirmed. IndexedDB database `checkme`, stores `lists` and `outbox`.
+import { brand } from '../brand';
 import type { Item, Op } from './types';
 
 export interface ListRecord {
@@ -140,7 +141,7 @@ export class MemoryLocalDb implements LocalDb {
 export async function openLocalDb(
   name = 'checkme',
   factory: IDBFactory | undefined = globalThis.indexedDB,
-  onFallback: (error: unknown) => void = (error) => console.warn('Check-me: IndexedDB unavailable, using memory', error),
+  onFallback: (error: unknown) => void = (error) => console.warn(`${brand.name}: IndexedDB unavailable, using memory`, error),
 ): Promise<LocalDb> {
   if (factory === undefined) {
     onFallback(new Error('indexedDB is not defined'));

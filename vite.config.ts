@@ -2,30 +2,23 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { brandManifest, brandNameFromEnv, brandPlugin, loadBrand } from './brand/brand.ts';
+
+// Name, icons, colours and feature switches come from brand/<name>/ (CM-070); BRAND picks the folder.
+const brandName = brandNameFromEnv();
+const brand = loadBrand(brandName);
 
 export default defineConfig({
   plugins: [
     react(),
+    brandPlugin(brandName, brand),
     // Installable app (CM-035): the service worker precaches the app shell so the app starts
     // offline; lists and unsent changes live in IndexedDB. A new version waits for the user's
     // "Reload" (src/pwa/). main.tsx registers the worker; in `npm run dev` there is none.
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
-      manifest: {
-        name: 'Check-me',
-        short_name: 'Check-me',
-        description: 'Check-me: shared checklists',
-        start_url: '.',
-        scope: '.',
-        display: 'standalone',
-        theme_color: '#000000',
-        background_color: '#ffffff',
-        icons: [
-          { src: 'logo192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'logo512.png', sizes: '512x512', type: 'image/png' },
-        ],
-      },
+      manifest: brandManifest(brand),
       workbox: {
         // The plugin adds manifest.webmanifest and the manifest icons itself.
         globPatterns: ['**/*.{js,css,html,ico,svg}'],

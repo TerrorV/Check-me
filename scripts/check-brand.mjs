@@ -1,0 +1,80 @@
+// Checks that a build carries one brand (CM-070): its name, description, language, colours and icons are
+// in the output, and no other brand's name or icons are.
+// Usage: node scripts/check-brand.mjs <distDir> <brand>   Exits 1 with the reasons on failure.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { brandManifest, brandNames, brandPublicDir, escapeHtml, loadBrand } from '../brand/brand.ts';
+
+const [dist, name] = process.argv.slice(2);
+if (dist === undefined || name === undefined) {
+  console.error('usage: node scripts/check-brand.mjs <distDir> <brand>');
+  process.exit(2);
+}
+
+const brand = loadBrand(name);
+const others = brandNames().filter((x) => x !== name);
+const problems = [];
+const files = readdirSync(dist, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile())
+  .map((entry) => join(entry.parentPath, entry.name));
+const textFiles = files
+  .filter((file) => /\.(html|js|css|webmanifest|txt)$/.test(file))
+  .map((file) => ({ file, text: readFileSync(file, 'utf8') }));
+
+const html = readFileSync(join(dist, 'index.html'), 'utf8');
+for (const part of [
+  `<title>${escapeHtml(brand.name)}</title>`,
+  `<html lang="${escapeHtml(brand.language)}">`,
+  `<meta name="description" content="${escapeHtml(brand.description)}" />`,
+  `<meta name="theme-color" content="${brand.colors.statusBar}" />`,
+]) {
+  if (!html.includes(part)) {
+    problems.push(`index.html has no ${part}`);
+  }
+}
+
+const manifest = JSON.parse(readFileSync(join(dist, 'manifest.webmanifest'), 'utf8'));
+for (const [key, value] of Object.entries(brandManifest(brand))) {
+  if (JSON.stringify(manifest[key]) !== JSON.stringify(value)) {
+    problems.push(`manifest ${key} is ${JSON.stringify(manifest[key])}, not ${JSON.stringify(value)}`);
+  }
+}
+
+// The app's own scripts: product name and theme colours.
+const scripts = textFiles.filter(({ file }) => file.endsWith('.js')).map(({ text }) => text);
+const main = (color) => (typeof color === 'string' ? color : color.main);
+const palettes = [brand.colors.light, brand.colors.dark].filter((palette) => palette !== null);
+for (const value of [brand.name, ...palettes.flatMap((palette) => [main(palette.primary), main(palette.secondary)])]) {
+  if (!scripts.some((text) => text.includes(value))) {
+    problems.push(`no script contains ${value}`);
+  }
+}
+
+for (const file of readdirSync(brandPublicDir(name))) {
+  const built = readFileSync(join(dist, file));
+  if (!built.equals(readFileSync(join(brandPublicDir(name), file)))) {
+    problems.push(`${file} is not the one in brand/${name}/public`);
+  }
+  for (const other of others) {
+    if (/\.(png|ico)$/.test(file) && built.equals(readFileSync(join(brandPublicDir(other), file)))) {
+      problems.push(`${file} is the icon of brand ${other}`);
+    }
+  }
+}
+
+for (const other of others) {
+  const { name: otherName, shortName } = loadBrand(other);
+  for (const word of new Set([otherName, shortName])) {
+    for (const { file, text } of textFiles) {
+      if (text.includes(word)) {
+        problems.push(`${file} contains "${word}", the name of brand ${other}`);
+      }
+    }
+  }
+}
+
+if (problems.length > 0) {
+  console.error(`check-brand: ${problems.join('; ')}`);
+  process.exit(1);
+}
+console.log(`check-brand: OK (${dist}: only brand ${name}, "${brand.name}")`);

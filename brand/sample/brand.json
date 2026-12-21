@@ -1,0 +1,14 @@
+{
+  "name": "Samplo Lists",
+  "shortName": "Samplo",
+  "description": "Samplo Lists: the brand the tests build",
+  "language": "en-GB",
+  "supportUrl": "https://samplo.example/help",
+  "colors": {
+    "statusBar": "#1b5e20",
+    "splash": "#f1f8e9",
+    "light": { "primary": "#2e7d32", "secondary": "#ef6c00" },
+    "dark": { "primary": "#a5d6a7", "secondary": "#ffcc80" }
+  },
+  "features": { "inventory": false, "scan": false, "recognition": false }
+}

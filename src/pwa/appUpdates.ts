@@ -3,6 +3,7 @@
 // worker that waits until the user accepts the "new version" prompt, so a page never runs code from
 // two versions at once.
 import type { RegisterSWOptions } from 'virtual:pwa-register';
+import { brand } from '../brand';
 
 /** `registerSW` from `virtual:pwa-register`; tests pass a fake. */
 export type RegisterSW = (options: RegisterSWOptions) => (reloadPage?: boolean) => Promise<void>;
@@ -29,7 +30,7 @@ export function registerAppUpdates(register: RegisterSW, options: AppUpdatesOpti
   const checkEveryMs = options.checkEveryMs ?? 3_600_000;
   const every = options.setInterval ?? ((run, ms) => void setInterval(run, ms));
   const isOnline = options.isOnline ?? (() => navigator.onLine);
-  const log = options.log ?? ((message, detail) => console.warn(`Check-me: ${message}`, detail ?? ''));
+  const log = options.log ?? ((message, detail) => console.warn(`${brand.name}: ${message}`, detail ?? ''));
   const listeners = new Set<() => void>();
   let ready = false;
 
