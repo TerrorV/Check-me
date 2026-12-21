@@ -3,7 +3,6 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { createCheckmeApi } from '../api/client';
-import type { InventoryApi } from '../inventory/client';
 import { inventorySettingsKey } from '../inventory/settings';
 import { MemoryListStore } from '../store/MemoryListStore';
 import { MemoryLocalDb } from '../store/localDb';
@@ -36,19 +35,23 @@ const find = (store: ListStore, name: string): Item | undefined => items(store).
 const summary = (store: ListStore) =>
   items(store).map((x) => [x.name, x.state, x.barcode].filter((part) => part !== undefined).join(' '));
 
-async function openScanner(store: ListStore, inventory?: InventoryApi) {
+async function openScanner(store: ListStore, inventory?: FakeInventoryApi) {
   if (inventory !== undefined) {
     localStorage.setItem(inventorySettingsKey, JSON.stringify({ baseUrl: 'http://inventory.test:5190', apiKey: 'key' }));
   }
   window.history.replaceState(null, '', `/#/l/${listId}`);
   const user = userEvent.setup();
-  const inventoryApi = vi.fn(() => inventory as InventoryApi);
+  const inventoryApi = vi.fn(() => inventory as FakeInventoryApi);
   render(<App store={store} inventoryApi={inventoryApi} />);
   await user.click(await screen.findByRole('button', { name: 'Scan to tick off' }));
+  if (inventory !== undefined) {
+    // The list asks once by itself, for photo recognition (CM-064); what follows is the scanner's.
+    expect(inventory.calls.splice(0)).toEqual(['getCapabilities']);
+  }
   return { user, inventoryApi };
 }
 
-async function openWith(listItems: Item[], inventory?: InventoryApi) {
+async function openWith(listItems: Item[], inventory?: FakeInventoryApi) {
   const store = new MemoryListStore({ lists: [{ id: listId, items: listItems }] });
   return { store, ...(await openScanner(store, inventory)) };
 }
@@ -381,8 +384,8 @@ describe('the product lookup', () => {
     ['InventoryService stops answering', 'getProduct', 0],
   ] as const)('asks as before when %s', async (_, method, status) => {
     const api = withLookup();
-    api.failNext.set(method, { ok: false, status });
     const { user } = await openWith([item('milk')], api);
+    api.failNext.set(method, { ok: false, status });
     await enter(user, milkCode);
     expectEmptyForm(await question());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

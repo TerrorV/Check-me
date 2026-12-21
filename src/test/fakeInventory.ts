@@ -17,6 +17,8 @@ import type {
   MovementRequest,
   Product,
   ProposalLine,
+  RecognitionMode,
+  RecognizedItem,
   Recipe,
   ReorderSettings,
   ReorderSuggestion,
@@ -40,6 +42,11 @@ const factors: Record<Unit, number> = { pcs: 1, g: 1, kg: 1000, ml: 1, l: 1000 }
 /** `quantity` of `unit` in `baseUnit`, rounded to thousandths like the ledger; same dimension only. */
 export function toBase(quantity: number, unit: Unit, baseUnit: Unit): number {
   return Math.round(((quantity * factors[unit]) / factors[baseUnit]) * 1000) / 1000;
+}
+
+/** A product in a photo for tests: certain, without amount or barcode. */
+export function recognized(name: string, extra: Partial<RecognizedItem> = {}): RecognizedItem {
+  return { name, quantity: null, unit: null, barcode: null, confidence: 1, ...extra };
 }
 
 /** A stock item for tests: base unit pcs, nothing in stock, no locations, units of the base unit's dimension. */
@@ -108,6 +115,10 @@ export class FakeInventoryApi implements InventoryApi {
   capabilities: Capabilities;
   /** What the product lookup knows, per barcode; others answer 404. */
   products: Readonly<Record<string, Product>>;
+  /** What every photo shows. */
+  inPhoto: readonly RecognizedItem[];
+  /** Every recognize call, answered or not. */
+  readonly recognitions: { photo: Blob; mode: RecognitionMode; candidates: readonly string[]; signal?: AbortSignal }[] = [];
   locations: StockLocation[];
   readonly assigned: { entryId: number; request: AssignIntakeRequest }[] = [];
   readonly dismissed: number[] = [];
@@ -145,6 +156,7 @@ export class FakeInventoryApi implements InventoryApi {
       barcodes?: Readonly<Record<string, number>>;
       capabilities?: Partial<Capabilities>;
       products?: Readonly<Record<string, Product>>;
+      inPhoto?: readonly RecognizedItem[];
       locations?: StockLocation[];
       movements?: StockMovement[];
       proposals?: ConsumptionProposal[];
@@ -158,6 +170,7 @@ export class FakeInventoryApi implements InventoryApi {
     this.barcodes = init.barcodes ?? {};
     this.capabilities = { productLookup: false, recognition: false, ...init.capabilities };
     this.products = init.products ?? {};
+    this.inPhoto = init.inPhoto ?? [];
     this.locations = init.locations ?? [];
     this.movements = init.movements ?? [];
     this.proposals = init.proposals ?? [];
@@ -239,6 +252,16 @@ export class FakeInventoryApi implements InventoryApi {
       this.injected('getProduct') ??
       (product === undefined ? { ok: false, status: 404, title: 'Product not found.' } : { ok: true, value: product })
     );
+  }
+
+  async recognize(
+    photo: Blob,
+    mode: RecognitionMode,
+    candidates: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<InventoryResult<RecognizedItem[]>> {
+    this.recognitions.push({ photo, mode, candidates, signal });
+    return this.injected('recognize') ?? { ok: true, value: [...this.inPhoto] };
   }
 
   async getLocations(): Promise<InventoryResult<StockLocation[]>> {

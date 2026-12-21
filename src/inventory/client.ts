@@ -14,6 +14,7 @@ export type ConsumptionKind = Schemas['ConsumptionKind'];
 export type ConsumptionStatus = Schemas['ConsumptionStatus'];
 export type ReorderMode = Schemas['ReorderMode'];
 export type ReorderSuggestionStatus = Schemas['ReorderSuggestionStatus'];
+export type RecognitionMode = Schemas['RecognitionMode'];
 
 /** Body of a stock movement (POST /api/Items/{id}/movements). `quantity` is signed: + intake, - consumption and sale. */
 export interface MovementRequest {
@@ -105,6 +106,17 @@ export interface Product {
   readonly source: string;
 }
 
+/** A product a photo seems to show (INV-080): a suggestion for the user to confirm. */
+export interface RecognizedItem {
+  readonly name: string;
+  readonly quantity: number | null;
+  /** Null when unknown, also when there is a quantity. */
+  readonly unit: Unit | null;
+  readonly barcode: string | null;
+  /** The engine's own estimate, from 0 (a guess) to 1 (certain). */
+  readonly confidence: number;
+}
+
 export interface StockLocation {
   readonly id: number;
   readonly name: string;
@@ -190,6 +202,17 @@ export interface InventoryApi {
   getCapabilities(): Promise<InventoryResult<Capabilities>>;
   /** 404 when nobody knows the barcode, 503 when the product database does not answer. */
   getProduct(barcode: string): Promise<InventoryResult<Product>>;
+  /**
+   * What a photo (JPEG, PNG or WebP) shows; nothing is changed or stored. `candidates`: names to prefer, at most 500.
+   * 413 photo too large, 415 not such a file, 429 too many requests, 501 no engine, 502 the engine failed, 504 it took
+   * too long. The engine may need a minute; an aborted call answers status 0.
+   */
+  recognize(
+    photo: Blob,
+    mode: RecognitionMode,
+    candidates: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<InventoryResult<RecognizedItem[]>>;
   getLocations(): Promise<InventoryResult<StockLocation[]>>;
   assignIntake(entryId: number, request: AssignIntakeRequest): Promise<InventoryResult<{ readonly itemId: number }>>;
   dismissIntake(entryId: number): Promise<InventoryResult<void>>;
@@ -258,6 +281,28 @@ function toProduct(product: Schemas['Product']): Product {
     packUnit: packQuantity === null ? null : packUnit,
     source: product.source ?? '',
   };
+}
+
+function toRecognizedItem(item: Schemas['RecognitionItem']): RecognizedItem {
+  const quantity = number(item.quantity) ?? null;
+  return {
+    name: item.name ?? '',
+    quantity,
+    unit: quantity !== null && isUnit(item.unit) ? item.unit : null,
+    barcode: text(item.barcode) ?? null,
+    confidence: item.confidence ?? 0,
+  };
+}
+
+/** The multipart body of POST /api/recognition; `candidates` is repeated for each name. */
+function recognitionForm(photo: Blob, mode: RecognitionMode, candidates: readonly string[]): FormData {
+  const form = new FormData();
+  form.append('image', photo, 'photo');
+  form.append('mode', mode);
+  for (const name of candidates) {
+    form.append('candidates', name);
+  }
+  return form;
 }
 
 function toSuggestion(suggestion: Schemas['ReorderSuggestion']): ReorderSuggestion {
@@ -449,6 +494,17 @@ export function createInventoryApi(
       ),
     getProduct: (barcode) =>
       call(() => client.GET('/api/products/{barcode}', { params: { path: { barcode } } }), toProduct),
+    recognize: (photo, mode, candidates, signal) =>
+      call(
+        () =>
+          client.POST('/api/recognition', {
+            // The generated type has the file as a string; the form below is what is sent.
+            body: { image: '', mode },
+            bodySerializer: () => recognitionForm(photo, mode, candidates),
+            signal,
+          }),
+        (result) => (result.items ?? []).map(toRecognizedItem),
+      ),
     getLocations: () =>
       call(
         () => client.GET('/api/Locations'),

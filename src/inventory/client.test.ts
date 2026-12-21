@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createInventoryApi, describeFailure, toStockItem } from './client';
 
+const RealRequest = Request;
 const settings = { baseUrl: 'http://inventory.test:5190/', apiKey: 'household-key' };
 
 function json(status: number, body: unknown, contentType = 'application/json'): Response {
@@ -54,6 +55,42 @@ describe('InventoryService client', () => {
     expect(requests[0].url).toBe('http://inventory.test:5190/api/intake/7/assign');
     expect(await requests[0].json()).toEqual({ newItem: { name: 'Basil', baseUnit: 'g' }, quantity: 30, unit: 'g', locationIds: [1] });
     expect(result).toEqual({ ok: true, value: { itemId: 42 } });
+  });
+
+  it('sends a photo as a form with one field per candidate and reads what it shows', async () => {
+    let form: unknown;
+    const post = vi.spyOn(globalThis, 'Request').mockImplementation(function (url: RequestInfo | URL, init?: RequestInit) {
+      form = init?.body;
+      return new RealRequest(url, { method: init?.method, headers: init?.headers });
+    } as never);
+    const { requests, api } = recording(() =>
+      json(200, {
+        items: [
+          { name: 'Milk', quantity: 1.5, unit: 'l', barcode: '4006381333931', confidence: 0.9, matchedItemId: 3 },
+          { name: 'Bread', quantity: null, unit: 'loaf', barcode: null, confidence: 0.4 },
+        ],
+      }),
+    );
+
+    const result = await api.recognize(new Blob(['photo'], { type: 'image/jpeg' }), 'receipt', ['milk', 'rye bread']);
+    post.mockRestore();
+
+    expect(requests[0].method).toBe('POST');
+    expect(requests[0].url).toBe('http://inventory.test:5190/api/recognition');
+    expect(requests[0].headers.get('X-Api-Key')).toBe('household-key');
+    // The browser sets it, with the boundary of the form.
+    expect(requests[0].headers.get('Content-Type')).toBeNull();
+    const sent = form as FormData;
+    expect(sent.get('mode')).toBe('receipt');
+    expect(sent.getAll('candidates')).toEqual(['milk', 'rye bread']);
+    expect((sent.get('image') as File).type).toBe('image/jpeg');
+    expect(result).toEqual({
+      ok: true,
+      value: [
+        { name: 'Milk', quantity: 1.5, unit: 'l', barcode: '4006381333931', confidence: 0.9 },
+        { name: 'Bread', quantity: null, unit: null, barcode: null, confidence: 0.4 },
+      ],
+    });
   });
 
   it('reads the allowed units of a 422 and the entry status of a 409', async () => {

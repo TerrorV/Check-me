@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
@@ -14,15 +14,20 @@ import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
+import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
 import type { InventoryApi } from '../inventory/client';
 import { readInventorySettings, type InventorySettings } from '../inventory/settings';
+import { useRecognition } from '../photo/useRecognition';
 import { ScanToTick } from '../scan/ScanToTick';
 import { useListStore } from '../store/StoreContext';
 import type { Item, ListView } from '../store/types';
 import { AddField } from './AddField';
 import { formatAmount } from './amount';
 import { EditItemDialog } from './EditItemDialog';
+
+// Its own chunk: most lists are used without photos.
+const PhotoDialog = lazy(() => import('../photo/PhotoDialog').then((module) => ({ default: module.PhotoDialog })));
 
 function newestFirst(a: Item, b: Item): number {
   return b.updatedAt.localeCompare(a.updatedAt);
@@ -72,7 +77,7 @@ function ItemRow({ item, onToggle, onEdit }: ItemRowProps) {
 
 interface ListScreenProps {
   readonly list: ListView;
-  /** Makes the InventoryService client from the saved settings, for scanned barcodes. */
+  /** Makes the InventoryService client from the saved settings, for scanned barcodes and photos. */
   readonly inventoryApi: (settings: InventorySettings) => InventoryApi;
 }
 
@@ -86,6 +91,9 @@ export function ListScreen({ list, inventoryApi }: ListScreenProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [doneOpen, setDoneOpen] = useState(true);
   const [scan, setScan] = useState<ScanSession | null>(null);
+  const recognition = useRecognition(inventoryApi);
+  /** InventoryService as it was when the photo dialog was opened; null while that is closed. */
+  const [photoWith, setPhotoWith] = useState<InventoryApi | null>(null);
   const [searching, setSearching] = useState(false);
 
   const outstanding = list.items.filter((item) => item.state === 'outstanding');
@@ -128,6 +136,11 @@ export function ListScreen({ list, inventoryApi }: ListScreenProps) {
         <IconButton color="primary" aria-label="Scan to tick off" onClick={openScanner}>
           <QrCodeScannerRounded />
         </IconButton>
+        {recognition !== null && (
+          <IconButton color="primary" aria-label="Tick off from a photo" onClick={() => setPhotoWith(recognition)}>
+            <PhotoCameraRounded />
+          </IconButton>
+        )}
       </Box>
 
       {!searching && done.length > 0 && (
@@ -154,6 +167,12 @@ export function ListScreen({ list, inventoryApi }: ListScreenProps) {
       )}
 
       {scan !== null && <ScanToTick inventory={scan.inventory} onClose={() => setScan(null)} />}
+
+      {photoWith !== null && (
+        <Suspense fallback={null}>
+          <PhotoDialog inventory={photoWith} onClose={() => setPhotoWith(null)} />
+        </Suspense>
+      )}
 
       {editing !== undefined && (
         <EditItemDialog
