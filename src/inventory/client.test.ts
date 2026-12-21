@@ -30,6 +30,7 @@ describe('InventoryService client', () => {
           unit: 'l',
           status: 'pending',
           createdAt: '2026-12-14T08:00:00Z',
+          barcode: '4006381333931',
           suggestedItemId: 3,
         },
       ]),
@@ -42,7 +43,9 @@ describe('InventoryService client', () => {
     expect(requests[0].headers.get('X-Api-Key')).toBe('household-key');
     expect(result).toEqual({
       ok: true,
-      value: [{ id: 7, name: 'Milk', quantity: 2, unit: 'l', createdAt: '2026-12-14T08:00:00Z', suggestedItemId: 3 }],
+      value: [
+        { id: 7, name: 'Milk', quantity: 2, unit: 'l', barcode: '4006381333931', createdAt: '2026-12-14T08:00:00Z', suggestedItemId: 3 },
+      ],
     });
   });
 

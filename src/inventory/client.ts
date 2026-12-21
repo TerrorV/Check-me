@@ -46,8 +46,10 @@ export interface IntakeEntry {
   readonly name: string;
   readonly quantity: number | null;
   readonly unit: string | null;
+  /** The barcode the list item had when it was ticked off (InventoryService INV-072). */
+  readonly barcode: string | null;
   readonly createdAt: string;
-  /** Item whose name matches (trimmed, case-insensitive); a suggestion only, never assigned by itself. */
+  /** Item that has the barcode, else one with the same name; a suggestion only, never assigned by itself. */
   readonly suggestedItemId: number | null;
 }
 
@@ -327,6 +329,7 @@ function toIntakeEntry(entry: Schemas['IntakeEntry']): IntakeEntry {
     name: entry.name ?? '',
     quantity: entry.quantity ?? null,
     unit: entry.unit ?? null,
+    barcode: text(entry.barcode) ?? null,
     createdAt: entry.createdAt ?? '',
     suggestedItemId: entry.suggestedItemId ?? null,
   };

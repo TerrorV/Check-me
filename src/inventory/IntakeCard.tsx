@@ -10,8 +10,10 @@ import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
+import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
 import { units, type Unit } from '../store/types';
 import { formatAmount, parseAmount } from '../screens/amount';
+import { sameName } from '../store/applyOp';
 import {
   describeFailure,
   isUnit,
@@ -22,6 +24,7 @@ import {
   type StockItem,
   type StockLocation,
 } from './client';
+import { ScanToPick } from './ScanToPick';
 
 /** The item picker's value: an existing item's id, or a new item named in the form. */
 type Choice = number | 'new';
@@ -35,6 +38,8 @@ interface IntakeCardProps {
   readonly onDone: (entry: IntakeEntry, message: string) => void;
   /** A 422 named the units the item accepts. */
   readonly onAllowedUnits: (itemId: number, allowed: readonly Unit[]) => void;
+  /** A scanned barcode named this item, which `items` may not have yet. */
+  readonly onItemFound: (item: StockItem) => void;
 }
 
 function allowedUnits(choice: Choice, items: readonly StockItem[]): readonly Unit[] {
@@ -61,7 +66,7 @@ function initialChoice(entry: IntakeEntry, items: readonly StockItem[]): Choice 
 }
 
 /** One purchase to put away: item (the suggestion preselected), quantity, unit and locations; or dismiss it. */
-export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnits }: IntakeCardProps) {
+export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnits, onItemFound }: IntakeCardProps) {
   const [choice, setChoice] = useState<Choice>(() => initialChoice(entry, items));
   const [newName, setNewName] = useState(entry.name);
   const [quantity, setQuantity] = useState(entry.quantity === null ? '' : String(entry.quantity));
@@ -72,6 +77,9 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
   const [unitError, setUnitError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  /** The item a scan picked here. */
+  const [scannedId, setScannedId] = useState<number | null>(null);
 
   const allowed = allowedUnits(choice, items);
   // The 422 path can narrow the item's units after the unit was picked.
@@ -84,9 +92,27 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
   });
   const titleId = `intake-${entry.id}-title`;
 
-  const choose = (next: Choice): void => {
+  // Scanning is for an entry whose package or item is still unknown.
+  const canScan = entry.barcode === null || initialChoice(entry, items) === 'new';
+
+  const itemHint = (): string => {
+    if (chosenItem === undefined) {
+      return ' ';
+    }
+    if (chosenItem.id === scannedId) {
+      return 'Picked by barcode';
+    }
+    if (chosenItem.id === entry.suggestedItemId) {
+      // InventoryService prefers the barcode, so another name can only mean the barcode matched.
+      return sameName(chosenItem.name, entry.name) ? 'Suggested: same name' : 'Suggested: same barcode';
+    }
+    return chosenItem.locations.length > 0 ? `Kept in ${chosenItem.locations.map((l) => l.name).join(', ')}` : ' ';
+  };
+
+  const choose = (next: Choice, list: readonly StockItem[] = items): void => {
     setChoice(next);
-    setUnit(defaultUnit(entry, next, items));
+    setScannedId(null);
+    setUnit(defaultUnit(entry, next, list));
     setUnitError(null);
     setNameError(null);
   };
@@ -147,6 +173,14 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
     setError(describeFailure(result));
   };
 
+  const pickScanned = (found: StockItem): void => {
+    setScanning(false);
+    onItemFound(found);
+    choose(found.id, [...items.filter((item) => item.id !== found.id), found]);
+    setScannedId(found.id);
+    setError(null);
+  };
+
   const dismiss = async (): Promise<void> => {
     setError(null);
     setBusy(true);
@@ -172,10 +206,15 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
           <Typography id={titleId} variant="h6" component="h2">
             {entry.name}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: entry.barcode === null ? 2 : 0 }}>
             {bought === null ? 'Bought, no amount given' : `Bought ${bought}`}
             {entry.unit !== null && !isUnit(entry.unit) && ` (${entry.unit})`}
           </Typography>
+          {entry.barcode !== null && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Barcode {entry.barcode}
+            </Typography>
+          )}
           <Stack spacing={2}>
             <Autocomplete<Choice, false, true>
               disableClearable
@@ -187,16 +226,21 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
                 <TextField
                   {...params}
                   label="Item"
-                  helperText={
-                    choice !== 'new' && choice === entry.suggestedItemId
-                      ? 'Suggested: same name'
-                      : chosenItem !== undefined && chosenItem.locations.length > 0
-                        ? `Kept in ${chosenItem.locations.map((l) => l.name).join(', ')}`
-                        : ' '
-                  }
+                  helperText={itemHint()}
                 />
               )}
             />
+            {canScan && (
+              <Button
+                variant="outlined"
+                startIcon={<QrCodeScannerRounded />}
+                disabled={busy}
+                onClick={() => setScanning(true)}
+                sx={{ alignSelf: 'flex-start' }}
+              >
+                Scan to pick the item
+              </Button>
+            )}
             {choice === 'new' && (
               <TextField
                 label="New item name"
@@ -285,6 +329,8 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
           </Button>
         </CardActions>
       </form>
+      {/* Outside the form: a dialog's submit event bubbles through its portal and would put the purchase away. */}
+      {scanning && <ScanToPick api={api} onFound={pickScanned} onClose={() => setScanning(false)} />}
     </Card>
   );
 }

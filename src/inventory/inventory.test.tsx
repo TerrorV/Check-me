@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { MemoryListStore } from '../store/MemoryListStore';
 import { FakeInventoryApi, stockItem } from '../test/fakeInventory';
-import type { IntakeEntry, StockItem } from './client';
+import type { IntakeEntry, InventoryResult, StockItem } from './client';
 import { inventorySettingsKey, type InventorySettings } from './settings';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
@@ -19,7 +19,7 @@ const locations = [
 ];
 
 function entry(id: number, name: string, extra: Partial<IntakeEntry> = {}): IntakeEntry {
-  return { id, name, quantity: null, unit: null, createdAt: '2026-12-14T08:00:00Z', suggestedItemId: null, ...extra };
+  return { id, name, quantity: null, unit: null, barcode: null, createdAt: '2026-12-14T08:00:00Z', suggestedItemId: null, ...extra };
 }
 
 function renderInventory(
@@ -119,6 +119,104 @@ describe('inventory settings', () => {
 
     expect(localStorage.getItem(inventorySettingsKey)).toBeNull();
     expect(screen.getByLabelText('API key')).toHaveValue('');
+  });
+});
+
+describe('put away with barcodes', () => {
+  const code = '4006381333931';
+  const scanName = { name: 'Scan to pick the item' };
+  const itemBox = (region: HTMLElement) => within(region).getByRole('combobox', { name: 'Item' });
+
+  /** Opens the card's scanner and enters the number by hand, which takes the same way as a scanned one. */
+  async function scan(user: ReturnType<typeof userEvent.setup>, name: string, barcode: string) {
+    await user.click(within(await screen.findByRole('region', { name })).getByRole('button', scanName));
+    await user.type(screen.getByRole('textbox', { name: 'Barcode number' }), `${barcode}{Enter}`);
+  }
+
+  const scannerClosed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  it("shows a scanned entry's barcode and the item InventoryService pre-selected by it", async () => {
+    const api = new FakeInventoryApi({
+      entries: [entry(1, 'Oat drink', { barcode: code, suggestedItemId: 1 })],
+      items: [milk, flour],
+      locations,
+    });
+    renderInventory(api);
+
+    const region = await screen.findByRole('region', { name: 'Oat drink' });
+    expect(within(region).getByText(`Barcode ${code}`)).toBeInTheDocument();
+    expect(itemBox(region)).toHaveValue('Milk');
+    expect(within(region).getByText('Suggested: same barcode')).toBeInTheDocument();
+    expect(within(region).queryByRole('button', scanName)).not.toBeInTheDocument();
+  });
+
+  it('picks the item of a scanned barcode and puts nothing away by itself', async () => {
+    const api = new FakeInventoryApi({ entries: [entry(1, 'Plain')], items: [flour], locations });
+    const { user } = renderInventory(api);
+    const region = await screen.findByRole('region', { name: 'Plain' });
+    expect(within(region).queryByText(/^Barcode /)).not.toBeInTheDocument();
+    expect(itemBox(region)).toHaveValue('New item');
+    await user.type(within(region).getByLabelText('Quantity'), '500');
+    // Linked after the screen was loaded, so the screen does not know the item yet.
+    api.items = [flour, milk];
+    api.barcodes = { [code]: milk.id };
+
+    await scan(user, 'Plain', code);
+
+    await scannerClosed();
+    expect(itemBox(region)).toHaveValue('Milk');
+    expect(within(region).getByText('Picked by barcode')).toBeInTheDocument();
+    expect(pressedUnit(region)).toEqual(['l']);
+    expect(api.assigned).toEqual([]);
+    await user.click(within(region).getByRole('button', { name: 'Put away' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Put away Milk: 500 l.');
+    expect(api.assigned.map((a) => a.request.itemId)).toEqual([milk.id]);
+  });
+
+  it('offers scanning for a barcode that no item has, and keeps the scanner open when it finds nothing', async () => {
+    const api = new FakeInventoryApi({ entries: [entry(1, 'Plain', { barcode: code })], items: [flour], locations });
+    const { user } = renderInventory(api);
+
+    await scan(user, 'Plain', code);
+
+    expect(await screen.findByText(new RegExp(`^No item has the barcode ${code} yet`))).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Scan a barcode' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await scannerClosed();
+    expect(itemBox(card('Plain'))).toHaveValue('New item');
+    expect(api.assigned).toEqual([]);
+  });
+
+  it('says why a lookup failed and takes another scan', async () => {
+    const api = new FakeInventoryApi({
+      entries: [entry(1, 'Plain')],
+      items: [milk],
+      barcodes: { [code]: milk.id },
+      locations,
+    });
+    api.failNext.set('getItemByBarcode', { ok: false, status: 0 });
+    const { user } = renderInventory(api);
+
+    await scan(user, 'Plain', code);
+    expect(await screen.findByText(/^Could not reach InventoryService/)).toBeInTheDocument();
+
+    await user.type(screen.getByRole('textbox', { name: 'Barcode number' }), `${code}{Enter}`);
+    await scannerClosed();
+    expect(itemBox(card('Plain'))).toHaveValue('Milk');
+  });
+
+  it('ignores an answer that arrives after the scanner was closed', async () => {
+    const api = new FakeInventoryApi({ entries: [entry(1, 'Plain')], items: [milk], locations });
+    let answer: (result: InventoryResult<StockItem>) => void = () => {};
+    api.getItemByBarcode = () => new Promise((resolve) => (answer = resolve));
+    const { user } = renderInventory(api);
+
+    await scan(user, 'Plain', code);
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await scannerClosed();
+    await act(async () => answer({ ok: true, value: milk }));
+
+    expect(itemBox(card('Plain'))).toHaveValue('New item');
   });
 });
 

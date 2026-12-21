@@ -81,6 +81,14 @@ export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
     );
   };
 
+  const addItem = (found: StockItem): void => {
+    setLoad((current) =>
+      current.kind === 'ready'
+        ? { ...current, items: [...current.items.filter((item) => item.id !== found.id), found] }
+        : current,
+    );
+  };
+
   if (load.kind === 'loading') {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
@@ -123,6 +131,7 @@ export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
             api={api}
             onDone={done}
             onAllowedUnits={narrowUnits}
+            onItemFound={addItem}
           />
         ))
       )}
