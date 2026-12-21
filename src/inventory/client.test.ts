@@ -392,6 +392,18 @@ describe('InventoryService client', () => {
     });
   });
 
+  it('finds the item a barcode is linked to', async () => {
+    const { requests, api } = recording((request) =>
+      request.url.endsWith('/4006381333931')
+        ? json(200, { id: 3, name: 'Milk', baseUnit: 'l', barcodes: [{ code: '4006381333931' }] })
+        : json(404, { status: 404, title: 'Barcode not found.' }, 'application/problem+json'),
+    );
+
+    expect(await api.getItemByBarcode('4006381333931')).toMatchObject({ ok: true, value: { id: 3, name: 'Milk' } });
+    expect(requests[0].url).toBe('http://inventory.test:5190/api/Items/by-barcode/4006381333931');
+    expect(await api.getItemByBarcode('96385074')).toEqual({ ok: false, status: 404, title: 'Barcode not found.' });
+  });
+
   it('sets reorder settings by writing back the item it just read with only those two fields changed', async () => {
     const item = {
       id: 1,
@@ -405,6 +417,7 @@ describe('InventoryService client', () => {
       reorderThreshold: null,
       reorderMode: 'off',
       allowedUnits: ['ml', 'l'],
+      barcodes: [{ code: '4006381333931', packQuantity: 1, packUnit: 'l' }],
       createdAt: '2026-12-01T08:00:00Z',
       updatedAt: '2026-12-14T08:00:00Z',
       expiresAt: null,
@@ -420,7 +433,7 @@ describe('InventoryService client', () => {
       'GET http://inventory.test:5190/api/Items/1',
       'PUT http://inventory.test:5190/api/Items/1',
     ]);
-    const writable = Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'allowedUnits'));
+    const writable = Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'allowedUnits' && key !== 'barcodes'));
     expect(await requests[1].json()).toEqual({ ...writable, reorderThreshold: 0.75, reorderMode: 'auto' });
     expect(result).toEqual({
       ok: true,

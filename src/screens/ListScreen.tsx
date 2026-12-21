@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
@@ -13,6 +14,10 @@ import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
+import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
+import type { InventoryApi } from '../inventory/client';
+import { readInventorySettings, type InventorySettings } from '../inventory/settings';
+import { ScanToTick } from '../scan/ScanToTick';
 import { useListStore } from '../store/StoreContext';
 import type { Item, ListView } from '../store/types';
 import { AddField } from './AddField';
@@ -65,10 +70,22 @@ function ItemRow({ item, onToggle, onEdit }: ItemRowProps) {
   );
 }
 
-export function ListScreen({ list }: { readonly list: ListView }) {
+interface ListScreenProps {
+  readonly list: ListView;
+  /** Makes the InventoryService client from the saved settings, for scanned barcodes. */
+  readonly inventoryApi: (settings: InventorySettings) => InventoryApi;
+}
+
+/** What the scanner was opened with; `inventory` is null when the inventory section is not configured. */
+interface ScanSession {
+  readonly inventory: InventoryApi | null;
+}
+
+export function ListScreen({ list, inventoryApi }: ListScreenProps) {
   const store = useListStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [doneOpen, setDoneOpen] = useState(true);
+  const [scan, setScan] = useState<ScanSession | null>(null);
   const [searching, setSearching] = useState(false);
 
   const outstanding = list.items.filter((item) => item.state === 'outstanding');
@@ -77,6 +94,10 @@ export function ListScreen({ list }: { readonly list: ListView }) {
 
   const toggle = (item: Item): void => {
     void store.setState(item.id, item.state === 'done' ? 'outstanding' : 'done');
+  };
+  const openScanner = (): void => {
+    const settings = readInventorySettings();
+    setScan({ inventory: settings === null ? null : inventoryApi(settings) });
   };
   const edit = (item: Item): void => setEditingId(item.id);
 
@@ -92,15 +113,22 @@ export function ListScreen({ list }: { readonly list: ListView }) {
         </List>
       )}
 
-      <AddField
-        doneItems={done}
-        onAdd={(name, amount) => void store.add(name, amount)}
-        onPutBack={(item, amount) =>
-          // With an amount, an add of the same name puts it back and sets the amount in one op (rule 4).
-          void (amount === undefined ? store.setState(item.id, 'outstanding') : store.add(item.name, amount))
-        }
-        onSearchingChange={setSearching}
-      />
+      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+          <AddField
+            doneItems={done}
+            onAdd={(name, amount) => void store.add(name, amount)}
+            onPutBack={(item, amount) =>
+              // With an amount, an add of the same name puts it back and sets the amount in one op (rule 4).
+              void (amount === undefined ? store.setState(item.id, 'outstanding') : store.add(item.name, amount))
+            }
+            onSearchingChange={setSearching}
+          />
+        </Box>
+        <IconButton color="primary" aria-label="Scan to tick off" onClick={openScanner}>
+          <QrCodeScannerRounded />
+        </IconButton>
+      </Box>
 
       {!searching && done.length > 0 && (
         <section aria-label="Done section">
@@ -124,6 +152,8 @@ export function ListScreen({ list }: { readonly list: ListView }) {
           )}
         </section>
       )}
+
+      {scan !== null && <ScanToTick inventory={scan.inventory} onClose={() => setScan(null)} />}
 
       {editing !== undefined && (
         <EditItemDialog

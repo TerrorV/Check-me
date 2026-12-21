@@ -65,6 +65,7 @@ function sameItem(a: Item, b: Item): boolean {
     a.state === b.state &&
     a.quantity === b.quantity &&
     a.unit === b.unit &&
+    a.barcode === b.barcode &&
     a.updatedAt === b.updatedAt
   );
 }
@@ -167,8 +168,15 @@ export class SyncedListStore implements ListStore {
     return view;
   }
 
-  add(name: string, amount?: Amount): Promise<OpResult> {
-    return this.apply({ opId: this.newId(), type: 'add', itemId: this.newId(), name, ...amountFields(amount) });
+  add(name: string, amount?: Amount, barcode?: string): Promise<OpResult> {
+    return this.apply({
+      opId: this.newId(),
+      type: 'add',
+      itemId: this.newId(),
+      name,
+      ...amountFields(amount),
+      ...(barcode !== undefined && { barcode }),
+    });
   }
 
   rename(itemId: string, name: string): Promise<OpResult> {
@@ -181,6 +189,10 @@ export class SyncedListStore implements ListStore {
 
   setQuantity(itemId: string, amount: Amount | null): Promise<OpResult> {
     return this.apply({ opId: this.newId(), type: 'setQuantity', itemId, ...amountFields(amount) });
+  }
+
+  setBarcode(itemId: string, barcode: string | null): Promise<OpResult> {
+    return this.apply({ opId: this.newId(), type: 'setBarcode', itemId, ...(barcode !== null && { barcode }) });
   }
 
   remove(itemId: string): Promise<OpResult> {

@@ -142,7 +142,7 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
             <CircularProgress aria-label="Opening list" />
           </Box>
         ) : (
-          <ListScreen key={list.id} list={list} />
+          <ListScreen key={list.id} list={list} inventoryApi={inventoryApi} />
         )}
       </Container>
       {openDialog && (

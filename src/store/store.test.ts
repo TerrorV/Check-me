@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { applyOp, emptyListState, type ListState } from './applyOp';
 import { MemoryListStore } from './MemoryListStore';
-import type { Item } from './types';
+import type { Item, Op } from './types';
 
 const now = '2026-12-13T10:00:00.000Z';
 const milk: Item = { id: 'i-milk', name: 'Milk', state: 'outstanding', updatedAt: '2026-12-01T00:00:00.000Z' };
@@ -105,6 +105,38 @@ describe('applyOp: quantity and unit (api-v2.md rule 4, setQuantity)', () => {
     expect(cleared.list.items[0]).not.toHaveProperty('unit');
 
     expect(applyOp(state([]), { opId: 'r', type: 'setQuantity', itemId: 'i-milk', quantity: 1 }, now).result.reason).toBe('not_found');
+  });
+});
+
+describe('applyOp: barcode (api-v2.md rule 4, setBarcode)', () => {
+  const add = (opId: string, itemId: string, barcode?: string): Op => ({ opId, type: 'add', itemId, name: 'milk', barcode });
+  const bare = applyOp(emptyListState('l'), add('o1', 'milk'), now).list;
+
+  it('adds an item with a barcode, and without the field when there is none', () => {
+    expect(applyOp(emptyListState('l'), add('o1', 'milk', '4006381333931'), now).list.items[0].barcode).toBe('4006381333931');
+    expect(bare.items[0]).not.toHaveProperty('barcode');
+  });
+
+  it('lets an add of the same name replace the barcode, and keeps it when the add has none', () => {
+    const given = applyOp(bare, add('o2', 'x', '4006381333931'), now);
+    expect(given.result).toMatchObject({ status: 'merged', itemId: 'milk' });
+    expect(given.list.version).toBe(bare.version + 1);
+    expect(given.list.items).toEqual([{ ...bare.items[0], barcode: '4006381333931' }]);
+
+    expect(applyOp(given.list, add('o3', 'y'), now).list).toBe(given.list);
+    expect(applyOp(given.list, add('o4', 'z', '4006381333931'), now).list).toBe(given.list);
+  });
+
+  it('sets, changes and clears the barcode; the same one is a noop', () => {
+    const set = (list: ListState, barcode?: string) => applyOp(list, { opId: 'o', type: 'setBarcode', itemId: 'milk', barcode }, now);
+    const first = set(bare, '96385074');
+    expect(first.result.status).toBe('applied');
+    expect(first.list.items[0].barcode).toBe('96385074');
+    expect(set(first.list, '96385074').result.status).toBe('noop');
+    expect(set(first.list, '4006381333931').list.items[0].barcode).toBe('4006381333931');
+    const cleared = set(first.list);
+    expect(cleared.list.items[0]).not.toHaveProperty('barcode');
+    expect(set(cleared.list).result.status).toBe('noop');
   });
 });
 

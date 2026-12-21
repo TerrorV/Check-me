@@ -127,6 +127,7 @@ export interface components {
             /** Format: double */
             quantity?: number;
             unit?: components["schemas"]["Unit"];
+            barcode?: string;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -150,6 +151,7 @@ export interface components {
             /** Format: double */
             quantity?: number;
             unit?: components["schemas"]["Unit"];
+            barcode?: string;
         };
         OpResultDto: {
             /** Format: uuid */
@@ -170,7 +172,7 @@ export interface components {
         /** @enum {unknown} */
         OpStatus: "applied" | "duplicate" | "merged" | "noop" | "rejected";
         /** @enum {unknown} */
-        OpType: "add" | "rename" | "setState" | "setQuantity" | "remove";
+        OpType: "add" | "rename" | "setState" | "setQuantity" | "remove" | "setBarcode";
         ProblemDetails: {
             type?: null | string;
             title?: null | string;

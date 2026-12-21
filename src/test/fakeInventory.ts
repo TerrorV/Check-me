@@ -101,6 +101,8 @@ type Method = keyof InventoryApi;
 export class FakeInventoryApi implements InventoryApi {
   entries: IntakeEntry[];
   items: StockItem[];
+  /** Item id per linked barcode (INV-070). */
+  barcodes: Readonly<Record<string, number>>;
   locations: StockLocation[];
   readonly assigned: { entryId: number; request: AssignIntakeRequest }[] = [];
   readonly dismissed: number[] = [];
@@ -135,6 +137,7 @@ export class FakeInventoryApi implements InventoryApi {
     init: {
       entries?: IntakeEntry[];
       items?: StockItem[];
+      barcodes?: Readonly<Record<string, number>>;
       locations?: StockLocation[];
       movements?: StockMovement[];
       proposals?: ConsumptionProposal[];
@@ -145,6 +148,7 @@ export class FakeInventoryApi implements InventoryApi {
   ) {
     this.entries = init.entries ?? [];
     this.items = init.items ?? [];
+    this.barcodes = init.barcodes ?? {};
     this.locations = init.locations ?? [];
     this.movements = init.movements ?? [];
     this.proposals = init.proposals ?? [];
@@ -206,6 +210,14 @@ export class FakeInventoryApi implements InventoryApi {
 
   async getItems(): Promise<InventoryResult<StockItem[]>> {
     return this.injected('getItems') ?? { ok: true, value: [...this.items] };
+  }
+
+  async getItemByBarcode(barcode: string): Promise<InventoryResult<StockItem>> {
+    const item = this.items.find((x) => x.id === this.barcodes[barcode]);
+    return (
+      this.injected('getItemByBarcode') ??
+      (item === undefined ? { ok: false, status: 404, title: 'Barcode not found.' } : { ok: true, value: item })
+    );
   }
 
   async getLocations(): Promise<InventoryResult<StockLocation[]>> {

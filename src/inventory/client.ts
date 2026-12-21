@@ -169,6 +169,8 @@ export type InventoryResult<T> = { readonly ok: true; readonly value: T } | Inve
 export interface InventoryApi {
   getPendingIntake(): Promise<InventoryResult<IntakeEntry[]>>;
   getItems(): Promise<InventoryResult<StockItem[]>>;
+  /** The item a barcode is linked to (InventoryService PLAN D14); 404 when there is none. */
+  getItemByBarcode(barcode: string): Promise<InventoryResult<StockItem>>;
   getLocations(): Promise<InventoryResult<StockLocation[]>>;
   assignIntake(entryId: number, request: AssignIntakeRequest): Promise<InventoryResult<{ readonly itemId: number }>>;
   dismissIntake(entryId: number): Promise<InventoryResult<void>>;
@@ -402,6 +404,11 @@ export function createInventoryApi(
         () => client.GET('/api/Items'),
         (items) => items.map(toStockItem),
       ),
+    getItemByBarcode: (barcode) =>
+      call(
+        () => client.GET('/api/Items/by-barcode/{code}', { params: { path: { code: barcode } } }),
+        toStockItem,
+      ),
     getLocations: () =>
       call(
         () => client.GET('/api/Locations'),
@@ -487,7 +494,7 @@ export function createInventoryApi(
       ),
     updateReorderSettings: async (itemId, settings) => {
       // PUT replaces the whole item (a changed amount even becomes a correction), so send back exactly what was just
-      // read; only the reorder fields differ. allowedUnits is read-only.
+      // read; only the reorder fields differ. allowedUnits and barcodes are read-only.
       const current = await call(
         () => client.GET('/api/Items/{id}', { params: { path: { id: itemId } } }),
         (item) => item,
@@ -495,7 +502,7 @@ export function createInventoryApi(
       if (!current.ok) {
         return current;
       }
-      const item = Object.fromEntries(Object.entries(current.value).filter(([key]) => key !== 'allowedUnits')) as Schemas['Item'];
+      const item = Object.fromEntries(Object.entries(current.value).filter(([key]) => key !== 'allowedUnits' && key !== 'barcodes')) as Schemas['Item'];
       return call(
         () =>
           client.PUT('/api/Items/{id}', {

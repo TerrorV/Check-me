@@ -132,6 +132,46 @@ describe('scanning', () => {
   });
 });
 
+describe('while paused', () => {
+  const dialog = (paused: boolean, onDetected: (barcode: string) => void) => (
+    <ScannerDialog onDetected={onDetected} onClose={vi.fn()} loadDetector={loadFake} paused={paused} />
+  );
+
+  it('keeps the camera, reports nothing, then a new code still in view but not the one just handled', async () => {
+    vi.useFakeTimers();
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const onDetected = vi.fn();
+    inView = [ean13(milk)];
+    const { rerender } = render(dialog(false, onDetected));
+    await pass(500);
+    expect(onDetected.mock.calls).toEqual([[milk]]);
+
+    rerender(dialog(true, onDetected));
+    inView = [];
+    await pass(10_000);
+    inView = [{ rawValue: eggs, format: 'ean_8' }];
+    await pass(1000);
+    expect(onDetected.mock.calls).toEqual([[milk]]);
+
+    rerender(dialog(false, onDetected));
+    inView = [ean13(milk)];
+    await pass(1000);
+    expect(onDetected.mock.calls).toEqual([[milk]]);
+    inView = [{ rawValue: eggs, format: 'ean_8' }];
+    await pass(500);
+    expect(onDetected.mock.calls).toEqual([[milk], [eggs]]);
+    expect(getUserMedia).toHaveBeenCalledOnce();
+  });
+
+  it('takes no typed number', async () => {
+    const onDetected = vi.fn();
+    render(dialog(true, onDetected));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Barcode number' }), `${milk}{Enter}`);
+    expect(screen.getByRole('button', { name: 'Use' })).toBeDisabled();
+    expect(onDetected).not.toHaveBeenCalled();
+  });
+});
+
 describe('releasing the camera', () => {
   it('stops the camera and the reading when it is closed', async () => {
     const { onClose, unmount } = renderScanner();

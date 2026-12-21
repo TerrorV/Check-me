@@ -189,6 +189,31 @@ describe('SyncedListStore with a fake server', () => {
     expect(store.status().pendingOps).toBe(0);
   });
 
+  it('sends barcodes and shows the one another client sets', async () => {
+    const { server, start, goOnline, opsCalls } = setup();
+    server.seed(listId, ['milk']);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+    const milkId = server.items(listId)[0].id;
+
+    server.online = false;
+    await store.setBarcode(milkId, '4006381333931');
+    await store.add('eggs', undefined, '96385074');
+    await goOnline(store);
+    expect(server.items(listId).map((x) => x.barcode)).toEqual(['4006381333931', '96385074']);
+    expect(opsCalls().at(-1)?.body).toMatchObject({
+      ops: [
+        { type: 'setBarcode', itemId: milkId, barcode: '4006381333931' },
+        { type: 'add', name: 'eggs', barcode: '96385074' },
+      ],
+    });
+
+    server.apply(listId, [{ opId: crypto.randomUUID(), type: 'setBarcode', itemId: milkId }]);
+    await store.sync();
+    expect(store.getList()?.items[0]).not.toHaveProperty('barcode');
+  });
+
   it('on 410 refetches the list and re-applies the outbox', async () => {
     const { server, start, fireRetry } = setup();
     server.seed(listId, ['milk']);

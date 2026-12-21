@@ -36,7 +36,8 @@ function amountOf(source: { readonly quantity?: number; readonly unit?: Amount['
   return source.quantity === undefined ? undefined : { quantity: source.quantity, unit: source.unit };
 }
 
-function sameName(a: string, b: string): boolean {
+/** The rule by which two items of a list have the same name (api-v2.md rule 4). */
+export function sameName(a: string, b: string): boolean {
   return normalizeName(a).toLowerCase() === normalizeName(b).toLowerCase();
 }
 
@@ -61,19 +62,28 @@ export function applyOp(list: ListState, op: Op, now: string): { list: ListState
     const amount = amountOf(op);
     const existing = list.items.find((x) => sameName(x.name, name));
     if (existing !== undefined) {
-      // Rule 4: a done item comes back; a given amount replaces the item's own.
+      // Rule 4: a done item comes back; a given amount replaces the item's own, and so does a given barcode.
       const newAmount = amount !== undefined && (existing.quantity !== amount.quantity || existing.unit !== amount.unit);
-      if (existing.state === 'outstanding' && !newAmount) {
+      const newBarcode = op.barcode !== undefined && existing.barcode !== op.barcode;
+      if (existing.state === 'outstanding' && !newAmount && !newBarcode) {
         return { list, result: result('merged', existing.id) };
       }
       const merged: Item = {
         ...(newAmount ? withAmount(existing, amount) : existing),
+        ...(newBarcode && { barcode: op.barcode }),
         state: 'outstanding',
         updatedAt: now,
       };
       return { list: bump(replace(merged)), result: result('merged', existing.id) };
     }
-    const item: Item = { id: op.itemId, name, state: 'outstanding', ...amountFields(amount), updatedAt: now };
+    const item: Item = {
+      id: op.itemId,
+      name,
+      state: 'outstanding',
+      ...amountFields(amount),
+      ...(op.barcode !== undefined && { barcode: op.barcode }),
+      updatedAt: now,
+    };
     return { list: bump([...list.items, item]), result: result('applied') };
   }
 
@@ -107,6 +117,18 @@ export function applyOp(list: ListState, op: Op, now: string): { list: ListState
         return { list, result: result('noop') };
       }
       return { list: bump(replace({ ...withAmount(item, amountOf(op)), updatedAt: now })), result: result('applied') };
+    }
+    case 'setBarcode': {
+      if (op.barcode === item.barcode) {
+        return { list, result: result('noop') };
+      }
+      const changed: { -readonly [K in keyof Item]: Item[K] } = { ...item, updatedAt: now };
+      if (op.barcode === undefined) {
+        delete changed.barcode;
+      } else {
+        changed.barcode = op.barcode;
+      }
+      return { list: bump(replace(changed)), result: result('applied') };
     }
     case 'remove': {
       const removedIds = new Set(list.removedIds).add(item.id);

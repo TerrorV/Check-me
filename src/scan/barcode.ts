@@ -53,6 +53,11 @@ export function barcodeFromScan(rawValue: string, format: string): string | null
   return toCanonical(rawValue);
 }
 
+/** The same product number, however many leading zeros it was stored with (a UPC-A, its EAN-13 or its GTIN-14). */
+export function sameBarcode(a: string, b: string): boolean {
+  return a.padStart(14, '0') === b.padStart(14, '0');
+}
+
 export type TypedBarcode = { readonly ok: true; readonly barcode: string } | { readonly ok: false; readonly error: string };
 
 /** A number typed from the package; spaces and hyphens are ignored. */

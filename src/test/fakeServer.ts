@@ -85,6 +85,7 @@ function changeKind(op: Op, before: Item | undefined, after: Item): ChangeDto['k
     case 'setState':
       return 'stateChanged';
     case 'setQuantity':
+    case 'setBarcode': // no kind of its own (api-v2.md)
       return 'quantityChanged';
     case 'remove':
       return 'removed';

@@ -53,8 +53,15 @@ export class MemoryListStore implements ListStore {
     return this.select(id);
   }
 
-  add(name: string, amount?: Amount): Promise<OpResult> {
-    return this.apply({ opId: this.newId(), type: 'add', itemId: this.newId(), name, ...amountFields(amount) });
+  add(name: string, amount?: Amount, barcode?: string): Promise<OpResult> {
+    return this.apply({
+      opId: this.newId(),
+      type: 'add',
+      itemId: this.newId(),
+      name,
+      ...amountFields(amount),
+      ...(barcode !== undefined && { barcode }),
+    });
   }
 
   rename(itemId: string, name: string): Promise<OpResult> {
@@ -67,6 +74,10 @@ export class MemoryListStore implements ListStore {
 
   setQuantity(itemId: string, amount: Amount | null): Promise<OpResult> {
     return this.apply({ opId: this.newId(), type: 'setQuantity', itemId, ...amountFields(amount) });
+  }
+
+  setBarcode(itemId: string, barcode: string | null): Promise<OpResult> {
+    return this.apply({ opId: this.newId(), type: 'setBarcode', itemId, ...(barcode !== null && { barcode }) });
   }
 
   remove(itemId: string): Promise<OpResult> {

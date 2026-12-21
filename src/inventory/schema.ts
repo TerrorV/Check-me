@@ -196,6 +196,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Items/by-barcode/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetItemByBarcode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Items/{id}/barcodes/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SetItemBarcode"];
+        post?: never;
+        delete: operations["DeleteItemBarcode"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Items/{id}/quantity": {
         parameters: {
             query?: never;
@@ -269,6 +301,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetLocationById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/products/{barcode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetProduct"];
         put?: never;
         post?: never;
         delete?: never;
@@ -402,6 +450,21 @@ export interface components {
             unit: string;
             locationIds: number[];
         };
+        BarcodeConflictProblem: {
+            type?: string | null;
+            title?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            detail?: string | null;
+            instance?: string | null;
+            code?: string | null;
+            barcode?: string | null;
+            /** Format: int64 */
+            itemId?: number;
+            itemName?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         ConsumptionConfirmationResponse: {
             proposal?: components["schemas"]["ConsumptionProposal"];
             movements?: components["schemas"]["StockMovement"][] | null;
@@ -517,6 +580,7 @@ export interface components {
             reorderThreshold?: number | null;
             reorderMode?: components["schemas"]["ReorderMode"] | null;
             readonly allowedUnits?: string[] | null;
+            readonly barcodes?: components["schemas"]["ItemBarcode"][] | null;
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
@@ -526,6 +590,12 @@ export interface components {
             locations?: components["schemas"]["Location"][] | null;
             /** Format: int64 */
             id?: number;
+        };
+        ItemBarcode: {
+            code?: string | null;
+            /** Format: decimal */
+            packQuantity?: number | null;
+            packUnit?: string | null;
         };
         ItemType: {
             /** Format: int64 */
@@ -577,6 +647,25 @@ export interface components {
             status?: number | null;
             detail?: string | null;
             instance?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        Product: {
+            name?: string | null;
+            brand?: string | null;
+            /** Format: decimal */
+            packQuantity?: number | null;
+            packUnit?: string | null;
+            source?: string | null;
+        };
+        ProductLookupProblem: {
+            type?: string | null;
+            title?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            detail?: string | null;
+            instance?: string | null;
+            code?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -676,6 +765,11 @@ export interface components {
         ReorderSuggestionStatus: "suggested" | "queued" | "pushed" | "dismissed";
         ReplaceConsumptionLinesRequest: {
             lines: components["schemas"]["ConsumptionLineBody"][];
+        };
+        SetItemBarcodeRequest: {
+            /** Format: decimal */
+            packQuantity?: number | null;
+            packUnit?: string | null;
         };
         StockMovement: {
             /** Format: int64 */
@@ -1586,6 +1680,170 @@ export interface operations {
             };
         };
     };
+    GetItemByBarcode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Item"];
+                    "application/json": components["schemas"]["Item"];
+                    "text/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SetItemBarcode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SetItemBarcodeRequest"];
+                "text/json": components["schemas"]["SetItemBarcodeRequest"];
+                "application/*+json": components["schemas"]["SetItemBarcodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Item"];
+                    "application/json": components["schemas"]["Item"];
+                    "text/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["BarcodeConflictProblem"];
+                    "application/json": components["schemas"]["BarcodeConflictProblem"];
+                    "text/json": components["schemas"]["BarcodeConflictProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
+    DeleteItemBarcode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     AdjustItemAmount: {
         parameters: {
             query?: never;
@@ -1906,6 +2164,63 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                barcode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Product"];
+                    "application/json": components["schemas"]["Product"];
+                    "text/json": components["schemas"]["Product"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProductLookupProblem"];
+                    "application/json": components["schemas"]["ProductLookupProblem"];
+                    "text/json": components["schemas"]["ProductLookupProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProductLookupProblem"];
+                    "application/json": components["schemas"]["ProductLookupProblem"];
+                    "text/json": components["schemas"]["ProductLookupProblem"];
                 };
             };
         };

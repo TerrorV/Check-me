@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check (CM-037): builds Checkme.API and this client, starts the API on a temporary
 # SQLite database and serves the built client on one origin with /api proxied to it, then runs the
-# Playwright tests in e2e/ (two browser contexts on one list; an offline add arrives once).
+# Playwright tests in e2e/ (two browser contexts on one list; an offline add arrives once; scanning with a fake camera).
 # Everything runs on 127.0.0.1 and in a temporary directory; nothing talks to production.
 #
 # Environment (all optional):

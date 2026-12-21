@@ -33,12 +33,14 @@ const problemText: Readonly<Record<Problem, string>> = {
 interface CameraViewProps {
   readonly loadDetector: LoadDetector;
   readonly onDetected: (barcode: string) => void;
+  /** The camera stays on but nothing is reported. A new code still in view afterwards is reported then. */
+  readonly paused: boolean;
   /** Mounts a new CameraView (a new `key`). */
   readonly onRetry: () => void;
 }
 
 /** The live picture. Mounting it opens the camera, unmounting it releases the camera. */
-export function CameraView({ loadDetector, onDetected, onRetry }: CameraViewProps) {
+export function CameraView({ loadDetector, onDetected, paused, onRetry }: CameraViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const [problem, setProblem] = useState<Problem | null>(cameraBlocked);
@@ -46,6 +48,7 @@ export function CameraView({ loadDetector, onDetected, onRetry }: CameraViewProp
   /** null: this camera has no torch. */
   const [torch, setTorchState] = useState<boolean | null>(null);
   const report = useEffectEvent(onDetected);
+  const isPaused = useEffectEvent(() => paused);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -129,6 +132,13 @@ export function CameraView({ loadDetector, onDetected, onRetry }: CameraViewProp
           return;
         }
         timer = setTimeout(() => void readFrame(), frameDelayMs);
+        if (isPaused()) {
+          // The product just dealt with is usually still at hand: it must be away for a while after the pause too.
+          for (const code of lastSeen.keys()) {
+            lastSeen.set(code, Date.now());
+          }
+          return;
+        }
         if (barcode !== undefined) {
           const now = Date.now();
           const seenAt = lastSeen.get(barcode);
