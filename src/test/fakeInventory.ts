@@ -6,6 +6,7 @@
 // push stays queued, dismiss only before the push, a closed suggestion refuses both) that the screens rely on.
 import type {
   AssignIntakeRequest,
+  Capabilities,
   ConsumptionLine,
   ConsumptionProposal,
   ConsumptionStatus,
@@ -14,6 +15,7 @@ import type {
   InventoryFailure,
   InventoryResult,
   MovementRequest,
+  Product,
   ProposalLine,
   Recipe,
   ReorderSettings,
@@ -103,6 +105,9 @@ export class FakeInventoryApi implements InventoryApi {
   items: StockItem[];
   /** Item id per linked barcode (INV-070). */
   barcodes: Readonly<Record<string, number>>;
+  capabilities: Capabilities;
+  /** What the product lookup knows, per barcode; others answer 404. */
+  products: Readonly<Record<string, Product>>;
   locations: StockLocation[];
   readonly assigned: { entryId: number; request: AssignIntakeRequest }[] = [];
   readonly dismissed: number[] = [];
@@ -138,6 +143,8 @@ export class FakeInventoryApi implements InventoryApi {
       entries?: IntakeEntry[];
       items?: StockItem[];
       barcodes?: Readonly<Record<string, number>>;
+      capabilities?: Partial<Capabilities>;
+      products?: Readonly<Record<string, Product>>;
       locations?: StockLocation[];
       movements?: StockMovement[];
       proposals?: ConsumptionProposal[];
@@ -149,6 +156,8 @@ export class FakeInventoryApi implements InventoryApi {
     this.entries = init.entries ?? [];
     this.items = init.items ?? [];
     this.barcodes = init.barcodes ?? {};
+    this.capabilities = { productLookup: false, recognition: false, ...init.capabilities };
+    this.products = init.products ?? {};
     this.locations = init.locations ?? [];
     this.movements = init.movements ?? [];
     this.proposals = init.proposals ?? [];
@@ -217,6 +226,18 @@ export class FakeInventoryApi implements InventoryApi {
     return (
       this.injected('getItemByBarcode') ??
       (item === undefined ? { ok: false, status: 404, title: 'Barcode not found.' } : { ok: true, value: item })
+    );
+  }
+
+  async getCapabilities(): Promise<InventoryResult<Capabilities>> {
+    return this.injected('getCapabilities') ?? { ok: true, value: this.capabilities };
+  }
+
+  async getProduct(barcode: string): Promise<InventoryResult<Product>> {
+    const product = this.products[barcode];
+    return (
+      this.injected('getProduct') ??
+      (product === undefined ? { ok: false, status: 404, title: 'Product not found.' } : { ok: true, value: product })
     );
   }
 

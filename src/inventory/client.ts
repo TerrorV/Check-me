@@ -89,6 +89,22 @@ export interface Shortfall {
   readonly required: number;
 }
 
+/** The optional features this InventoryService has switched on (INV-080). */
+export interface Capabilities {
+  readonly productLookup: boolean;
+  readonly recognition: boolean;
+}
+
+/** What a barcode is, as far as InventoryService knows (INV-071): a suggestion that saves typing. */
+export interface Product {
+  readonly name: string;
+  /** What one pack holds, in `packUnit`; both null when unknown. */
+  readonly packQuantity: number | null;
+  readonly packUnit: Unit | null;
+  /** `inventory`, or `openfoodfacts`: data that must be attributed where it is shown. */
+  readonly source: string;
+}
+
 export interface StockLocation {
   readonly id: number;
   readonly name: string;
@@ -171,6 +187,9 @@ export interface InventoryApi {
   getItems(): Promise<InventoryResult<StockItem[]>>;
   /** The item a barcode is linked to (InventoryService PLAN D14); 404 when there is none. */
   getItemByBarcode(barcode: string): Promise<InventoryResult<StockItem>>;
+  getCapabilities(): Promise<InventoryResult<Capabilities>>;
+  /** 404 when nobody knows the barcode, 503 when the product database does not answer. */
+  getProduct(barcode: string): Promise<InventoryResult<Product>>;
   getLocations(): Promise<InventoryResult<StockLocation[]>>;
   assignIntake(entryId: number, request: AssignIntakeRequest): Promise<InventoryResult<{ readonly itemId: number }>>;
   dismissIntake(entryId: number): Promise<InventoryResult<void>>;
@@ -227,6 +246,17 @@ export function toStockItem(item: Schemas['Item']): StockItem {
     reorderThreshold: item.reorderThreshold ?? null,
     // InventoryService always answers a mode; its default is suggest with a threshold, else off (PLAN D10).
     reorderMode: item.reorderMode ?? (item.reorderThreshold != null ? 'suggest' : 'off'),
+  };
+}
+
+function toProduct(product: Schemas['Product']): Product {
+  const packUnit = isUnit(product.packUnit) ? product.packUnit : null;
+  const packQuantity = packUnit === null ? null : (number(product.packQuantity) ?? null);
+  return {
+    name: product.name ?? '',
+    packQuantity,
+    packUnit: packQuantity === null ? null : packUnit,
+    source: product.source ?? '',
   };
 }
 
@@ -409,6 +439,16 @@ export function createInventoryApi(
         () => client.GET('/api/Items/by-barcode/{code}', { params: { path: { code: barcode } } }),
         toStockItem,
       ),
+    getCapabilities: () =>
+      call(
+        () => client.GET('/api/capabilities'),
+        (capabilities) => ({
+          productLookup: capabilities.productLookup === true,
+          recognition: capabilities.recognition === true,
+        }),
+      ),
+    getProduct: (barcode) =>
+      call(() => client.GET('/api/products/{barcode}', { params: { path: { barcode } } }), toProduct),
     getLocations: () =>
       call(
         () => client.GET('/api/Locations'),

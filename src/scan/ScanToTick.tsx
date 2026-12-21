@@ -5,17 +5,22 @@ import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemText from '@mui/material/ListItemText';
 import Typography from '@mui/material/Typography';
-import type { InventoryApi } from '../inventory/client';
-import { sameName } from '../store/applyOp';
+import type { InventoryApi, Product } from '../inventory/client';
+import { normalizeName, sameName } from '../store/applyOp';
 import { useListStore, useOpenList } from '../store/StoreContext';
 import type { Amount, Item } from '../store/types';
 import { sameBarcode } from './barcode';
 import { recallBarcode, rememberBarcode } from './knownBarcodes';
-import { inventoryName, resolveBarcode, type Resolution } from './resolveBarcode';
+import { lookUpProduct } from './productLookup';
+import { answerInTime, resolveBarcode, type Resolution } from './resolveBarcode';
 import { ScannerDialog } from './ScannerDialog';
 import { UnknownBarcodeDialog } from './UnknownBarcodeDialog';
 
-type Question = Extract<Resolution, { kind: 'ask' }> & { readonly barcode: string };
+type Question = Extract<Resolution, { kind: 'ask' }> & {
+  readonly barcode: string;
+  /** Found by the product lookup for a barcode nobody here knows; pre-fills the add form. */
+  readonly product?: Product;
+};
 
 /** An item ticked off since the scanner was opened. */
 interface Scanned {
@@ -40,6 +45,10 @@ export function ScanToTick({ inventory, onClose }: ScanToTickProps) {
   const busy = useRef(false);
   const nextKey = useRef(0);
   const closed = useRef(false);
+  /** Whether InventoryService has the product lookup; null until it has said. */
+  const productLookup = useRef<boolean | null>(null);
+  /** InventoryService did not answer for the current barcode: no second wait for its product lookup. */
+  const unreachable = useRef(false);
   /** Item id per barcode whose automatic tick was undone: the next scan asks instead of repeating the mistake. */
   const undone = useRef(new Map<string, string>());
 
@@ -128,21 +137,45 @@ export function ScanToTick({ inventory, onClose }: ScanToTickProps) {
             return null;
           }
           setLookingUp(true);
-          return inventoryName(inventory, barcode);
+          const result = await answerInTime(inventory.getItemByBarcode(barcode));
+          unreachable.current = !result.ok && result.status === 0;
+          const name = result.ok ? normalizeName(result.value.name) : '';
+          return name === '' ? null : name;
         };
+
+  /** The product behind a barcode that neither the list, this device nor the inventory's items know. */
+  const unknownProduct = async (barcode: string, resolution: Resolution): Promise<Product | null> => {
+    if (
+      inventory === null ||
+      !navigator.onLine ||
+      unreachable.current ||
+      resolution.kind !== 'ask' ||
+      resolution.candidates.length > 0 ||
+      resolution.knownName !== null ||
+      currentItems().some((item) => item.barcode !== undefined && sameBarcode(item.barcode, barcode))
+    ) {
+      return null;
+    }
+    setLookingUp(true);
+    return lookUpProduct(inventory, barcode, productLookup);
+  };
 
   const detected = async (barcode: string): Promise<void> => {
     if (busy.current || question !== null) {
       return;
     }
     busy.current = true;
+    unreachable.current = false;
     try {
       const resolution = await resolveBarcode(barcode, currentItems, lookup);
       if (closed.current) {
         return;
       }
       if (resolution.kind === 'ask') {
-        setQuestion({ ...resolution, barcode });
+        const product = await unknownProduct(barcode, resolution);
+        if (!closed.current) {
+          setQuestion({ ...resolution, barcode, ...(product !== null && { product }) });
+        }
       } else if (undone.current.get(barcode) === resolution.item.id) {
         setQuestion({ kind: 'ask', candidates: [resolution.item], knownName: null, barcode });
       } else {
@@ -223,6 +256,7 @@ export function ScanToTick({ inventory, onClose }: ScanToTickProps) {
           reason={reasonFor(question)}
           items={choices(question)}
           knownName={question.knownName}
+          product={question.product}
           onPick={(item) => void answer(() => tick(question.barcode, item, true), question.barcode, item.id)}
           onAddBought={(name, amount) => void answer(() => addBought(question.barcode, name, amount), question.barcode)}
           onSkip={() => setQuestion(null)}

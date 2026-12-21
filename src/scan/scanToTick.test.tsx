@@ -310,6 +310,126 @@ describe('an unknown barcode', () => {
   });
 });
 
+describe('the product lookup', () => {
+  const nutella = { name: 'Nutella', packQuantity: 400, packUnit: 'g', source: 'openfoodfacts' } as const;
+  const withLookup = (extra: ConstructorParameters<typeof FakeInventoryApi>[0] = {}) =>
+    new FakeInventoryApi({ capabilities: { productLookup: true }, products: { [milkCode]: nutella }, ...extra });
+  const field = (dialog: HTMLElement, name: string) => within(dialog).getByRole('textbox', { name });
+  const attribution = (dialog: HTMLElement) => within(dialog).queryByRole('link', { name: 'Open Food Facts' });
+
+  const expectEmptyForm = (dialog: HTMLElement) => {
+    expect(dialog).toHaveTextContent('This product is new here.');
+    expect(field(dialog, 'Name')).toHaveValue('');
+    expect(field(dialog, 'Quantity')).toHaveValue('');
+    expect(within(dialog).getByRole('button', { name: 'pcs' })).toHaveAttribute('aria-pressed', 'true');
+    expect(attribution(dialog)).not.toBeInTheDocument();
+  };
+
+  it('fills in name, pack size and unit of a found product, with the Open Food Facts credit', async () => {
+    const api = withLookup();
+    const { store, user } = await openWith([item('bread')], api);
+    await enter(user, milkCode);
+    const dialog = await question();
+    expect(api.calls).toEqual(['getItemByBarcode', 'getCapabilities', 'getProduct']);
+    expect(field(dialog, 'Name')).toHaveValue('Nutella');
+    expect(field(dialog, 'Quantity')).toHaveValue('400');
+    expect(within(dialog).getByRole('button', { name: 'g' })).toHaveAttribute('aria-pressed', 'true');
+    expect(attribution(dialog)).toHaveAttribute('href', `https://world.openfoodfacts.org/product/${milkCode}`);
+    expect(within(dialog).getByRole('link', { name: 'ODbL' })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Add as bought' }));
+    await ticked('Nutella');
+    expect(find(store, 'Nutella')).toMatchObject({ state: 'done', barcode: milkCode, quantity: 400, unit: 'g' });
+  });
+
+  it('leaves every field to the user to change', async () => {
+    const { store, user } = await openWith([], withLookup());
+    await enter(user, milkCode);
+    const dialog = await question();
+    await user.clear(field(dialog, 'Name'));
+    await user.type(field(dialog, 'Name'), 'spread');
+    await user.clear(field(dialog, 'Quantity'));
+    await user.type(field(dialog, 'Quantity'), '2');
+    await user.click(within(dialog).getByRole('button', { name: 'pcs' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add as bought' }));
+    await ticked('spread');
+    expect(find(store, 'spread')).toMatchObject({ quantity: 2, unit: 'pcs' });
+  });
+
+  it('shows no credit for another source, and no amount when the pack size is unknown', async () => {
+    const api = withLookup({ products: { [milkCode]: { name: 'Jam', packQuantity: null, packUnit: null, source: 'inventory' } } });
+    const { user } = await openWith([], api);
+    await enter(user, milkCode);
+    const dialog = await question();
+    expect(field(dialog, 'Name')).toHaveValue('Jam');
+    expect(field(dialog, 'Quantity')).toHaveValue('');
+    expect(attribution(dialog)).not.toBeInTheDocument();
+  });
+
+  it('asks as before when nothing is found', async () => {
+    const api = withLookup({ products: {} });
+    const { user } = await openWith([item('milk')], api);
+    await enter(user, milkCode);
+    expectEmptyForm(await question());
+    expect(api.calls).toContain('getProduct');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the product database is down', 'getProduct', 503],
+    ['the capabilities cannot be read', 'getCapabilities', 404],
+    ['InventoryService stops answering', 'getProduct', 0],
+  ] as const)('asks as before when %s', async (_, method, status) => {
+    const api = withLookup();
+    api.failNext.set(method, { ok: false, status });
+    const { user } = await openWith([item('milk')], api);
+    await enter(user, milkCode);
+    expectEmptyForm(await question());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('waits only once when InventoryService cannot be reached', async () => {
+    const api = withLookup();
+    api.failNext.set('getItemByBarcode', { ok: false, status: 0 });
+    const { user } = await openWith([item('milk')], api);
+    await enter(user, milkCode);
+    expectEmptyForm(await question());
+    expect(api.calls).toEqual(['getItemByBarcode']);
+  });
+
+  it('asks as before when the lookup takes too long', async () => {
+    const api = withLookup();
+    vi.spyOn(api, 'getProduct').mockReturnValue(new Promise(() => undefined));
+    const { user } = await openWith([item('milk')], api);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    await enter(user, milkCode);
+    expect(await screen.findByText('Looking the product up…')).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(lookupTimeoutMs));
+    expectEmptyForm(await question());
+  });
+
+  it('is not used without the capability, which is asked once while the scanner is open', async () => {
+    const api = withLookup({ capabilities: { productLookup: false } });
+    const { user } = await openWith([item('milk')], api);
+    await enter(user, milkCode);
+    const dialog = await question();
+    expectEmptyForm(dialog);
+    await user.click(within(dialog).getByRole('button', { name: 'Skip' }));
+    await noQuestion();
+    await enter(user, eggsCode);
+    await question();
+    expect(api.calls).toEqual(['getItemByBarcode', 'getCapabilities', 'getItemByBarcode']);
+  });
+
+  it('is not used for a barcode that is known already', async () => {
+    const api = withLookup();
+    const { user } = await openWith([item('milk', { state: 'done', barcode: milkCode })], api);
+    await enter(user, milkCode);
+    expect(await question()).toHaveTextContent('“milk” is already ticked off.');
+    expect(api.calls).toEqual(['getItemByBarcode']);
+  });
+});
+
 describe('a barcode on the wrong item', () => {
   it('asks after Undo instead of ticking it again, and moves to the item the user picks', async () => {
     const { store, user } = await openWith([item('milk', { barcode: milkCode }), item('oat milk')]);

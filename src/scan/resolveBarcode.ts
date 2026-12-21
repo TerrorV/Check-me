@@ -1,5 +1,5 @@
-import type { InventoryApi } from '../inventory/client';
-import { normalizeName, sameName } from '../store/applyOp';
+import type { InventoryResult } from '../inventory/client';
+import { sameName } from '../store/applyOp';
 import type { Item } from '../store/types';
 import { sameBarcode } from './barcode';
 import { recallBarcode } from './knownBarcodes';
@@ -12,16 +12,15 @@ export type Resolution =
 /** How long to wait for InventoryService: away from home its address may not answer at all. */
 export const lookupTimeoutMs = 4000;
 
-/** The name of the inventory item with this barcode; null when there is none or InventoryService does not answer in time. */
-export async function inventoryName(api: InventoryApi, barcode: string): Promise<string | null> {
+/** The call's answer, or a status 0 failure (no response) when InventoryService takes longer than `lookupTimeoutMs`. */
+export async function answerInTime<T>(call: Promise<InventoryResult<T>>): Promise<InventoryResult<T>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), lookupTimeoutMs);
+  const timeout = new Promise<InventoryResult<T>>((resolve) => {
+    timer = setTimeout(() => resolve({ ok: false, status: 0 }), lookupTimeoutMs);
   });
-  const result = await Promise.race([api.getItemByBarcode(barcode), timeout]);
+  const result = await Promise.race([call, timeout]);
   clearTimeout(timer);
-  const name = result?.ok === true ? normalizeName(result.value.name) : '';
-  return name === '' ? null : name;
+  return result;
 }
 
 /**

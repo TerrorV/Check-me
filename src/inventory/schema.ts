@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/consumption/proposals": {
         parameters: {
             query?: never;
@@ -373,6 +389,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recognition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Recognize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reorder/suggestions": {
         parameters: {
             query?: never;
@@ -465,6 +497,10 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        Capabilities: {
+            productLookup?: boolean;
+            recognition?: boolean;
+        };
         ConsumptionConfirmationResponse: {
             proposal?: components["schemas"]["ConsumptionProposal"];
             movements?: components["schemas"]["StockMovement"][] | null;
@@ -544,6 +580,11 @@ export interface components {
             detail?: string | null;
             instance?: string | null;
             entryStatus?: components["schemas"]["IntakeStatus"];
+            code?: string | null;
+            barcode?: string | null;
+            /** Format: int64 */
+            itemId?: number | null;
+            itemName?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -558,11 +599,15 @@ export interface components {
             /** Format: decimal */
             quantity?: number | null;
             unit?: string | null;
+            barcode?: string | null;
             status?: components["schemas"]["IntakeStatus"];
             /** Format: date-time */
             createdAt?: string;
             /** Format: int64 */
             suggestedItemId?: number | null;
+            /** Format: decimal */
+            suggestedQuantity?: number | null;
+            suggestedUnit?: string | null;
         };
         /** @enum {string} */
         IntakeStatus: "pending" | "assigned" | "dismissed";
@@ -711,6 +756,22 @@ export interface components {
             quantity?: number;
             unit?: string | null;
         };
+        RecognitionItem: {
+            name?: string | null;
+            /** Format: decimal */
+            quantity?: number | null;
+            unit?: string | null;
+            barcode?: string | null;
+            /** Format: double */
+            confidence?: number;
+            /** Format: int64 */
+            matchedItemId?: number | null;
+        };
+        /** @enum {string} */
+        RecognitionMode: "item" | "receipt" | "cart";
+        RecognitionResult: {
+            items?: components["schemas"]["RecognitionItem"][] | null;
+        };
         RecordMovementRequest: {
             /** Format: decimal */
             quantity: number;
@@ -802,6 +863,19 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        ValidationProblemDetails: {
+            type?: string | null;
+            title?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            detail?: string | null;
+            instance?: string | null;
+            errors?: {
+                [key: string]: string[];
+            } | null;
+        } & {
+            [key: string]: unknown;
+        };
     };
     responses: never;
     parameters: never;
@@ -811,6 +885,28 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    GetCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Capabilities"];
+                    "application/json": components["schemas"]["Capabilities"];
+                    "text/json": components["schemas"]["Capabilities"];
+                };
+            };
+        };
+    };
     GetConsumptionProposals: {
         parameters: {
             query?: {
@@ -2518,6 +2614,92 @@ export interface operations {
                     "text/plain": components["schemas"]["UnitNotAllowedProblem"];
                     "application/json": components["schemas"]["UnitNotAllowedProblem"];
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
+    Recognize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    image: string;
+                    mode: components["schemas"]["RecognitionMode"];
+                    candidates?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["RecognitionResult"];
+                    "application/json": components["schemas"]["RecognitionResult"];
+                    "text/json": components["schemas"]["RecognitionResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
