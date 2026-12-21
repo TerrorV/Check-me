@@ -20,6 +20,15 @@ if (html !== null && !html.includes('rel="manifest" href="/manifest.webmanifest"
   problems.push('index.html does not link /manifest.webmanifest');
 }
 
+// The barcode reader (src/scan/fallbackDetector.ts) is downloaded when a scan needs it (CM-061): the
+// scripts index.html loads must not contain it, nor may the service worker precache its 1 MB of WebAssembly.
+const eager = html === null ? [] : [...html.matchAll(/(?:src|href)="\/([^"]+\.js)"/g)].map((m) => m[1]);
+for (const file of eager) {
+  if (read(file)?.includes('zxing_reader')) {
+    problems.push(`${file} contains the barcode reader; load it with import()`);
+  }
+}
+
 const manifestText = read('manifest.webmanifest');
 const icons = [];
 if (manifestText !== null) {
@@ -50,6 +59,11 @@ if (sw !== null) {
   for (const url of ['index.html', 'manifest.webmanifest', ...scripts, ...styles, ...icons]) {
     if (!precached.has(url)) {
       problems.push(`sw.js does not precache ${url}`);
+    }
+  }
+  for (const url of precached) {
+    if (url.endsWith('.wasm')) {
+      problems.push(`sw.js precaches ${url}`);
     }
   }
   if (!sw.includes('NavigationRoute')) {
