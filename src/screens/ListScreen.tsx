@@ -70,6 +70,7 @@ function ItemRow({ item, onToggle, onEdit }: ItemRowProps) {
               </>
             )
           }
+          sx={{ overflowWrap: 'anywhere' }}
           slotProps={{
             primary: done ? { sx: { textDecoration: 'line-through', color: 'text.secondary' } } : undefined,
           }}

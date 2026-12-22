@@ -66,7 +66,12 @@ export function ScannerDialog({
           onRetry={() => setAttempt((n) => n + 1)}
         />
         {children}
-        <Box component="form" noValidate onSubmit={submit} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 2 }}>
+        <Box
+          component="form"
+          noValidate
+          onSubmit={submit}
+          sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', mt: 2 }}
+        >
           <TextField
             fullWidth
             size="small"
@@ -80,6 +85,8 @@ export function ScannerDialog({
             error={error !== null}
             helperText={error === null ? ' ' : t(error)}
             slotProps={{ htmlInput: { inputMode: 'numeric' } }}
+            // Room for 13 digits and the field's own padding; where that is not left, the button goes below.
+            sx={{ flex: '1 1 calc(14ch + 28px)' }}
           />
           <Button type="submit" variant="outlined" disabled={paused} sx={{ height: 40, flexShrink: 0 }}>
             {t('scan.useNumber')}

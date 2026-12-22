@@ -161,17 +161,14 @@ export function CameraView({ loadDetector, onDetected, paused, onRetry }: Camera
   if (problem !== null) {
     const canRetry = problem !== 'insecure' && problem !== 'unsupported';
     return (
-      <Alert
-        severity="warning"
-        action={
-          canRetry && (
-            <Button color="inherit" size="small" onClick={onRetry}>
-              {t('scan.tryAgain')}
-            </Button>
-          )
-        }
-      >
+      <Alert severity="warning">
         {t(`scan.problem.${problem}`)}
+        {/* Below the text: as the alert's `action` it would leave the text a narrow column on a phone. */}
+        {canRetry && (
+          <Button color="inherit" variant="outlined" size="small" onClick={onRetry} sx={{ display: 'block', mt: 1 }}>
+            {t('scan.tryAgain')}
+          </Button>
+        )}
       </Alert>
     );
   }

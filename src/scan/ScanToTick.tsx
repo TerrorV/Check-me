@@ -237,15 +237,17 @@ export function ScanToTick({ inventory, onClose }: ScanToTickProps) {
           {scanned.length > 0 && (
             <List dense aria-label={t('scan.ticked')} sx={{ maxHeight: '20vh', overflowY: 'auto' }}>
               {scanned.map((line) => (
-                <ListItem
-                  key={line.key}
-                  secondaryAction={
-                    <Button size="small" aria-label={t('scan.undoItem', { name: line.name })} onClick={() => void line.undo()}>
-                      {t('scan.undo')}
-                    </Button>
-                  }
-                >
-                  <ListItemText primary={t('scan.tickedItem', { name: line.name })} />
+                // The button is not a `secondaryAction`: MUI keeps room for an icon there, and a word is wider.
+                <ListItem key={line.key} sx={{ gap: 1 }}>
+                  <ListItemText primary={t('scan.tickedItem', { name: line.name })} sx={{ overflowWrap: 'anywhere' }} />
+                  <Button
+                    size="small"
+                    aria-label={t('scan.undoItem', { name: line.name })}
+                    onClick={() => void line.undo()}
+                    sx={{ flexShrink: 0 }}
+                  >
+                    {t('scan.undo')}
+                  </Button>
                 </ListItem>
               ))}
             </List>

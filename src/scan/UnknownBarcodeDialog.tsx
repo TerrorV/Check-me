@@ -80,7 +80,11 @@ export function UnknownBarcodeDialog({
           <List aria-label={t('scan.choices')} sx={{ maxHeight: '35vh', overflowY: 'auto' }}>
             {items.map((item) => (
               <ListItemButton key={item.id} divider onClick={() => onPick(item)}>
-                <ListItemText primary={item.name} secondary={formatAmount(item, texts)} />
+                <ListItemText
+                  primary={item.name}
+                  secondary={formatAmount(item, texts)}
+                  sx={{ overflowWrap: 'anywhere' }}
+                />
               </ListItemButton>
             ))}
           </List>
