@@ -42,6 +42,10 @@ export const loadDetector: LoadDetector = async () => {
   if (native !== null) {
     return native;
   }
-  const { createFallbackDetector } = await import('./fallbackDetector');
-  return createFallbackDetector();
+  // Without scanning the fallback and its WebAssembly file are not part of the build.
+  if (__FEATURE_SCAN__) {
+    const { createFallbackDetector } = await import('./fallbackDetector');
+    return createFallbackDetector();
+  }
+  throw new Error('This build has no barcode scanner');
 };

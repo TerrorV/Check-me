@@ -230,7 +230,7 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
                 />
               )}
             />
-            {canScan && (
+            {__FEATURE_SCAN__ && canScan && (
               <Button
                 variant="outlined"
                 startIcon={<QrCodeScannerRounded />}
@@ -330,7 +330,7 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
         </CardActions>
       </form>
       {/* Outside the form: a dialog's submit event bubbles through its portal and would put the purchase away. */}
-      {scanning && <ScanToPick api={api} onFound={pickScanned} onClose={() => setScanning(false)} />}
+      {__FEATURE_SCAN__ && scanning && <ScanToPick api={api} onFound={pickScanned} onClose={() => setScanning(false)} />}
     </Card>
   );
 }

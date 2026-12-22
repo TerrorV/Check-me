@@ -14,7 +14,7 @@ export interface BrandFeatures {
   readonly inventory: boolean;
   /** Barcode scanning. */
   readonly scan: boolean;
-  /** Photo recognition. */
+  /** Photo recognition; needs `inventory`. */
   readonly recognition: boolean;
 }
 

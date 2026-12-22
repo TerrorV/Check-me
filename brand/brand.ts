@@ -98,6 +98,10 @@ export function brandProblems(value: unknown): string[] {
       problems.push(`features.${key} must be true or false`);
     }
   }
+  // Photos are recognised by InventoryService, whose address is entered in the inventory section.
+  if (features.inventory === false && features.recognition === true) {
+    problems.push('features.recognition needs features.inventory');
+  }
   return problems;
 }
 
@@ -160,7 +164,7 @@ export function escapeHtml(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
-/** Fills index.html's `%BRAND_…%` places, serves the brand's `public/` and gives the app `__BRAND__` (src/brand.ts). */
+/** Fills index.html's `%BRAND_…%` places, serves the brand's `public/` and gives the app `__BRAND__` (src/brand.ts) and the switches. */
 export function brandPlugin(name: string, brand: Brand): Plugin {
   const places: Record<string, string> = {
     NAME: brand.name,
@@ -172,7 +176,14 @@ export function brandPlugin(name: string, brand: Brand): Plugin {
     name: 'brand',
     config: () => ({
       publicDir: brandPublicDir(name),
-      define: { __BRAND__: JSON.stringify(brand) },
+      // Each switch is a constant of its own: the bundler then drops the code of a feature that is off,
+      // with its lazy chunks (CM-071).
+      define: {
+        __BRAND__: JSON.stringify(brand),
+        __FEATURE_INVENTORY__: JSON.stringify(brand.features.inventory),
+        __FEATURE_SCAN__: JSON.stringify(brand.features.scan),
+        __FEATURE_RECOGNITION__: JSON.stringify(brand.features.recognition),
+      },
     }),
     transformIndexHtml: {
       order: 'pre',

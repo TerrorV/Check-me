@@ -27,14 +27,35 @@ The inventory screens (`#/inventory`) need the InventoryService address and its 
 
 `brand/<name>/` holds everything that carries the product's name or look; `BRAND=<name>` (default `default`) picks the folder for `npm run dev` and `npm run build`. The build stops with the reasons when a brand is incomplete.
 
-- `brand.json` (shape: `brand/types.ts`): `name`, `shortName` (under the installed app's icon), `description`, `language`, `supportUrl` (a Help button in the app bar; `null` for none), `colors` (`statusBar` and `splash` for the installed app; `light` and `dark` theme colours, each a `#rrggbb` or its `main`/`light`/`dark` shades; `dark: null` keeps the app light on a device in dark mode, as the default brand does) and the `features` switches `inventory`, `scan` and `recognition`. The switches are read and checked but do not hide anything yet (CM-071).
+- `brand.json` (shape: `brand/types.ts`): `name`, `shortName` (under the installed app's icon), `description`, `language`, `supportUrl` (a Help button in the app bar; `null` for none), `colors` (`statusBar` and `splash` for the installed app; `light` and `dark` theme colours, each a `#rrggbb` or its `main`/`light`/`dark` shades; `dark: null` keeps the app light on a device in dark mode, as the default brand does) and the `features` switches (see Feature switches). `language` sets the page's and the manifest's language tag; the app's own texts are English whatever it says.
 - `public/`: `logo192.png`, `logo512.png` (PNG of exactly that size), `favicon.ico` and `robots.txt`, served from the site root as they are.
 
-`brand/sample/` exists only for the checks. Code takes the name from `brand` in `src/brand.ts`; ESLint fails on a brand's name written in `src/`. Storage keys and the database name (`checkme…`) are the same in every brand.
+`brand/sample/` exists only for the checks; it has every feature switched off. Code takes the name from `brand` in `src/brand.ts`; ESLint fails on a brand's name written in `src/`. Storage keys and the database name (`checkme…`) are the same in every brand.
+
+### Feature switches
+
+`features` in `brand.json`; each is `true` or `false`, and all three `false` leaves a plain shared checklist.
+
+| Switch | Off removes |
+|---|---|
+| `inventory` | the inventory button, the `#/inventory` routes (they open the list) and its screens, including its settings; settings a browser already saved are ignored and InventoryService is never called |
+| `scan` | the scan buttons (on the list and in Put away), the scanner and the barcode reader with its WebAssembly file |
+| `recognition` | the photo button and dialog; needs `inventory` on, because InventoryService does the recognising |
+
+The build does not contain the code of a switched-off feature: `vite` gets one constant per switch (`__FEATURE_SCAN__` and so on, `brand/brand.ts`), tested where the feature is used. `scripts/check-brand.mjs` fails when a chunk or a text of a switched-off feature is in the output.
+
+### Ship a branded build
+
+1. Copy `brand/default/` to `brand/<name>/`. Edit `brand.json` and replace the files in `public/` (same names; the PNGs exactly 192x192 and 512x512, `favicon.ico`, `robots.txt`).
+2. Set the switches. ESLint refuses a brand's `name` or `shortName` anywhere in `src/` text, so a brand named after an ordinary word can make `npm run lint` fail.
+3. Set `VITE_API_BASE` to this brand's Checkme API (`.env.production.local`), or to nothing when the API serves the same origin. It is one deployment per brand, with its own API and database.
+4. Check: `./scripts/check.sh`, then `BRAND=<name> ./scripts/e2e.sh`.
+5. Build: `npm ci && BRAND=<name> npm run build`, then `node scripts/check-pwa.mjs dist` and `node scripts/check-brand.mjs dist <name>`.
+6. Publish `dist/` to the brand's static host over HTTPS. The API must allow that origin, and with `inventory` on, InventoryService must list it in `Access:CorsOrigins`.
 
 ## End-to-end check
 
-`./scripts/e2e.sh` needs .NET 10, `curl` and a Checkme.API checkout next to this repo (`CHECKME_API_DIR`). It builds the API from that checkout's `HEAD` (`CHECKME_API_REF`, or `WORKTREE` for uncommitted changes) in a temporary directory, starts it on `127.0.0.1` with a new SQLite database there, builds the client with an empty `VITE_API_BASE` and serves it with `vite preview` (`e2e/preview.config.ts`), proxying `/api` so client and API share one origin. Playwright (Chromium, installed on first run into `~/.cache/ms-playwright`) then runs `e2e/*.e2e.ts`: two browser contexts on one list, an add in one shows in the other, and an add made offline shows once in both and on the server after reconnecting and after a reload; and the scanner ticking off products from a generated camera video, online and offline. It exits non-zero on failure and then prints the API and preview logs and keeps the temporary directory (traces under `test-results/`); `CHECKME_E2E_KEEP=1` keeps it after a pass too.
+`./scripts/e2e.sh` needs .NET 10, `curl` and a Checkme.API checkout next to this repo (`CHECKME_API_DIR`). It builds the API from that checkout's `HEAD` (`CHECKME_API_REF`, or `WORKTREE` for uncommitted changes) in a temporary directory, starts it on `127.0.0.1` with a new SQLite database there, builds the client with an empty `VITE_API_BASE` and serves it with `vite preview` (`e2e/preview.config.ts`), proxying `/api` so client and API share one origin. Playwright (Chromium, installed on first run into `~/.cache/ms-playwright`) then runs `e2e/*.e2e.ts`: two browser contexts on one list, an add in one shows in the other, and an add made offline shows once in both and on the server after reconnecting and after a reload; the scanner ticking off products from a generated camera video, online and offline, and the brand's feature switches (`features.e2e.ts`). `BRAND=sample ./scripts/e2e.sh` runs it on a plain checklist; the scanner test is then skipped. It exits non-zero on failure and then prints the API and preview logs and keeps the temporary directory (traces under `test-results/`); `CHECKME_E2E_KEEP=1` keeps it after a pass too.
 
 ## Structure
 

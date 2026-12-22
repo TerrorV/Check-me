@@ -4,12 +4,15 @@ import { readInventorySettings, type InventorySettings } from '../inventory/sett
 
 /**
  * InventoryService when it can recognise photos (PLAN.md D14), else null: the inventory section is not configured,
- * it has no engine, or it has not answered. Asked when the screen opens and when the connection comes back.
+ * it has no engine, or it has not answered, or the brand has recognition switched off. Asked when the screen opens and when the connection comes back.
  */
 export function useRecognition(inventoryApi: (settings: InventorySettings) => InventoryApi): InventoryApi | null {
   const [api, setApi] = useState<InventoryApi | null>(null);
 
   useEffect(() => {
+    if (!__FEATURE_RECOGNITION__) {
+      return;
+    }
     let stopped = false;
     const ask = async (): Promise<void> => {
       const settings = readInventorySettings();

@@ -29,9 +29,9 @@ import { createBrandTheme } from './theme';
 const theme = createBrandTheme(brand);
 
 // The inventory screens are their own chunk: the shopping list does not load them (the service worker still precaches it).
-const InventorySection = lazy(() =>
-  import('./inventory/InventorySection').then((module) => ({ default: module.InventorySection })),
-);
+const InventorySection = __FEATURE_INVENTORY__
+  ? lazy(() => import('./inventory/InventorySection').then((module) => ({ default: module.InventorySection })))
+  : null;
 
 function subscribeToHash(onChange: () => void): () => void {
   window.addEventListener('hashchange', onChange);
@@ -88,7 +88,9 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
   const store = useListStore();
   const list = useOpenList();
   const [openDialog, setOpenDialog] = useState(false);
-  const inventoryPage = inventoryPageFromHash(useLocationHash());
+  const hash = useLocationHash();
+  // Without the inventory section its routes are unknown hashes like any other.
+  const inventoryPage = __FEATURE_INVENTORY__ ? inventoryPageFromHash(hash) : null;
   useListFromLocation(store, inventoryPage === null);
 
   const listId = list?.id;
@@ -103,7 +105,7 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
     window.location.hash = listHash(created.id);
   };
 
-  if (inventoryPage !== null) {
+  if (InventorySection !== null && inventoryPage !== null) {
     return (
       <Suspense
         fallback={
@@ -136,9 +138,11 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
               <HelpOutlineRounded />
             </IconButton>
           )}
-          <IconButton color="inherit" aria-label="Inventory" onClick={() => (window.location.hash = inventoryHash('putAway'))}>
-            <Inventory2Rounded />
-          </IconButton>
+          {__FEATURE_INVENTORY__ && (
+            <IconButton color="inherit" aria-label="Inventory" onClick={() => (window.location.hash = inventoryHash('putAway'))}>
+              <Inventory2Rounded />
+            </IconButton>
+          )}
           <IconButton color="inherit" aria-label="Open list" onClick={() => setOpenDialog(true)}>
             <FolderOpenRounded />
           </IconButton>
@@ -178,7 +182,12 @@ interface AppProps {
   readonly inventoryApi?: (settings: InventorySettings) => InventoryApi;
 }
 
-const defaultInventoryApi = (settings: InventorySettings): InventoryApi => createInventoryApi(settings);
+const defaultInventoryApi = (settings: InventorySettings): InventoryApi => {
+  if (!__FEATURE_INVENTORY__) {
+    throw new Error('This build has no inventory section');
+  }
+  return createInventoryApi(settings);
+};
 
 export default function App({ store, updates, inventoryApi = defaultInventoryApi }: AppProps) {
   return (

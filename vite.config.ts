@@ -28,13 +28,15 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         // The barcode reader's WebAssembly file (about 1 MB, src/scan/) is not precached: only browsers
         // without BarcodeDetector need it. It is kept from the first scan on, so scanning then works offline.
-        runtimeCaching: [
-          {
-            urlPattern: /\/assets\/zxing_reader-[^/]+\.wasm$/,
-            handler: 'CacheFirst',
-            options: { cacheName: 'barcode-reader', expiration: { maxEntries: 1 } },
-          },
-        ],
+        runtimeCaching: brand.features.scan
+          ? [
+              {
+                urlPattern: /\/assets\/zxing_reader-[^/]+\.wasm$/,
+                handler: 'CacheFirst',
+                options: { cacheName: 'barcode-reader', expiration: { maxEntries: 1 } },
+              },
+            ]
+          : [],
       },
     }),
   ],

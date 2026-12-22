@@ -7,6 +7,7 @@
 # Environment (all optional):
 #   CHECKME_API_DIR   Checkme.API checkout (default ../Checkme.API)
 #   CHECKME_API_REF   git revision of it to build (default HEAD; "WORKTREE" builds the working tree)
+#   BRAND             brand to build and test (default "default"); tests of a switched-off feature are skipped
 #   CHECKME_E2E_KEEP  1 keeps the temporary directory (logs, database, traces) after the run
 # Exits non-zero when a step or a test fails; the API and preview logs are printed on failure.
 set -euo pipefail

@@ -24,14 +24,16 @@ npm run lint
 echo "==> typecheck"
 npm run typecheck
 echo "==> test"
-npm test
+# The tests run with the default brand (every feature on); they switch features off themselves.
+BRAND= npm test
 echo "==> build"
 npm run build
 echo "==> pwa output"
 # The build must contain the web manifest and a service worker that precaches the app shell (CM-035).
 node scripts/check-pwa.mjs dist
 echo "==> brands"
-# The default build, and a build of the sample brand, must carry their own name, icons and colours only (CM-070).
+# The default build, and a build of the sample brand, must carry their own name, icons and colours only (CM-070)
+# and only the features switched on: the sample brand has all of them off (CM-071).
 node scripts/check-brand.mjs dist "${BRAND:-default}"
 sample_dist="$(mktemp -d "${TMPDIR:-/tmp}/checkme-brand.XXXXXX")"
 trap 'rm -rf "$sample_dist"' EXIT

@@ -1,5 +1,6 @@
 // Checks that a build carries one brand (CM-070): its name, description, language, colours and icons are
-// in the output, and no other brand's name or icons are.
+// in the output, and no other brand's name or icons are. And it carries the brand's features only
+// (CM-071): the chunks and code of a feature that is switched off are not in the output.
 // Usage: node scripts/check-brand.mjs <distDir> <brand>   Exits 1 with the reasons on failure.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,6 +48,27 @@ const palettes = [brand.colors.light, brand.colors.dark].filter((palette) => pal
 for (const value of [brand.name, ...palettes.flatMap((palette) => [main(palette.primary), main(palette.secondary)])]) {
   if (!scripts.some((text) => text.includes(value))) {
     problems.push(`no script contains ${value}`);
+  }
+}
+
+// What each feature puts into a build: its lazy chunks, and texts only its code has. They must be there with the
+// switch on (else this list is out of date) and absent with it off.
+const featureParts = {
+  inventory: { chunks: [/InventorySection-.*\.js$/], texts: ['X-Api-Key', 'checkme.inventory.settings', '#/inventory'] },
+  scan: { chunks: [/fallbackDetector-.*\.js$/, /zxing_reader-.*\.wasm$/], texts: ['Scan a barcode'] },
+  recognition: { chunks: [/PhotoDialog-.*\.js$/], texts: ['Tick off from a photo'] },
+};
+for (const [feature, { chunks, texts }] of Object.entries(featureParts)) {
+  const on = brand.features[feature];
+  for (const chunk of chunks) {
+    if (files.some((file) => chunk.test(file)) !== on) {
+      problems.push(`${feature} is ${on ? 'on, but there is no' : 'off, but there is a'} file ${chunk}`);
+    }
+  }
+  for (const text of texts) {
+    if (scripts.some((script) => script.includes(text)) !== on) {
+      problems.push(`${feature} is ${on ? 'on, but no script contains' : 'off, but a script contains'} ${text}`);
+    }
   }
 }
 

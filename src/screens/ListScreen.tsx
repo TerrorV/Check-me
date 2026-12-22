@@ -27,7 +27,9 @@ import { formatAmount } from './amount';
 import { EditItemDialog } from './EditItemDialog';
 
 // Its own chunk: most lists are used without photos.
-const PhotoDialog = lazy(() => import('../photo/PhotoDialog').then((module) => ({ default: module.PhotoDialog })));
+const PhotoDialog = __FEATURE_RECOGNITION__
+  ? lazy(() => import('../photo/PhotoDialog').then((module) => ({ default: module.PhotoDialog })))
+  : null;
 
 function newestFirst(a: Item, b: Item): number {
   return b.updatedAt.localeCompare(a.updatedAt);
@@ -104,7 +106,8 @@ export function ListScreen({ list, inventoryApi }: ListScreenProps) {
     void store.setState(item.id, item.state === 'done' ? 'outstanding' : 'done');
   };
   const openScanner = (): void => {
-    const settings = readInventorySettings();
+    // Settings saved by a build with the inventory section are not used without it.
+    const settings = __FEATURE_INVENTORY__ ? readInventorySettings() : null;
     setScan({ inventory: settings === null ? null : inventoryApi(settings) });
   };
   const edit = (item: Item): void => setEditingId(item.id);
@@ -133,10 +136,12 @@ export function ListScreen({ list, inventoryApi }: ListScreenProps) {
             onSearchingChange={setSearching}
           />
         </Box>
-        <IconButton color="primary" aria-label="Scan to tick off" onClick={openScanner}>
-          <QrCodeScannerRounded />
-        </IconButton>
-        {recognition !== null && (
+        {__FEATURE_SCAN__ && (
+          <IconButton color="primary" aria-label="Scan to tick off" onClick={openScanner}>
+            <QrCodeScannerRounded />
+          </IconButton>
+        )}
+        {__FEATURE_RECOGNITION__ && recognition !== null && (
           <IconButton color="primary" aria-label="Tick off from a photo" onClick={() => setPhotoWith(recognition)}>
             <PhotoCameraRounded />
           </IconButton>
@@ -166,9 +171,9 @@ export function ListScreen({ list, inventoryApi }: ListScreenProps) {
         </section>
       )}
 
-      {scan !== null && <ScanToTick inventory={scan.inventory} onClose={() => setScan(null)} />}
+      {__FEATURE_SCAN__ && scan !== null && <ScanToTick inventory={scan.inventory} onClose={() => setScan(null)} />}
 
-      {photoWith !== null && (
+      {PhotoDialog !== null && photoWith !== null && (
         <Suspense fallback={null}>
           <PhotoDialog inventory={photoWith} onClose={() => setPhotoWith(null)} />
         </Suspense>

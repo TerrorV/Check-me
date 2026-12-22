@@ -2,9 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
 import { writeCameraVideo } from './fakeCamera';
 
 // CM-062: scan to tick off, with a generated video as Chromium's camera, against the real API (scripts/e2e.sh).
+
+test.skip(!loadBrand(brandNameFromEnv()).features.scan, 'this brand has scanning switched off');
 
 const milkCode = '4006381333931';
 const breadCode = '5901234123457';
