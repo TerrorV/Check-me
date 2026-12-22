@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { LanguageProvider } from '../i18n/LanguageProvider';
 import type { CodeDetector, DetectedCode } from './detector';
 import { ScannerDialog } from './ScannerDialog';
 
@@ -66,7 +67,7 @@ afterEach(() => {
 function renderScanner() {
   const onDetected = vi.fn();
   const onClose = vi.fn();
-  const view = render(<ScannerDialog onDetected={onDetected} onClose={onClose} loadDetector={loadFake} />);
+  const view = render(<ScannerDialog onDetected={onDetected} onClose={onClose} loadDetector={loadFake} />, { wrapper: LanguageProvider });
   return { onDetected, onClose, ...view };
 }
 
@@ -142,7 +143,7 @@ describe('while paused', () => {
     const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
     const onDetected = vi.fn();
     inView = [ean13(milk)];
-    const { rerender } = render(dialog(false, onDetected));
+    const { rerender } = render(dialog(false, onDetected), { wrapper: LanguageProvider });
     await pass(500);
     expect(onDetected.mock.calls).toEqual([[milk]]);
 
@@ -165,7 +166,7 @@ describe('while paused', () => {
 
   it('takes no typed number', async () => {
     const onDetected = vi.fn();
-    render(dialog(true, onDetected));
+    render(dialog(true, onDetected), { wrapper: LanguageProvider });
     await userEvent.type(screen.getByRole('textbox', { name: 'Barcode number' }), `${milk}{Enter}`);
     expect(screen.getByRole('button', { name: 'Use' })).toBeDisabled();
     expect(onDetected).not.toHaveBeenCalled();
@@ -203,6 +204,7 @@ describe('releasing the camera', () => {
       <StrictMode>
         <ScannerDialog onDetected={vi.fn()} onClose={vi.fn()} loadDetector={loadFake} />
       </StrictMode>,
+      { wrapper: LanguageProvider },
     );
     await scanning();
     expect(tracks.filter((track) => !track.stopped)).toHaveLength(1);

@@ -1,9 +1,10 @@
 // Checks that a build carries one brand (CM-070): its name, description, language, colours and icons are
 // in the output, and no other brand's name or icons are. And it carries the brand's features only
-// (CM-071): the chunks and code of a feature that is switched off are not in the output.
+// (CM-071): the chunks, code and texts of a feature that is switched off are not in the output, in any language (CM-076).
 // Usage: node scripts/check-brand.mjs <distDir> <brand>   Exits 1 with the reasons on failure.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { brandManifest, brandNames, brandPublicDir, escapeHtml, loadBrand } from '../brand/brand.ts';
 
 const [dist, name] = process.argv.slice(2);
@@ -55,9 +56,41 @@ for (const value of [brand.name, ...palettes.flatMap((palette) => [main(palette.
 // switch on (else this list is out of date) and absent with it off.
 const featureParts = {
   inventory: { chunks: [/InventorySection-.*\.js$/], texts: ['X-Api-Key', 'checkme.inventory.settings', '#/inventory'] },
-  scan: { chunks: [/fallbackDetector-.*\.js$/, /zxing_reader-.*\.wasm$/], texts: ['Scan a barcode'] },
-  recognition: { chunks: [/PhotoDialog-.*\.js$/], texts: ['Tick off from a photo'] },
+  scan: { chunks: [/fallbackDetector-.*\.js$/, /zxing_reader-.*\.wasm$/], texts: ['checkme.knownBarcodes'] },
+  recognition: { chunks: [/PhotoDialog-.*\.js$/], texts: [] },
 };
+
+// Every language is a chunk of its own with the texts of the features that are on: src/i18n/<feature>/<language>.ts.
+const catalogues = join(import.meta.dirname, '../src/i18n');
+const catalogueTexts = async (folder, language) => {
+  const { texts } = await import(pathToFileURL(join(catalogues, folder, `${language}.ts`)).href);
+  return Object.values(texts).flatMap((message) => (typeof message === 'string' ? [message] : Object.values(message)));
+};
+const languages = readdirSync(join(catalogues, 'core')).map((file) => file.replace(/\.ts$/, ''));
+for (const language of languages) {
+  const chunk = textFiles.find(({ file }) => new RegExp(`/language-${language}-[^/]*\\.js$`).test(file))?.text;
+  if (chunk === undefined) {
+    problems.push(`there is no file language-${language}-*.js`);
+    continue;
+  }
+  const core = await catalogueTexts('core', language);
+  // Quotes may be escaped in the output, so texts with quotes are not looked for.
+  const plain = (text) => !/['"`\\]/.test(text);
+  for (const text of core.filter(plain)) {
+    if (!chunk.includes(text)) {
+      problems.push(`language-${language} has no "${text}"`);
+    }
+  }
+  for (const feature of Object.keys(featureParts)) {
+    // A single word can be part of another text.
+    for (const text of (await catalogueTexts(feature, language)).filter((x) => plain(x) && x.includes(' ') && !core.includes(x))) {
+      if (brand.features[feature] ? !chunk.includes(text) : scripts.some((script) => script.includes(text))) {
+        problems.push(`${feature} is ${brand.features[feature] ? 'on, but there is no' : 'off, but there is a'} text "${text}" (${language})`);
+      }
+    }
+  }
+}
+
 for (const [feature, { chunks, texts }] of Object.entries(featureParts)) {
   const on = brand.features[feature];
   for (const chunk of chunks) {

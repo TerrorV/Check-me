@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { RegisterSWOptions } from 'virtual:pwa-register';
 import { brand } from '../brand';
+import { LanguageProvider } from '../i18n/LanguageProvider';
+import { languageKey, type Language } from '../i18n/languages';
 import { registerAppUpdates } from './appUpdates';
 import { UpdatePrompt } from './UpdatePrompt';
 
@@ -88,7 +90,7 @@ describe('new version prompt', () => {
     const fake = fakeRegister();
     const updates = registerAppUpdates(fake.register, { checkEveryMs: 0 });
     const user = userEvent.setup();
-    render(<UpdatePrompt updates={updates} />);
+    render(<UpdatePrompt updates={updates} />, { wrapper: LanguageProvider });
 
     expect(screen.queryByText(`A new version of ${brand.name} is ready.`)).not.toBeInTheDocument();
 
@@ -104,10 +106,25 @@ describe('new version prompt', () => {
     const updates = registerAppUpdates(fake.register, { checkEveryMs: 0 });
     fake.registered().onNeedRefresh?.();
     const user = userEvent.setup();
-    render(<UpdatePrompt updates={updates} />);
+    render(<UpdatePrompt updates={updates} />, { wrapper: LanguageProvider });
 
     await user.click(await screen.findByRole('button', { name: 'Later' }));
     expect(updates.updateReady()).toBe(false);
     expect(fake.updateServiceWorker).not.toHaveBeenCalled();
+  });
+
+  it.each<[Language, string, string, string]>([
+    ['bg', `Има нова версия на ${brand.name}.`, 'По-късно', 'Презареди'],
+    ['es', `Hay una versión nueva de ${brand.name}.`, 'Más tarde', 'Recargar'],
+  ])('is worded in %s', async (language, message, later, reload) => {
+    localStorage.setItem(languageKey, language);
+    const fake = fakeRegister();
+    const updates = registerAppUpdates(fake.register, { checkEveryMs: 0 });
+    fake.registered().onNeedRefresh?.();
+    render(<UpdatePrompt updates={updates} />, { wrapper: LanguageProvider });
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: later })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: reload })).toBeInTheDocument();
   });
 });

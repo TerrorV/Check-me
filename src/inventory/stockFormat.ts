@@ -1,16 +1,15 @@
-// Display helpers for stock amounts and movements.
-import { formatAmount } from '../screens/amount';
+// Display helpers for stock amounts and movements. English words and the browser's number format until CM-077.
 import type { Unit } from '../store/types';
 import type { ConsumptionKind, MovementReason } from './client';
 
 /** "2 l", "1,250 g". */
 export function formatStock(quantity: number, unit: Unit): string {
-  return formatAmount({ quantity, unit }) ?? '';
+  return formatQuantity(quantity, unit);
 }
 
 /** "+2 l", "−250 g": a movement as entered. */
 export function formatChange(quantity: number, unit: Unit | null): string {
-  const magnitude = formatAmount({ quantity: Math.abs(quantity), ...(unit !== null && { unit }) }) ?? '';
+  const magnitude = formatQuantity(Math.abs(quantity), unit ?? '');
   return `${quantity < 0 ? '−' : '+'}${magnitude}`;
 }
 

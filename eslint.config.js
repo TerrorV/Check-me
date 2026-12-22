@@ -5,6 +5,7 @@ import { reactRefresh } from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import { brandNames, loadBrand } from './brand/brand.ts';
+import { noHardCodedText } from './eslint/noHardCodedText.ts';
 
 // Product names come from brand/<name>/brand.json (CM-070), never from the source: the names of every
 // brand, and "Checkme" as a word on screen. Keys such as 'checkme.lastListId' are not names: renaming
@@ -37,6 +38,13 @@ export default defineConfig([
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: { 'no-restricted-syntax': ['error', ...hardCodedBrand] },
+  },
+  {
+    // Texts come from src/i18n/ (CM-076). The inventory section and photo recognition follow in CM-077.
+    files: ['src/App.tsx', 'src/{i18n,pwa,scan,screens}/**/*.tsx'],
+    ignores: ['**/*.test.tsx'],
+    plugins: { local: { rules: { 'no-hard-coded-text': noHardCodedText } } },
+    rules: { 'local/no-hard-coded-text': 'error' },
   },
   {
     files: ['eslint.config.js', 'scripts/*.mjs'],

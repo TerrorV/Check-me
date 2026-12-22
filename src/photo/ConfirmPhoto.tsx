@@ -15,6 +15,8 @@ import Typography from '@mui/material/Typography';
 import CheckBoxOutlineBlankRounded from '@mui/icons-material/CheckBoxOutlineBlankRounded';
 import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
+import { useTexts } from '../i18n/context';
+import type { Texts } from '../i18n/messages';
 import { AmountFields } from '../screens/AmountFields';
 import { formatAmount, parseAmount } from '../screens/amount';
 import { sameName } from '../store/applyOp';
@@ -22,8 +24,8 @@ import { maxNameLength, type Item } from '../store/types';
 import { canApply, checkLines, doneItemNamed, startAmount, sureEnough, type LineErrors, type PhotoLine, type ReadyLine } from './photoLines';
 
 /** "Milk · 2 l", as the photo shows it. */
-function seenText({ seen }: PhotoLine): string {
-  const amount = seen.quantity === null ? null : formatAmount({ quantity: seen.quantity, unit: seen.unit ?? undefined });
+function seenText({ seen }: PhotoLine, texts: Texts): string {
+  const amount = seen.quantity === null ? null : formatAmount({ quantity: seen.quantity, unit: seen.unit ?? undefined }, texts);
   return amount === null ? seen.name : `${seen.name} · ${amount}`;
 }
 
@@ -37,14 +39,15 @@ interface LineProps {
 }
 
 function Line({ line, items, editing, errors, onChange, onEdit }: LineProps) {
+  const texts = useTexts();
   const target = items.find((item) => item.id === line.itemId);
   const possible = canApply(line, items);
   const name = target?.name ?? line.name;
   const amount = parseAmount(line.quantity, line.unit);
-  const amountText = amount.ok && amount.amount !== null ? formatAmount(amount.amount) : null;
+  const amountText = amount.ok && amount.amount !== null ? formatAmount(amount.amount, texts) : null;
   const shown = amountText === null ? name : `${name} · ${amountText}`;
   const notes = [
-    ...(sameName(shown, seenText(line)) ? [] : [`In the photo: ${seenText(line)}`]),
+    ...(sameName(shown, seenText(line, texts)) ? [] : [`In the photo: ${seenText(line, texts)}`]),
     ...(line.barcode === null ? [] : [`Barcode ${line.barcode}`]),
     ...(line.seen.confidence < sureEnough ? ['Not sure about this one.'] : []),
     ...(possible ? [] : [target === undefined ? 'No longer on the list.' : 'Ticked off meanwhile.']),
@@ -92,7 +95,7 @@ function Line({ line, items, editing, errors, onChange, onEdit }: LineProps) {
             value={line.itemId ?? ''}
             onChange={(e) => {
               const item = outstanding.find((x) => x.id === e.target.value);
-              onChange({ itemId: item?.id ?? null, ...startAmount(line.seen, item) });
+              onChange({ itemId: item?.id ?? null, ...startAmount(line.seen, item, texts) });
             }}
             error={line.itemId !== null && errors.name !== undefined}
             helperText={line.itemId === null ? undefined : errors.name}

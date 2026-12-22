@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { bgBG } from '@mui/material/locale';
 import { createTheme, type Palette, type Theme } from '@mui/material/styles';
 import type { Brand } from '../brand/types';
 import defaultBrand from '../brand/default/brand.json';
@@ -25,6 +26,14 @@ describe('brand theme', () => {
     expect(colorSchemes.light.palette.secondary.main).toBe(sampleBrand.colors.light.secondary);
     expect(colorSchemes.dark.palette.primary.main).toBe(sampleBrand.colors.dark.primary);
     expect(colorSchemes.dark.palette.mode).toBe('dark');
+  });
+
+  it.each([defaultBrand, sampleBrand])("has MUI's own texts in the given language and keeps the rest ($name)", (brand) => {
+    const { components, ...rest } = createBrandTheme(brand, bgBG);
+    const { components: before, ...restBefore } = createBrandTheme(brand);
+    expect(components?.MuiAlert?.defaultProps?.closeText).toBe('Затвори');
+    expect(components).toMatchObject(before ?? {});
+    expect(plain(rest as Theme)).toEqual(plain(restBefore as Theme));
   });
 });
 

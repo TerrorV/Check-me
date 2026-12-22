@@ -1,7 +1,7 @@
 // Checks that `npm run build` produced an installable app (CM-035): a web manifest that index.html
 // links, and a service worker that precaches the app shell so the app starts offline.
 // Usage: node scripts/check-pwa.mjs [distDir]   (default dist). Exits 1 with the reasons on failure.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dist = process.argv[2] ?? 'dist';
@@ -59,6 +59,19 @@ if (sw !== null) {
   for (const url of ['index.html', 'manifest.webmanifest', ...scripts, ...styles, ...icons]) {
     if (!precached.has(url)) {
       problems.push(`sw.js does not precache ${url}`);
+    }
+  }
+  // The languages (src/i18n/load.ts) load on demand, and switching works offline (CM-076).
+  const languages = readdirSync(join(dist, 'assets')).filter((file) => /^language-.*\.js$/.test(file));
+  if (languages.length < 2) {
+    problems.push('there are no chunks per language');
+  }
+  for (const url of languages.map((file) => `assets/${file}`)) {
+    if (!precached.has(url)) {
+      problems.push(`sw.js does not precache ${url}`);
+    }
+    if (eager.includes(url)) {
+      problems.push(`index.html loads ${url}; load it with import()`);
     }
   }
   for (const url of precached) {

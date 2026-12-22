@@ -1,0 +1,48 @@
+import type { Translation } from '../messages';
+import type { texts as english } from './en';
+
+export const texts = {
+  'scan.open': 'Escanear para tachar',
+  'scan.title': 'Escanea un código de barras',
+  'scan.close': 'Cerrar',
+
+  'scan.number': 'Código',
+  'scan.useNumber': 'Usar',
+  'scan.numberIncomplete': 'Escribe los 8, 12 o 13 dígitos que hay debajo del código de barras.',
+  'scan.numberWrong': 'Ese número no es correcto. Revisa si te has equivocado en alguna cifra.',
+
+  'scan.picture': 'Imagen de la cámara',
+  'scan.starting': 'Encendiendo la cámara…',
+  'scan.aim': 'Apunta con la cámara a un código de barras.',
+  'scan.light': 'Linterna',
+  'scan.tryAgain': 'Reintentar',
+  'scan.problem.insecure': 'La cámara solo funciona con HTTPS. Abre esta página en su dirección https:// o escribe el número abajo.',
+  'scan.problem.unsupported': 'Este navegador no puede usar la cámara. Escribe el número abajo.',
+  'scan.problem.refused':
+    'No hay permiso para usar la cámara. Dáselo a este sitio en los ajustes del navegador y vuelve a intentarlo, o escribe el número abajo.',
+  'scan.problem.missing': 'No se ha encontrado ninguna cámara. Escribe el número abajo.',
+  'scan.problem.failed':
+    'La cámara no se ha encendido; puede que la esté usando otra aplicación. Vuelve a intentarlo o escribe el número abajo.',
+  'scan.problem.stopped': 'La cámara se ha parado. Vuelve a intentarlo o escribe el número abajo.',
+  'scan.problem.reader':
+    'El lector de códigos no se ha cargado. Comprueba la conexión a internet y vuelve a intentarlo, o escribe el número abajo.',
+
+  'scan.lookingUp': 'Buscando el producto…',
+  'scan.ticked': 'Tachados',
+  'scan.tickedItem': 'Tachado: {name}',
+  'scan.undo': 'Deshacer',
+  'scan.undoItem': 'Deshacer: {name}',
+
+  'scan.which': '¿Qué producto es?',
+  'scan.barcode': 'Código de barras: {barcode}.',
+  'scan.reason.several': 'Hay varios productos con este código de barras.',
+  'scan.reason.undone': 'Has vuelto a poner «{name}» en la lista.',
+  'scan.reason.done': '«{name}» ya está entre los tachados.',
+  'scan.reason.new': 'Este producto es nuevo.',
+  'scan.reason.notOnList': '«{name}» no está en la lista.',
+  'scan.choices': 'Por comprar',
+  'scan.addTitle': '¿No está en la lista? Añádelo como comprado',
+  'scan.add': 'Añadir como comprado',
+  'scan.skip': 'Omitir',
+  'scan.credit': 'Datos del producto:',
+} as const satisfies Translation<typeof english>;

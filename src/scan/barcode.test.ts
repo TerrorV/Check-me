@@ -45,8 +45,8 @@ describe('parseTypedBarcode', () => {
   });
 
   it('explains what is wrong', () => {
-    expect(parseTypedBarcode('')).toMatchObject({ ok: false, error: expect.stringContaining('8, 12 or 13 digits') });
-    expect(parseTypedBarcode('40063813339')).toMatchObject({ ok: false, error: expect.stringContaining('digits') });
-    expect(parseTypedBarcode('4006381333932')).toMatchObject({ ok: false, error: expect.stringContaining('mistake') });
+    expect(parseTypedBarcode('')).toEqual({ ok: false, error: 'scan.numberIncomplete' });
+    expect(parseTypedBarcode('40063813339')).toEqual({ ok: false, error: 'scan.numberIncomplete' });
+    expect(parseTypedBarcode('4006381333932')).toEqual({ ok: false, error: 'scan.numberWrong' });
   });
 });

@@ -14,6 +14,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import PhotoLibraryRounded from '@mui/icons-material/PhotoLibraryRounded';
+import { useTexts } from '../i18n/context';
 import { describeFailure, type InventoryApi, type InventoryFailure, type RecognitionMode } from '../inventory/client';
 import { useListStore, useOpenList } from '../store/StoreContext';
 import { ConfirmPhoto } from './ConfirmPhoto';
@@ -65,6 +66,7 @@ interface PhotoDialogProps {
 /** Ticks off and adds what a photo shows (PLAN.md D14), after the user has confirmed every line. */
 export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
   const store = useListStore();
+  const texts = useTexts();
   const items = useOpenList()?.items ?? [];
   const [mode, setMode] = useState<RecognitionMode>('item');
   const [step, setStep] = useState<Step>({ kind: 'choose' });
@@ -98,7 +100,7 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
       return;
     }
     photo.current = null;
-    const lines = toLines(result.value, store.getList()?.items ?? []);
+    const lines = toLines(result.value, store.getList()?.items ?? [], texts);
     setStep(lines.length === 0 ? { kind: 'empty' } : { kind: 'confirm', lines });
   };
 

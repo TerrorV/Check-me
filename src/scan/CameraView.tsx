@@ -5,6 +5,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import FlashlightOffRounded from '@mui/icons-material/FlashlightOffRounded';
 import FlashlightOnRounded from '@mui/icons-material/FlashlightOnRounded';
+import { useTexts } from '../i18n/context';
 import { barcodeFromScan } from './barcode';
 import { cameraBlocked, cameraProblem, closeCamera, hasTorch, openRearCamera, setTorch, type CameraProblem } from './camera';
 import type { LoadDetector } from './detector';
@@ -18,18 +19,6 @@ const maxFailedFrames = 10;
 
 type Problem = CameraProblem | 'stopped' | 'reader';
 
-const problemText: Readonly<Record<Problem, string>> = {
-  insecure: 'The camera only works over HTTPS. Open this page at its https:// address, or enter the number below.',
-  unsupported: 'This browser cannot use the camera. Enter the number below.',
-  refused:
-    'The camera was refused. Allow it for this site in the browser settings and try again, or enter the number below.',
-  missing: 'No camera was found. Enter the number below.',
-  failed: 'The camera did not start; another app may be using it. Try again, or enter the number below.',
-  stopped: 'The camera stopped. Try again, or enter the number below.',
-  reader:
-    'The barcode reader did not load. Check the internet connection and try again, or enter the number below.',
-};
-
 interface CameraViewProps {
   readonly loadDetector: LoadDetector;
   readonly onDetected: (barcode: string) => void;
@@ -41,6 +30,7 @@ interface CameraViewProps {
 
 /** The live picture. Mounting it opens the camera, unmounting it releases the camera. */
 export function CameraView({ loadDetector, onDetected, paused, onRetry }: CameraViewProps) {
+  const { t } = useTexts();
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const [problem, setProblem] = useState<Problem | null>(cameraBlocked);
@@ -176,12 +166,12 @@ export function CameraView({ loadDetector, onDetected, paused, onRetry }: Camera
         action={
           canRetry && (
             <Button color="inherit" size="small" onClick={onRetry}>
-              Try again
+              {t('scan.tryAgain')}
             </Button>
           )
         }
       >
-        {problemText[problem]}
+        {t(`scan.problem.${problem}`)}
       </Alert>
     );
   }
@@ -193,12 +183,12 @@ export function CameraView({ loadDetector, onDetected, paused, onRetry }: Camera
         ref={videoRef}
         muted
         playsInline
-        aria-label="Camera picture"
+        aria-label={t('scan.picture')}
         sx={{ display: 'block', width: '100%', height: '45vh', objectFit: 'contain', bgcolor: 'common.black' }}
       />
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>
         <Typography role="status" variant="body2" color="text.secondary">
-          {scanning ? 'Point the camera at a barcode.' : 'Starting the camera…'}
+          {scanning ? t('scan.aim') : t('scan.starting')}
         </Typography>
         {torch !== null && (
           <Button
@@ -206,7 +196,7 @@ export function CameraView({ loadDetector, onDetected, paused, onRetry }: Camera
             onClick={() => void toggleTorch()}
             startIcon={torch ? <FlashlightOnRounded /> : <FlashlightOffRounded />}
           >
-            Light
+            {t('scan.light')}
           </Button>
         )}
       </Box>

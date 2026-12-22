@@ -6,7 +6,8 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
-import { parseTypedBarcode } from './barcode';
+import { useTexts } from '../i18n/context';
+import { parseTypedBarcode, type BarcodeError } from './barcode';
 import { CameraView } from './CameraView';
 import { loadDetector as loadRealDetector, type LoadDetector } from './detector';
 
@@ -34,9 +35,10 @@ export function ScannerDialog({
   children,
   loadDetector = loadRealDetector,
 }: ScannerDialogProps) {
+  const { t } = useTexts();
   const [attempt, setAttempt] = useState(0);
   const [typed, setTyped] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<BarcodeError | null>(null);
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
@@ -54,7 +56,7 @@ export function ScannerDialog({
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="scanner-title">
-      <DialogTitle id="scanner-title">Scan a barcode</DialogTitle>
+      <DialogTitle id="scanner-title">{t('scan.title')}</DialogTitle>
       <DialogContent>
         <CameraView
           key={attempt}
@@ -68,7 +70,7 @@ export function ScannerDialog({
           <TextField
             fullWidth
             size="small"
-            label="Barcode number"
+            label={t('scan.number')}
             autoComplete="off"
             value={typed}
             onChange={(e) => {
@@ -76,16 +78,16 @@ export function ScannerDialog({
               setError(null);
             }}
             error={error !== null}
-            helperText={error ?? ' '}
+            helperText={error === null ? ' ' : t(error)}
             slotProps={{ htmlInput: { inputMode: 'numeric' } }}
           />
           <Button type="submit" variant="outlined" disabled={paused} sx={{ height: 40, flexShrink: 0 }}>
-            Use
+            {t('scan.useNumber')}
           </Button>
         </Box>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Close</Button>
+        <Button onClick={onClose}>{t('scan.close')}</Button>
       </DialogActions>
     </Dialog>
   );

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -13,6 +13,9 @@ import HelpOutlineRounded from '@mui/icons-material/HelpOutlineRounded';
 import Inventory2Rounded from '@mui/icons-material/Inventory2Rounded';
 import PlaylistAddRounded from '@mui/icons-material/PlaylistAddRounded';
 import { brand } from './brand';
+import { useTexts } from './i18n/context';
+import { LanguageMenu } from './i18n/LanguageMenu';
+import { LanguageProvider } from './i18n/LanguageProvider';
 import { createInventoryApi, type InventoryApi } from './inventory/client';
 import { inventoryHash, inventoryPageFromHash } from './inventory/route';
 import type { InventorySettings } from './inventory/settings';
@@ -25,8 +28,6 @@ import { UpdatePrompt } from './pwa/UpdatePrompt';
 import { ListStoreProvider, useListStore, useOpenList } from './store/StoreContext';
 import type { ListStore } from './store/types';
 import { createBrandTheme } from './theme';
-
-const theme = createBrandTheme(brand);
 
 // The inventory screens are their own chunk: the shopping list does not load them (the service worker still precaches it).
 const InventorySection = __FEATURE_INVENTORY__
@@ -87,6 +88,7 @@ function useListFromLocation(store: ListStore, active: boolean): void {
 function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySettings) => InventoryApi }) {
   const store = useListStore();
   const list = useOpenList();
+  const { t } = useTexts();
   const [openDialog, setOpenDialog] = useState(false);
   const hash = useLocationHash();
   // Without the inventory section its routes are unknown hashes like any other.
@@ -110,7 +112,7 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
       <Suspense
         fallback={
           <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-            <CircularProgress aria-label="Opening inventory" />
+            <CircularProgress aria-label={t('inventory.opening')} />
           </Box>
         }
       >
@@ -134,19 +136,20 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
             {brand.name}
           </Typography>
           {brand.supportUrl !== null && (
-            <IconButton color="inherit" aria-label="Help" component="a" href={brand.supportUrl} target="_blank" rel="noreferrer">
+            <IconButton color="inherit" aria-label={t('app.help')} component="a" href={brand.supportUrl} target="_blank" rel="noreferrer">
               <HelpOutlineRounded />
             </IconButton>
           )}
           {__FEATURE_INVENTORY__ && (
-            <IconButton color="inherit" aria-label="Inventory" onClick={() => (window.location.hash = inventoryHash('putAway'))}>
+            <IconButton color="inherit" aria-label={t('inventory.open')} onClick={() => (window.location.hash = inventoryHash('putAway'))}>
               <Inventory2Rounded />
             </IconButton>
           )}
-          <IconButton color="inherit" aria-label="Open list" onClick={() => setOpenDialog(true)}>
+          <LanguageMenu />
+          <IconButton color="inherit" aria-label={t('app.openList')} onClick={() => setOpenDialog(true)}>
             <FolderOpenRounded />
           </IconButton>
-          <IconButton color="inherit" aria-label="New list" edge="end" onClick={() => void createList()}>
+          <IconButton color="inherit" aria-label={t('app.newList')} edge="end" onClick={() => void createList()}>
             <PlaylistAddRounded />
           </IconButton>
         </Toolbar>
@@ -154,7 +157,7 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
       <Container maxWidth="sm" disableGutters component="main">
         {list === null ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-            <CircularProgress aria-label="Opening list" />
+            <CircularProgress aria-label={t('app.openingList')} />
           </Box>
         ) : (
           <ListScreen key={list.id} list={list} inventoryApi={inventoryApi} />
@@ -171,6 +174,18 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
         />
       )}
     </>
+  );
+}
+
+/** The brand's theme, with MUI's own texts in the active language. */
+function BrandTheme({ children }: { readonly children: ReactNode }) {
+  const { mui } = useTexts();
+  const theme = useMemo(() => createBrandTheme(brand, mui), [mui]);
+  return (
+    <ThemeProvider theme={theme}>
+      <CssBaseline enableColorScheme={brand.colors.dark !== null} />
+      {children}
+    </ThemeProvider>
   );
 }
 
@@ -191,12 +206,13 @@ const defaultInventoryApi = (settings: InventorySettings): InventoryApi => {
 
 export default function App({ store, updates, inventoryApi = defaultInventoryApi }: AppProps) {
   return (
-    <ThemeProvider theme={theme}>
-      <ListStoreProvider store={store}>
-        <CssBaseline enableColorScheme={brand.colors.dark !== null} />
-        <Shell inventoryApi={inventoryApi} />
-        {updates !== undefined && <UpdatePrompt updates={updates} />}
-      </ListStoreProvider>
-    </ThemeProvider>
+    <LanguageProvider>
+      <BrandTheme>
+        <ListStoreProvider store={store}>
+          <Shell inventoryApi={inventoryApi} />
+          {updates !== undefined && <UpdatePrompt updates={updates} />}
+        </ListStoreProvider>
+      </BrandTheme>
+    </LanguageProvider>
   );
 }

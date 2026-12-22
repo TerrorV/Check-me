@@ -16,6 +16,7 @@ import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
+import { useTexts } from '../i18n/context';
 import type { InventoryApi } from '../inventory/client';
 import { readInventorySettings, type InventorySettings } from '../inventory/settings';
 import { useRecognition } from '../photo/useRecognition';
@@ -42,13 +43,14 @@ interface ItemRowProps {
 }
 
 function ItemRow({ item, onToggle, onEdit }: ItemRowProps) {
+  const texts = useTexts();
   const done = item.state === 'done';
-  const amount = formatAmount(item);
+  const amount = formatAmount(item, texts);
   return (
     <ListItem
       disablePadding
       secondaryAction={
-        <IconButton edge="end" aria-label={`Edit ${item.name}`} onClick={() => onEdit(item)}>
+        <IconButton edge="end" aria-label={texts.t('list.edit', { name: item.name })} onClick={() => onEdit(item)}>
           <EditRounded />
         </IconButton>
       }
@@ -89,6 +91,7 @@ interface ScanSession {
 }
 
 export function ListScreen({ list, inventoryApi }: ListScreenProps) {
+  const { t } = useTexts();
   const store = useListStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [doneOpen, setDoneOpen] = useState(true);
@@ -115,9 +118,9 @@ export function ListScreen({ list, inventoryApi }: ListScreenProps) {
   return (
     <Stack spacing={1} sx={{ p: 2 }}>
       {outstanding.length === 0 ? (
-        <Typography color="text.secondary">Nothing left to get.</Typography>
+        <Typography color="text.secondary">{t('list.empty')}</Typography>
       ) : (
-        <List aria-label="Outstanding">
+        <List aria-label={t('list.outstanding')}>
           {outstanding.map((item) => (
             <ItemRow key={item.id} item={item} onToggle={toggle} onEdit={edit} />
           ))}
@@ -137,19 +140,19 @@ export function ListScreen({ list, inventoryApi }: ListScreenProps) {
           />
         </Box>
         {__FEATURE_SCAN__ && (
-          <IconButton color="primary" aria-label="Scan to tick off" onClick={openScanner}>
+          <IconButton color="primary" aria-label={t('scan.open')} onClick={openScanner}>
             <QrCodeScannerRounded />
           </IconButton>
         )}
         {__FEATURE_RECOGNITION__ && recognition !== null && (
-          <IconButton color="primary" aria-label="Tick off from a photo" onClick={() => setPhotoWith(recognition)}>
+          <IconButton color="primary" aria-label={t('recognition.open')} onClick={() => setPhotoWith(recognition)}>
             <PhotoCameraRounded />
           </IconButton>
         )}
       </Box>
 
       {!searching && done.length > 0 && (
-        <section aria-label="Done section">
+        <section aria-label={t('list.doneSection')}>
           <Button
             fullWidth
             color="inherit"
@@ -159,10 +162,10 @@ export function ListScreen({ list, inventoryApi }: ListScreenProps) {
             endIcon={doneOpen ? <ExpandLessRounded /> : <ExpandMoreRounded />}
             sx={{ justifyContent: 'space-between', textTransform: 'none' }}
           >
-            Done ({done.length})
+            {t('list.doneCount', { count: done.length })}
           </Button>
           {doneOpen && (
-            <List id="done-items" aria-label="Done">
+            <List id="done-items" aria-label={t('list.done')}>
               {done.map((item) => (
                 <ItemRow key={item.id} item={item} onToggle={toggle} onEdit={edit} />
               ))}

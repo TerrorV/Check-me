@@ -12,9 +12,10 @@ import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { useTexts } from '../i18n/context';
 import type { Product } from '../inventory/client';
 import { AmountFields } from '../screens/AmountFields';
-import { formatAmount, parseAmount, quantityText } from '../screens/amount';
+import { formatAmount, parseAmount, quantityText, type AmountError } from '../screens/amount';
 import { normalizeName } from '../store/applyOp';
 import { maxNameLength, type Amount, type Item, type Unit } from '../store/types';
 
@@ -45,17 +46,19 @@ export function UnknownBarcodeDialog({
   onAddBought,
   onSkip,
 }: UnknownBarcodeDialogProps) {
+  const texts = useTexts();
+  const { t } = texts;
   const [name, setName] = useState(knownName ?? product?.name ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
-  const [quantity, setQuantity] = useState(() => quantityText({ quantity: product?.packQuantity ?? undefined }));
+  const [quantity, setQuantity] = useState(() => quantityText({ quantity: product?.packQuantity ?? undefined }, texts));
   const [unit, setUnit] = useState<Unit | null>(product?.packUnit ?? 'pcs');
-  const [amountError, setAmountError] = useState<string | null>(null);
+  const [amountError, setAmountError] = useState<AmountError | null>(null);
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const trimmed = normalizeName(name);
     if (trimmed === '') {
-      setNameError('Enter a name.');
+      setNameError(t('common.nameMissing'));
       return;
     }
     const amount = parseAmount(quantity, unit);
@@ -68,29 +71,29 @@ export function UnknownBarcodeDialog({
 
   return (
     <Dialog open onClose={onSkip} fullWidth maxWidth="sm" aria-labelledby="unknown-barcode-title">
-      <DialogTitle id="unknown-barcode-title">Which item is this?</DialogTitle>
+      <DialogTitle id="unknown-barcode-title">{t('scan.which')}</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          {reason} Barcode {barcode}.
+          {reason} {t('scan.barcode', { barcode })}
         </DialogContentText>
         {items.length > 0 && (
-          <List aria-label="Items to get" sx={{ maxHeight: '35vh', overflowY: 'auto' }}>
+          <List aria-label={t('scan.choices')} sx={{ maxHeight: '35vh', overflowY: 'auto' }}>
             {items.map((item) => (
               <ListItemButton key={item.id} divider onClick={() => onPick(item)}>
-                <ListItemText primary={item.name} secondary={formatAmount(item)} />
+                <ListItemText primary={item.name} secondary={formatAmount(item, texts)} />
               </ListItemButton>
             ))}
           </List>
         )}
         <Box component="form" noValidate onSubmit={submit} aria-labelledby="add-bought-title" sx={{ mt: 2 }}>
           <Typography id="add-bought-title" variant="subtitle2" component="h3">
-            Not on the list: add it as bought
+            {t('scan.addTitle')}
           </Typography>
           <TextField
             fullWidth
             size="small"
             margin="dense"
-            label="Name"
+            label={t('common.name')}
             autoComplete="off"
             value={name}
             onChange={(e) => {
@@ -112,29 +115,34 @@ export function UnknownBarcodeDialog({
             onUnitChange={setUnit}
           />
           <Button type="submit" variant="outlined" sx={{ mt: 2 }}>
-            Add as bought
+            {t('scan.add')}
           </Button>
           {product?.source === 'openfoodfacts' && <OpenFoodFactsAttribution barcode={barcode} />}
         </Box>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onSkip}>Skip</Button>
+        <Button onClick={onSkip}>{t('scan.skip')}</Button>
       </DialogActions>
     </Dialog>
   );
 }
 
+// Names, the same in every language.
+const openFoodFacts = 'Open Food Facts';
+const openDatabaseLicense = 'ODbL';
+
 /** The credit the Open Database License asks for where Open Food Facts data is shown. */
 function OpenFoodFactsAttribution({ barcode }: { readonly barcode: string }) {
+  const { t } = useTexts();
   return (
     <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 1 }}>
-      Product data:{' '}
+      {t('scan.credit')}{' '}
       <Link href={`https://world.openfoodfacts.org/product/${encodeURIComponent(barcode)}`} target="_blank" rel="noreferrer">
-        Open Food Facts
+        {openFoodFacts}
       </Link>
       ,{' '}
       <Link href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">
-        ODbL
+        {openDatabaseLicense}
       </Link>
     </Typography>
   );

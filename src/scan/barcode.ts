@@ -58,17 +58,20 @@ export function sameBarcode(a: string, b: string): boolean {
   return a.padStart(14, '0') === b.padStart(14, '0');
 }
 
-export type TypedBarcode = { readonly ok: true; readonly barcode: string } | { readonly ok: false; readonly error: string };
+/** What is wrong with a typed number: the key of the text that says so. */
+export type BarcodeError = 'scan.numberIncomplete' | 'scan.numberWrong';
+
+export type TypedBarcode = { readonly ok: true; readonly barcode: string } | { readonly ok: false; readonly error: BarcodeError };
 
 /** A number typed from the package; spaces and hyphens are ignored. */
 export function parseTypedBarcode(text: string): TypedBarcode {
   const digits = text.replace(/[\s-]/g, '');
   if (!/^(\d{8}|\d{12,13})$/.test(digits)) {
-    return { ok: false, error: 'Enter all 8, 12 or 13 digits under the barcode.' };
+    return { ok: false, error: 'scan.numberIncomplete' };
   }
   // Eight digits are an EAN-8, or a UPC-E when they only make sense as one.
   const barcode = toCanonical(digits) ?? (digits.length === 8 ? barcodeFromScan(digits, 'upc_e') : null);
   return barcode === null
-    ? { ok: false, error: 'That number does not add up. Check it for a typing mistake.' }
+    ? { ok: false, error: 'scan.numberWrong' }
     : { ok: true, barcode };
 }

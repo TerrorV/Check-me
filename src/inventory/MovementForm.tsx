@@ -6,6 +6,7 @@ import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
+import { useTexts } from '../i18n/context';
 import type { Unit } from '../store/types';
 import { parseAmount } from '../screens/amount';
 import { newId } from '../store/newId';
@@ -46,6 +47,7 @@ function defaultUnit(item: StockItem, reason: MovementReason): Unit {
 
 /** Records one stock movement: reason, quantity, unit from the item's `allowedUnits`, an optional note. */
 export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, onGone }: MovementFormProps) {
+  const { t } = useTexts();
   const [reason, setReason] = useState<MovementReason>('consumption');
   /** Correction only: add to or take from the stock. */
   const [direction, setDirection] = useState<'add' | 'remove'>('remove');
@@ -69,7 +71,7 @@ export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, 
     setError(null);
     setUnitError(null);
     const parsed = parseAmount(quantity, shownUnit);
-    const quantityProblem = !parsed.ok ? parsed.error : parsed.amount === null ? 'Enter the quantity.' : null;
+    const quantityProblem = !parsed.ok ? t(parsed.error) : parsed.amount === null ? 'Enter the quantity.' : null;
     setQuantityError(quantityProblem);
     if (!parsed.ok || parsed.amount === null) {
       return;

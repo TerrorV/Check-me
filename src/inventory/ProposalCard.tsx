@@ -10,6 +10,7 @@ import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
+import { useTexts } from '../i18n/context';
 import { parseAmount } from '../screens/amount';
 import type { Unit } from '../store/types';
 import {
@@ -53,6 +54,7 @@ interface ProposalCardProps {
  * confirming); Confirm uses the stock up, all lines or none, and a 409 shows every short line; Reject drops it.
  */
 export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, onAllowedUnits }: ProposalCardProps) {
+  const { t } = useTexts();
   const [drafts, setDrafts] = useState<Draft[]>(() => draftsOf(proposal));
   const [quantityErrors, setQuantityErrors] = useState<ReadonlyMap<number, string>>(new Map());
   const [unitErrors, setUnitErrors] = useState<ReadonlyMap<number, string>>(new Map());
@@ -90,7 +92,7 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
     drafts.forEach((draft, index) => {
       const parsed = parseAmount(draft.quantity, null);
       if (!parsed.ok) {
-        errors.set(index, parsed.error);
+        errors.set(index, t(parsed.error));
       } else if (parsed.amount === null) {
         errors.set(index, 'Enter the quantity.');
       } else {

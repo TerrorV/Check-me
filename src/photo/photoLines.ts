@@ -1,7 +1,8 @@
 // The lines of the confirmation sheet (PLAN.md D14): what a photo shows, matched to the list. Nothing here changes the
 // list but `applyLines`, which gets the lines the user confirmed.
+import type { Texts } from '../i18n/messages';
 import type { RecognizedItem } from '../inventory/client';
-import { parseAmount, quantityText } from '../screens/amount';
+import { parseAmount, quantityText, type AmountError } from '../screens/amount';
 import { sameBarcode } from '../scan/barcode';
 import { recallBarcode } from '../scan/knownBarcodes';
 import { normalizeName, sameName } from '../store/applyOp';
@@ -35,7 +36,7 @@ export interface ReadyLine {
 
 export interface LineErrors {
   readonly name?: string;
-  readonly amount?: string;
+  readonly amount?: AmountError;
 }
 
 /** The outstanding item a product is: the only one with its barcode, else by the name this browser knows the barcode by, else by name. */
@@ -63,11 +64,11 @@ function together(a: RecognizedItem, b: RecognizedItem): RecognizedItem {
 }
 
 /** What the amount fields start with: the amount on the list when the item has one, else what the photo shows. */
-export function startAmount(seen: RecognizedItem, item: Item | undefined): Pick<PhotoLine, 'quantity' | 'unit'> {
+export function startAmount(seen: RecognizedItem, item: Item | undefined, texts: Texts): Pick<PhotoLine, 'quantity' | 'unit'> {
   if (item?.quantity !== undefined) {
-    return { quantity: quantityText(item), unit: item.unit ?? null };
+    return { quantity: quantityText(item, texts), unit: item.unit ?? null };
   }
-  return seen.quantity === null ? { quantity: '', unit: 'pcs' } : { quantity: quantityText({ quantity: seen.quantity }), unit: seen.unit };
+  return seen.quantity === null ? { quantity: '', unit: 'pcs' } : { quantity: quantityText({ quantity: seen.quantity }, texts), unit: seen.unit };
 }
 
 /** The done item a product to add has the name of: bought before, or ticked off just now. */
@@ -75,7 +76,7 @@ export function doneItemNamed(name: string, items: readonly Item[]): Item | unde
   return items.find((item) => item.state === 'done' && sameName(item.name, name));
 }
 
-export function toLines(recognized: readonly RecognizedItem[], items: readonly Item[]): PhotoLine[] {
+export function toLines(recognized: readonly RecognizedItem[], items: readonly Item[], texts: Texts): PhotoLine[] {
   const products = new Map<string, { seen: RecognizedItem; item: Item | undefined }>();
   for (const found of recognized) {
     const seen = { ...found, name: normalizeName(found.name).slice(0, maxNameLength).trim() };
@@ -92,7 +93,7 @@ export function toLines(recognized: readonly RecognizedItem[], items: readonly I
     seen,
     itemId: item?.id ?? null,
     name: seen.name,
-    ...startAmount(seen, item),
+    ...startAmount(seen, item, texts),
     barcode: seen.barcode,
     // A done item may have been ticked by hand a minute ago: buying it again is for the user to say.
     selected: seen.confidence >= sureEnough && (item !== undefined || doneItemNamed(seen.name, items) === undefined),

@@ -1,4 +1,5 @@
 import { createTheme, type Theme, type ThemeOptions } from '@mui/material/styles';
+import type { Localization } from '@mui/material/locale';
 import type { Brand, BrandColor, BrandPalette } from '../brand/types';
 
 const color = (value: BrandColor) => (typeof value === 'string' ? { main: value } : { ...value });
@@ -18,13 +19,16 @@ const readable: ThemeOptions['components'] = {
   },
 };
 
-/** The MUI theme in the brand's colours. With dark colours it follows the device's light or dark mode; without, it is plain MUI. */
-export function createBrandTheme({ colors }: Brand): Theme {
+/** The MUI theme in the brand's colours. With dark colours it follows the device's light or dark mode; without, it is plain MUI. `mui`: MUI's own texts in the active language. */
+export function createBrandTheme({ colors }: Brand, mui: Localization = {}): Theme {
   if (colors.dark === null) {
-    return createTheme({ palette: palette(colors.light) });
+    return createTheme({ palette: palette(colors.light) }, mui);
   }
-  return createTheme({
-    colorSchemes: { light: { palette: palette(colors.light) }, dark: { palette: palette(colors.dark) } },
-    components: readable,
-  });
+  return createTheme(
+    {
+      colorSchemes: { light: { palette: palette(colors.light) }, dark: { palette: palette(colors.dark) } },
+      components: readable,
+    },
+    mui,
+  );
 }

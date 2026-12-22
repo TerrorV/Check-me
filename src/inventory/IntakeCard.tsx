@@ -11,8 +11,9 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
+import { useTexts } from '../i18n/context';
 import { units, type Unit } from '../store/types';
-import { formatAmount, parseAmount } from '../screens/amount';
+import { parseAmount } from '../screens/amount';
 import { sameName } from '../store/applyOp';
 import {
   describeFailure,
@@ -25,6 +26,7 @@ import {
   type StockLocation,
 } from './client';
 import { ScanToPick } from './ScanToPick';
+import { formatQuantity } from './stockFormat';
 
 /** The item picker's value: an existing item's id, or a new item named in the form. */
 type Choice = number | 'new';
@@ -67,6 +69,7 @@ function initialChoice(entry: IntakeEntry, items: readonly StockItem[]): Choice 
 
 /** One purchase to put away: item (the suggestion preselected), quantity, unit and locations; or dismiss it. */
 export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnits, onItemFound }: IntakeCardProps) {
+  const { t } = useTexts();
   const [choice, setChoice] = useState<Choice>(() => initialChoice(entry, items));
   const [newName, setNewName] = useState(entry.name);
   const [quantity, setQuantity] = useState(entry.quantity === null ? '' : String(entry.quantity));
@@ -86,10 +89,7 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
   const shownUnit = allowed.includes(unit) ? unit : defaultUnit(entry, choice, items);
   const chosenItem = choice === 'new' ? undefined : items.find((item) => item.id === choice);
   const itemName = chosenItem?.name ?? newName.trim();
-  const bought = formatAmount({
-    quantity: entry.quantity ?? undefined,
-    unit: isUnit(entry.unit) ? entry.unit : undefined,
-  });
+  const bought = entry.quantity === null ? null : formatQuantity(entry.quantity, isUnit(entry.unit) ? entry.unit : '');
   const titleId = `intake-${entry.id}-title`;
 
   // Scanning is for an entry whose package or item is still unknown.
@@ -135,7 +135,7 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
     setError(null);
     setUnitError(null);
     const parsed = parseAmount(quantity, shownUnit);
-    const quantityProblem = !parsed.ok ? parsed.error : parsed.amount === null ? 'Enter the quantity.' : null;
+    const quantityProblem = !parsed.ok ? t(parsed.error) : parsed.amount === null ? 'Enter the quantity.' : null;
     const nameProblem = choice === 'new' && newName.trim() === '' ? 'Enter a name.' : null;
     setQuantityError(quantityProblem);
     setNameError(nameProblem);
@@ -151,7 +151,7 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
     setBusy(true);
     const result = await api.assignIntake(entry.id, request);
     if (result.ok) {
-      onDone(entry, `Put away ${itemName}: ${formatAmount({ quantity: request.quantity, unit: shownUnit })}.`);
+      onDone(entry, `Put away ${itemName}: ${formatQuantity(request.quantity, shownUnit)}.`);
       return;
     }
     setBusy(false);

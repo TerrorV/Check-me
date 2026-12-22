@@ -5,10 +5,11 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
+import { useTexts } from '../i18n/context';
 import { normalizeName } from '../store/applyOp';
 import { maxNameLength, type Amount, type Item, type OpResult, type Unit } from '../store/types';
 import { AmountFields } from './AmountFields';
-import { parseAmount, quantityText } from './amount';
+import { parseAmount, quantityText, type AmountError } from './amount';
 
 interface EditItemDialogProps {
   readonly item: Item;
@@ -20,18 +21,20 @@ interface EditItemDialogProps {
 }
 
 export function EditItemDialog({ item, onRename, onSetQuantity, onRemove, onClose }: EditItemDialogProps) {
+  const texts = useTexts();
+  const { t } = texts;
   const [name, setName] = useState(item.name);
   const [error, setError] = useState<string | null>(null);
-  const [quantity, setQuantity] = useState(quantityText(item));
+  const [quantity, setQuantity] = useState(() => quantityText(item, texts));
   // A bare number keeps having no unit; an item without an amount offers pcs first.
   const [unit, setUnit] = useState<Unit | null>(item.unit ?? (item.quantity === undefined ? 'pcs' : null));
-  const [amountError, setAmountError] = useState<string | null>(null);
+  const [amountError, setAmountError] = useState<AmountError | null>(null);
 
   const save = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     const trimmed = normalizeName(name);
     if (trimmed === '') {
-      setError('Enter a name.');
+      setError(t('common.nameMissing'));
       return;
     }
     const amount = parseAmount(quantity, unit);
@@ -41,7 +44,7 @@ export function EditItemDialog({ item, onRename, onSetQuantity, onRemove, onClos
     }
     const result = await onRename(trimmed);
     if (result.status === 'rejected') {
-      setError(result.reason === 'name_taken' ? `"${trimmed}" is already on this list.` : 'That name cannot be used.');
+      setError(result.reason === 'name_taken' ? t('edit.nameTaken', { name: trimmed }) : t('edit.nameRefused'));
       return;
     }
     // A change-nothing amount is a noop and queues nothing.
@@ -52,13 +55,13 @@ export function EditItemDialog({ item, onRename, onSetQuantity, onRemove, onClos
   return (
     <Dialog open onClose={onClose} fullWidth aria-labelledby="edit-item-title">
       <form onSubmit={(e) => void save(e)}>
-        <DialogTitle id="edit-item-title">Edit item</DialogTitle>
+        <DialogTitle id="edit-item-title">{t('edit.title')}</DialogTitle>
         <DialogContent>
           <TextField
             autoFocus
             fullWidth
             margin="dense"
-            label="Name"
+            label={t('common.name')}
             value={name}
             onChange={(e) => {
               setName(e.target.value);
@@ -81,11 +84,11 @@ export function EditItemDialog({ item, onRename, onSetQuantity, onRemove, onClos
         </DialogContent>
         <DialogActions>
           <Button color="error" onClick={onRemove} sx={{ mr: 'auto' }}>
-            Remove
+            {t('edit.remove')}
           </Button>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" variant="contained">
-            Save
+            {t('edit.save')}
           </Button>
         </DialogActions>
       </form>

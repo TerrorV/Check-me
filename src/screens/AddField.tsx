@@ -10,10 +10,11 @@ import TextField from '@mui/material/TextField';
 import AddRounded from '@mui/icons-material/AddRounded';
 import ReplayRounded from '@mui/icons-material/ReplayRounded';
 import ScaleRounded from '@mui/icons-material/ScaleRounded';
+import { useTexts } from '../i18n/context';
 import { normalizeName } from '../store/applyOp';
 import { maxNameLength, type Amount, type Item, type Unit } from '../store/types';
 import { AmountFields } from './AmountFields';
-import { parseAmount } from './amount';
+import { parseAmount, type AmountError } from './amount';
 
 interface AddFieldProps {
   /** Done items, offered as matches while typing so they can be put back on the list. */
@@ -32,11 +33,12 @@ const defaultUnit: Unit = 'pcs';
  * and collapses again after each add, so the next item is one field again.
  */
 export function AddField({ doneItems, onAdd, onPutBack, onSearchingChange }: AddFieldProps) {
+  const { t } = useTexts();
   const [text, setText] = useState('');
   const [amountOpen, setAmountOpen] = useState(false);
   const [quantity, setQuantity] = useState('');
   const [unit, setUnit] = useState<Unit | null>(defaultUnit);
-  const [amountError, setAmountError] = useState<string | null>(null);
+  const [amountError, setAmountError] = useState<AmountError | null>(null);
   const term = normalizeName(text).toLowerCase();
   const matches = term === '' ? [] : doneItems.filter((item) => item.name.toLowerCase().includes(term));
 
@@ -80,11 +82,11 @@ export function AddField({ doneItems, onAdd, onPutBack, onSearchingChange }: Add
   };
 
   return (
-    <form onSubmit={submit} role="search" aria-label="Add item">
+    <form onSubmit={submit} role="search" aria-label={t('add.title')}>
       <TextField
         fullWidth
         size="small"
-        label="Add or search"
+        label={t('add.field')}
         autoComplete="off"
         value={text}
         onChange={(e) => change(e.target.value)}
@@ -99,7 +101,7 @@ export function AddField({ doneItems, onAdd, onPutBack, onSearchingChange }: Add
             endAdornment: (
               <InputAdornment position="end">
                 <IconButton
-                  aria-label="Amount"
+                  aria-label={t('add.amount')}
                   aria-expanded={amountOpen}
                   aria-controls="add-amount"
                   color={amountOpen ? 'primary' : 'default'}
@@ -110,7 +112,7 @@ export function AddField({ doneItems, onAdd, onPutBack, onSearchingChange }: Add
                 >
                   <ScaleRounded />
                 </IconButton>
-                <IconButton type="submit" edge="end" aria-label="Add" disabled={term === ''}>
+                <IconButton type="submit" edge="end" aria-label={t('add.submit')} disabled={term === ''}>
                   <AddRounded />
                 </IconButton>
               </InputAdornment>
@@ -119,7 +121,7 @@ export function AddField({ doneItems, onAdd, onPutBack, onSearchingChange }: Add
         }}
       />
       <Collapse in={amountOpen} unmountOnExit>
-        <div id="add-amount" role="group" aria-label="Amount of the new item" style={{ paddingTop: 8 }}>
+        <div id="add-amount" role="group" aria-label={t('add.amountOfNew')} style={{ paddingTop: 8 }}>
           <AmountFields
             autoFocus
             quantity={quantity}
@@ -134,7 +136,7 @@ export function AddField({ doneItems, onAdd, onPutBack, onSearchingChange }: Add
         </div>
       </Collapse>
       {matches.length > 0 && (
-        <List dense aria-label="Matching done items">
+        <List dense aria-label={t('add.matches')}>
           {matches.map((item) => (
             <ListItemButton
               key={item.id}
@@ -149,7 +151,7 @@ export function AddField({ doneItems, onAdd, onPutBack, onSearchingChange }: Add
               <ListItemIcon>
                 <ReplayRounded />
               </ListItemIcon>
-              <ListItemText primary={item.name} secondary="Put back on the list" />
+              <ListItemText primary={item.name} secondary={t('add.putBack')} />
             </ListItemButton>
           ))}
         </List>

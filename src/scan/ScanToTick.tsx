@@ -5,6 +5,7 @@ import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemText from '@mui/material/ListItemText';
 import Typography from '@mui/material/Typography';
+import { useTexts } from '../i18n/context';
 import type { InventoryApi, Product } from '../inventory/client';
 import { normalizeName, sameName } from '../store/applyOp';
 import { useListStore, useOpenList } from '../store/StoreContext';
@@ -37,6 +38,7 @@ interface ScanToTickProps {
 
 /** The scanner on the open list (PLAN.md D13): a scanned product is ticked off; an unknown barcode is linked to an item once. */
 export function ScanToTick({ inventory, onClose }: ScanToTickProps) {
+  const { t } = useTexts();
   const store = useListStore();
   const items = useOpenList()?.items ?? [];
   const [lookingUp, setLookingUp] = useState(false);
@@ -195,10 +197,10 @@ export function ScanToTick({ inventory, onClose }: ScanToTickProps) {
 
   const reasonFor = ({ barcode, candidates, knownName }: Question): string => {
     if (candidates.length > 1) {
-      return 'More than one item has this barcode.';
+      return t('scan.reason.several');
     }
     if (candidates.length === 1) {
-      return `The tick of “${candidates[0].name}” was undone.`;
+      return t('scan.reason.undone', { name: candidates[0].name });
     }
     const got = items.find(
       (item) =>
@@ -207,9 +209,9 @@ export function ScanToTick({ inventory, onClose }: ScanToTickProps) {
           (knownName !== null && sameName(item.name, knownName))),
     );
     if (got !== undefined) {
-      return `“${got.name}” is already ticked off.`;
+      return t('scan.reason.done', { name: got.name });
     }
-    return knownName === null ? 'This product is new here.' : `“${knownName}” is not on the list.`;
+    return knownName === null ? t('scan.reason.new') : t('scan.reason.notOnList', { name: knownName });
   };
 
   /** The items to get, the candidates first. */
@@ -229,21 +231,21 @@ export function ScanToTick({ inventory, onClose }: ScanToTickProps) {
         <Box aria-live="polite">
           {lookingUp && (
             <Typography variant="body2" color="text.secondary">
-              Looking the product up…
+              {t('scan.lookingUp')}
             </Typography>
           )}
           {scanned.length > 0 && (
-            <List dense aria-label="Ticked off" sx={{ maxHeight: '20vh', overflowY: 'auto' }}>
+            <List dense aria-label={t('scan.ticked')} sx={{ maxHeight: '20vh', overflowY: 'auto' }}>
               {scanned.map((line) => (
                 <ListItem
                   key={line.key}
                   secondaryAction={
-                    <Button size="small" aria-label={`Undo ${line.name}`} onClick={() => void line.undo()}>
-                      Undo
+                    <Button size="small" aria-label={t('scan.undoItem', { name: line.name })} onClick={() => void line.undo()}>
+                      {t('scan.undo')}
                     </Button>
                   }
                 >
-                  <ListItemText primary={`Ticked off ${line.name}`} />
+                  <ListItemText primary={t('scan.tickedItem', { name: line.name })} />
                 </ListItem>
               ))}
             </List>
