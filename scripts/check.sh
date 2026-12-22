@@ -32,12 +32,14 @@ echo "==> pwa output"
 # The build must contain the web manifest and a service worker that precaches the app shell (CM-035).
 node scripts/check-pwa.mjs dist
 echo "==> brands"
-# The default build, and a build of the sample brand, must carry their own name, icons and colours only (CM-070)
-# and only the features switched on: the sample brand has all of them off (CM-071).
+# The default build, and builds of the home brand (CM-074) and the sample brand, must carry their own name, icons and
+# colours only (CM-070) and only the features switched on: the sample brand has all of them off (CM-071).
 node scripts/check-brand.mjs dist "${BRAND:-default}"
-sample_dist="$(mktemp -d "${TMPDIR:-/tmp}/checkme-brand.XXXXXX")"
-trap 'rm -rf "$sample_dist"' EXIT
-BRAND=sample npm run build -- --outDir "$sample_dist" --emptyOutDir --logLevel error
-node scripts/check-pwa.mjs "$sample_dist"
-node scripts/check-brand.mjs "$sample_dist" sample
+brand_dist="$(mktemp -d "${TMPDIR:-/tmp}/checkme-brand.XXXXXX")"
+trap 'rm -rf "$brand_dist"' EXIT
+for brand in domako sample; do
+  BRAND="$brand" npm run build -- --outDir "$brand_dist" --emptyOutDir --logLevel error
+  node scripts/check-pwa.mjs "$brand_dist"
+  node scripts/check-brand.mjs "$brand_dist" "$brand"
+done
 echo "check.sh: OK"

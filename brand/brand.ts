@@ -69,7 +69,7 @@ export function brandProblems(value: unknown): string[] {
     }
   };
 
-  const brand = object(value, 'brand', ['name', 'shortName', 'description', 'language', 'supportUrl', 'colors', 'features']);
+  const brand = object(value, 'brand', ['name', 'shortName', 'description', 'language', 'supportUrl', 'maskableIcons', 'colors', 'features']);
   text(brand.name, 'name');
   text(brand.shortName, 'shortName');
   text(brand.description, 'description');
@@ -82,6 +82,10 @@ export function brandProblems(value: unknown): string[] {
   }
   if (brand.supportUrl !== null && !(typeof brand.supportUrl === 'string' && /^(https:\/\/|mailto:)\S+$/.test(brand.supportUrl))) {
     problems.push('supportUrl must be an https: or mailto: address, or null');
+  }
+
+  if (brand.maskableIcons !== undefined && typeof brand.maskableIcons !== 'boolean') {
+    problems.push('maskableIcons must be true or false');
   }
 
   const colors = object(brand.colors, 'colors', ['statusBar', 'splash', 'light', 'dark']);
@@ -156,7 +160,12 @@ export function brandManifest(brand: Brand) {
     display: 'standalone' as const,
     theme_color: brand.colors.statusBar,
     background_color: brand.colors.splash,
-    icons: icons.map(({ file, size }) => ({ src: file, sizes: `${size}x${size}`, type: 'image/png' })),
+    icons: icons.map(({ file, size }) => ({
+      src: file,
+      sizes: `${size}x${size}`,
+      type: 'image/png',
+      ...(brand.maskableIcons === true ? { purpose: 'any maskable' } : {}),
+    })),
   };
 }
 

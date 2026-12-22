@@ -15,7 +15,7 @@ React + TypeScript + Vite client for Checkme shared checklists. Plan, backlog an
 | `npm run gen:api` | Regenerate `src/api/schema.ts` from `api/openapi-v2.json` |
 | `npm run gen:inventory-api` | Regenerate `src/inventory/schema.ts` from `api/inventory-swagger.json` |
 | `./scripts/e2e.sh` (`npm run e2e`) | End-to-end check against the real API (see below); not part of `check.sh` |
-| `./scripts/check.sh` | install, API types (Checkme and InventoryService) up to date, lint, typecheck, test, build, PWA output (`scripts/check-pwa.mjs`), default and sample brand (`scripts/check-brand.mjs`); must exit 0 before a commit |
+| `./scripts/check.sh` | install, API types (Checkme and InventoryService) up to date, lint, typecheck, test, build, PWA output (`scripts/check-pwa.mjs`), the default, home and sample brands (`scripts/check-brand.mjs`); must exit 0 before a commit |
 
 ## Configuration
 
@@ -27,10 +27,10 @@ The inventory screens (`#/inventory`) need the InventoryService address and its 
 
 `brand/<name>/` holds everything that carries the product's name or look; `BRAND=<name>` (default `default`) picks the folder for `npm run dev` and `npm run build`. The build stops with the reasons when a brand is incomplete.
 
-- `brand.json` (shape: `brand/types.ts`): `name`, `shortName` (under the installed app's icon), `description`, `language`, `supportUrl` (a Help button in the app bar; `null` for none), `colors` (`statusBar` and `splash` for the installed app; `light` and `dark` theme colours, each a `#rrggbb` or its `main`/`light`/`dark` shades; `dark: null` keeps the app light on a device in dark mode, as the default brand does) and the `features` switches (see Feature switches). `language` sets the page's and the manifest's language tag; the app's own texts are English whatever it says.
+- `brand.json` (shape: `brand/types.ts`): `name`, `shortName` (under the installed app's icon), `description`, `language`, `supportUrl` (a Help button in the app bar; `null` for none), `colors` (`statusBar` and `splash` for the installed app; `light` and `dark` theme colours, each a `#rrggbb` or its `main`/`light`/`dark` shades; `dark: null` keeps the app light on a device in dark mode, as the default brand does), optional `maskableIcons` (`true`: Android may crop the logos to its icon shape, so they must fill the square and keep the picture inside the middle circle, 80 % of the width; without it Android puts them on a white plate) and the `features` switches (see Feature switches). `language` sets the page's and the manifest's language tag; the app's own texts are English whatever it says.
 - `public/`: `logo192.png`, `logo512.png` (PNG of exactly that size), `favicon.ico` and `robots.txt`, served from the site root as they are.
 
-`brand/sample/` exists only for the checks; it has every feature switched off. Code takes the name from `brand` in `src/brand.ts`; ESLint fails on a brand's name written in `src/`. Storage keys and the database name (`checkme…`) are the same in every brand.
+`brand/domako/` is the home brand (PLAN.md D17): every feature on, teal and amber, light and dark. Its icons come from `brand/domako/icon.svg`; after a change run `node scripts/make-icons.mjs domako` (needs the Chromium that `scripts/e2e.sh` installs) and commit the SVG with the files it writes. `brand/sample/` exists only for the checks; it has every feature switched off. Code takes the name from `brand` in `src/brand.ts`; ESLint fails on a brand's name written in `src/`. Storage keys and the database name (`checkme…`) are the same in every brand.
 
 ### Feature switches
 
@@ -46,7 +46,7 @@ The build does not contain the code of a switched-off feature: `vite` gets one c
 
 ### Ship a branded build
 
-1. Copy `brand/default/` to `brand/<name>/`. Edit `brand.json` and replace the files in `public/` (same names; the PNGs exactly 192x192 and 512x512, `favicon.ico`, `robots.txt`).
+1. Copy `brand/default/` to `brand/<name>/`. Edit `brand.json` and replace the files in `public/` (same names; the PNGs exactly 192x192 and 512x512, `favicon.ico`, `robots.txt`). From one SVG, `brand/<name>/icon.svg`, `node scripts/make-icons.mjs <name>` draws the three icon files.
 2. Set the switches. ESLint refuses a brand's `name` or `shortName` anywhere in `src/` text, so a brand named after an ordinary word can make `npm run lint` fail.
 3. Set `VITE_API_BASE` to this brand's Checkme API (`.env.production.local`), or to nothing when the API serves the same origin. It is one deployment per brand, with its own API and database.
 4. Check: `./scripts/check.sh`, then `BRAND=<name> ./scripts/e2e.sh`.
@@ -59,7 +59,7 @@ The build does not contain the code of a switched-off feature: `vite` gets one c
 
 ## Structure
 
-- `brand/` - the brands (see Brands); `brand.ts` reads and checks them at build time and fills `index.html`, the manifest and `src/brand.ts`. `src/theme.ts` makes the MUI theme from the brand's colours.
+- `brand/` - the brands (see Brands); `brand.ts` reads and checks them at build time and fills `index.html`, the manifest and `src/brand.ts`. `src/theme.ts` makes the MUI theme from the brand's colours. A brand with dark colours also gets clearer inventory tabs and darker dark-mode dialogs than plain MUI; `brand/contrast.test.ts` checks the home brand's contrasts.
 - `api/openapi-v2.json` - copy of the published contract (Checkme.API `docs/openapi-v2.json`); `check.sh` warns when the API repo's copy differs.
 - `src/api/` - `schema.ts` (generated, do not edit) and `client.ts`, the typed v2 client (openapi-fetch).
 - `src/store/` - `ListStore` interface the screens use; `applyOp` (local copy of the api-v2 op rules); `SyncedListStore`, the app's store: every action is an op applied locally and queued in IndexedDB (`localDb.ts`, database `checkme`), sent in order with retry and backoff, then the list catches up from `/changes` (`410`: full reload, outbox re-applied). `LiveUpdates` keeps the open list's event stream (`/events`) open: a newer `version` makes the store fetch changes; a failed stream reconnects with backoff (1 s .. 60 s, at once on `online`) and the store polls every 30 s until it delivers again. `MemoryListStore` backs component tests.

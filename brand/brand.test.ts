@@ -1,6 +1,6 @@
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
-import { brandNameFromEnv, brandNames, brandPlugin, brandProblems, loadBrand } from './brand.ts';
+import { brandManifest, brandNameFromEnv, brandNames, brandPlugin, brandProblems, loadBrand } from './brand.ts';
 
 describe('brand folders', () => {
   it.each(brandNames())('brand/%s is complete', (name) => {
@@ -11,7 +11,7 @@ describe('brand folders', () => {
     expect(brandNameFromEnv({})).toBe('default');
     expect(brandNameFromEnv({ BRAND: '' })).toBe('default');
     expect(brandNameFromEnv({ BRAND: 'sample' })).toBe('sample');
-    expect(() => loadBrand('nope')).toThrow('there is no folder brand/nope (brands: default, sample)');
+    expect(() => loadBrand('nope')).toThrow('there is no folder brand/nope (brands: default, domako, sample)');
     expect(() => loadBrand('../brand/sample')).toThrow('there is no folder');
   });
 
@@ -24,6 +24,7 @@ describe('brand folders', () => {
         name: ' ',
         language: 'not a tag',
         supportUrl: 'javascript:alert(1)',
+        maskableIcons: 'yes',
         colors: { ...sample.colors, splash: 'white', dark: { primary: { main: '#ffffff' }, secondary: '#000000' } },
         features: { inventory: 'no', scan: true, recognition: true, sections: true },
       }),
@@ -31,6 +32,7 @@ describe('brand folders', () => {
       'name must be a non-empty text',
       'language must be a language tag like en or pt-BR',
       'supportUrl must be an https: or mailto: address, or null',
+      'maskableIcons must be true or false',
       'colors.splash must be a colour like #1976d2',
       'colors.dark.primary.light must be a colour like #1976d2',
       'colors.dark.primary.dark must be a colour like #1976d2',
@@ -38,6 +40,12 @@ describe('brand folders', () => {
       'features.inventory must be true or false',
     ]);
     expect(brandProblems(null)).toContain('brand must be an object');
+  });
+
+  it('lets Android crop the icons only of a brand that says they are made for it', () => {
+    const purposes = (name: string) => brandManifest(loadBrand(name)).icons.map((icon) => icon.purpose);
+    expect(purposes('domako')).toEqual(['any maskable', 'any maskable']);
+    expect(purposes('default')).toEqual([undefined, undefined]);
   });
 
   it('escapes brand texts in index.html and refuses an unknown place', () => {
@@ -61,6 +69,7 @@ describe('lint rule against hard-coded product names', () => {
     'export const title = (n: number) => `Check-me: ${n}`;',
     'export const Title = () => <h1 title="Samplo Lists" />;',
     "export const title = 'Checkme lists';",
+    'export const Title = () => <h1>Domako</h1>;',
   ])('fails on %s', async (code) => {
     expect(await lint(code)).toContain('no-restricted-syntax');
   });

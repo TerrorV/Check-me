@@ -1,0 +1,15 @@
+{
+  "name": "Domako",
+  "shortName": "Domako",
+  "description": "Domako: shopping lists and stock for the home",
+  "language": "en",
+  "supportUrl": null,
+  "maskableIcons": true,
+  "colors": {
+    "statusBar": "#00695c",
+    "splash": "#fff8ee",
+    "light": { "primary": "#00695c", "secondary": "#b45309" },
+    "dark": { "primary": "#80cbc4", "secondary": "#ffb77c" }
+  },
+  "features": { "inventory": true, "scan": true, "recognition": true }
+}

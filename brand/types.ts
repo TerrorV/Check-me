@@ -28,6 +28,11 @@ export interface Brand {
   readonly language: string;
   /** `https:` or `mailto:` address behind the app bar's Help button; null shows no button. */
   readonly supportUrl: string | null;
+  /**
+   * True when the logos fill the square and keep their picture inside the middle circle (80 % of the width),
+   * so Android may crop them to its icon shape. Without it Android puts the logo on a white plate.
+   */
+  readonly maskableIcons?: boolean;
   readonly colors: {
     /** Browser and status bar around the installed app (`theme_color`). */
     readonly statusBar: string;
