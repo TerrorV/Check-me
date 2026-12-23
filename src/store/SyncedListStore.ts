@@ -4,13 +4,8 @@ import { brand } from '../brand';
 import { amountFields, applyOp, type ListState } from './applyOp';
 import type { ListRecord, LocalDb, OutboxRecord } from './localDb';
 import { applyChanges, fromList, unknownServerState, type ServerState } from './serverState';
+import { ok, sendOutbox, SyncLoop, type Log, type Outcome, type RetryOptions, type SetTimer } from './sync';
 import type { Amount, Item, ItemState, ListStore, ListView, Op, OpResult } from './types';
-
-export interface RetryOptions {
-  /** First retry delay; doubles per failed pass. */
-  readonly baseMs: number;
-  readonly maxMs: number;
-}
 
 export interface SyncedListStoreOptions {
   readonly api: CheckmeApi;
@@ -18,11 +13,11 @@ export interface SyncedListStoreOptions {
   readonly newId?: () => string;
   readonly now?: () => string;
   readonly retry?: RetryOptions;
-  /** Timer used for retries (tests record the delays). Returns a cancel function. */
-  readonly setTimer?: (run: () => void, ms: number) => () => void;
+  /** Timer used for retries (tests record the delays). */
+  readonly setTimer?: SetTimer;
   /** Where `online` events come from; null to ignore them. Defaults to `window`. */
   readonly connectivity?: EventTarget | null;
-  readonly log?: (message: string, detail?: unknown) => void;
+  readonly log?: Log;
 }
 
 export interface SyncStatus {
@@ -34,16 +29,10 @@ export interface SyncStatus {
   readonly retryInMs: number | null;
 }
 
-/** Most ops in one `POST /ops` (api-v2.md). */
-const maxBatch = 100;
-
 interface Entry extends ServerState {
   readonly id: string;
   readonly needsCreate: boolean;
 }
-
-type Outcome = { readonly ok: true } | ApiFailure;
-const ok: Outcome = { ok: true };
 
 function toRecord(entry: Entry): ListRecord {
   return {
@@ -96,10 +85,8 @@ export class SyncedListStore implements ListStore {
   private readonly api: CheckmeApi;
   private readonly newId: () => string;
   private readonly now: () => string;
-  private readonly retry: RetryOptions;
-  private readonly setTimer: (run: () => void, ms: number) => () => void;
-  private readonly connectivity: EventTarget | null;
-  private readonly log: (message: string, detail?: unknown) => void;
+  private readonly log: Log;
+  private readonly loop: SyncLoop;
   private readonly listeners = new Set<() => void>();
   private readonly lists = new Map<string, Entry>();
   private readonly ready: Promise<LocalDb>;
@@ -108,12 +95,6 @@ export class SyncedListStore implements ListStore {
   private currentId: string | null = null;
   private view: ListView | null = null;
   private viewState: ListState | null = null;
-  private running: Promise<void> | null = null;
-  private queued: Promise<void> | null = null;
-  private failures = 0;
-  private cancelRetry: (() => void) | null = null;
-  private retryInMs: number | null = null;
-  private closed = false;
   /** Highest version the server reported per list (live updates, CM-033); only the open list's counts. */
   private readonly reported = new Map<string, number>();
 
@@ -121,17 +102,25 @@ export class SyncedListStore implements ListStore {
     this.api = options.api;
     this.newId = options.newId ?? newId;
     this.now = options.now ?? (() => new Date().toISOString());
-    this.retry = options.retry ?? { baseMs: 1_000, maxMs: 60_000 };
-    this.setTimer =
-      options.setTimer ??
-      ((run, ms) => {
-        const timer = setTimeout(run, ms);
-        return () => clearTimeout(timer);
-      });
-    this.connectivity = options.connectivity === undefined ? window : options.connectivity;
     this.log = options.log ?? ((message, detail) => console.warn(`${brand.name}: ${message}`, detail ?? ''));
     this.ready = this.load(options.db);
-    this.connectivity?.addEventListener('online', this.onOnline);
+    this.loop = new SyncLoop({
+      targets: () => this.targets(),
+      syncOne: (id) => this.syncList(id),
+      afterPass: () => {
+        // A version reported during the pass that the pass did not reach. After a failed pass the
+        // scheduled retry catches up instead, so a dead server does not cause a busy loop.
+        // Once per report: a server that answers with an older version cannot start a loop.
+        if (this.behind()) {
+          this.reported.clear();
+          void this.sync();
+        }
+      },
+      log: this.log,
+      retry: options.retry,
+      setTimer: options.setTimer,
+      connectivity: options.connectivity,
+    });
     // On start: send whatever the outbox still holds, then catch up.
     void this.ready.then(() => this.sync());
   }
@@ -201,7 +190,7 @@ export class SyncedListStore implements ListStore {
   }
 
   status(): SyncStatus {
-    return { pendingOps: this.outbox.length, failures: this.failures, retryInMs: this.retryInMs };
+    return { pendingOps: this.outbox.length, failures: this.loop.failures, retryInMs: this.loop.retryInMs };
   }
 
   /**
@@ -211,11 +200,11 @@ export class SyncedListStore implements ListStore {
    * checks again.
    */
   onServerVersion(listId: string, version: number): void {
-    if (this.closed || !Number.isInteger(version)) {
+    if (this.loop.closed || !Number.isInteger(version)) {
       return;
     }
     this.reported.set(listId, Math.max(version, this.reported.get(listId) ?? -1));
-    if (this.running === null && this.queued === null && this.behind()) {
+    if (!this.loop.busy && this.behind()) {
       void this.sync();
     }
   }
@@ -230,44 +219,19 @@ export class SyncedListStore implements ListStore {
    * start, after every action, on `online`, on a poll tick and when the server reports a new version.
    */
   sync(): Promise<void> {
-    if (this.closed) {
-      return Promise.resolve();
-    }
-    if (this.queued !== null) {
-      return this.queued;
-    }
-    if (this.running !== null) {
-      const queued = this.running.then(() => {
-        this.queued = null;
-        return this.startPass();
-      });
-      this.queued = queued;
-      return queued;
-    }
-    return this.startPass();
+    return this.loop.sync();
   }
 
   /** Resolves when no sync pass is running or queued. */
-  async idle(): Promise<void> {
-    while (this.running !== null || this.queued !== null) {
-      await (this.queued ?? this.running);
-    }
+  idle(): Promise<void> {
+    return this.loop.idle();
   }
 
   /** Stops syncing and closes the database (a page unload, or a reload in tests). */
   async close(): Promise<void> {
-    this.closed = true;
-    this.connectivity?.removeEventListener('online', this.onOnline);
-    this.clearRetry();
-    await this.queued;
-    await this.running;
+    await this.loop.close();
     (await this.ready).close();
   }
-
-  private readonly onOnline = (): void => {
-    this.clearRetry();
-    void this.sync();
-  };
 
   private async load(db: LocalDb | Promise<LocalDb>): Promise<LocalDb> {
     const local = await db;
@@ -330,31 +294,9 @@ export class SyncedListStore implements ListStore {
     return this.view as ListView;
   }
 
-  private startPass(): Promise<void> {
-    const pass = this.pass()
-      .catch((error: unknown) => this.log('sync pass failed', error))
-      .finally(() => {
-        if (this.running === pass) {
-          this.running = null;
-        }
-        // A version reported during the pass that the pass did not reach. After a failed pass the
-        // scheduled retry catches up instead, so a dead server does not cause a busy loop.
-        // Once per report: a server that answers with an older version cannot start a loop.
-        if (this.running === null && this.queued === null && this.failures === 0 && this.behind()) {
-          this.reported.clear();
-          void this.sync();
-        }
-      });
-    this.running = pass;
-    return pass;
-  }
-
-  private async pass(): Promise<void> {
-    const db = await this.ready;
-    if (this.closed) {
-      return;
-    }
-    this.clearRetry();
+  /** The open list, lists with unsent changes, and lists the server does not have yet. */
+  private async targets(): Promise<Iterable<string>> {
+    await this.ready;
     const ids = new Set<string>();
     if (this.currentId !== null) {
       ids.add(this.currentId);
@@ -367,36 +309,11 @@ export class SyncedListStore implements ListStore {
         ids.add(entry.id);
       }
     }
-
-    let failed = false;
-    let retryAfterMs = 0;
-    for (const id of ids) {
-      let outcome: Outcome;
-      try {
-        outcome = await this.syncList(db, id);
-      } catch (error) {
-        this.log('sync failed', error);
-        outcome = { ok: false, status: 0 };
-      }
-      if (!outcome.ok) {
-        failed = true;
-        retryAfterMs = Math.max(retryAfterMs, outcome.retryAfterMs ?? 0);
-      }
-      if (this.closed) {
-        return;
-      }
-    }
-
-    if (!failed) {
-      this.failures = 0;
-    } else {
-      this.failures += 1;
-      const backoff = Math.min(this.retry.maxMs, this.retry.baseMs * 2 ** (this.failures - 1));
-      this.scheduleRetry(Math.max(backoff, retryAfterMs));
-    }
+    return ids;
   }
 
-  private async syncList(db: LocalDb, id: string): Promise<Outcome> {
+  private async syncList(id: string): Promise<Outcome> {
+    const db = await this.ready;
     // 1. A list made in this browser goes to the server first.
     const entry = this.lists.get(id);
     if (entry === undefined) {
@@ -410,51 +327,20 @@ export class SyncedListStore implements ListStore {
     }
 
     // 2. Send the outbox in order. An op is confirmed once the server answered for it.
-    const confirmed = new Set<string>();
-    let sendFailure: ApiFailure | null = null;
-    let limit = maxBatch;
-    let createdOnDemand = false;
-    for (;;) {
-      const batch = this.outbox.filter((r) => r.listId === id && !confirmed.has(r.opId)).slice(0, limit);
-      if (batch.length === 0) {
-        break;
+    // A list opened from a link the server does not know yet is created by its first op.
+    const { confirmed, results, failure } = await sendOutbox({
+      pending: () => this.outbox.filter((r) => r.listId === id),
+      post: (ops: readonly Op[]) => this.api.postOps(id, ops),
+      onUnknown: () => this.ensureCreated(db, id),
+      log: this.log,
+    });
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        this.log(`server rejected op ${result.opId}`, result.reason);
       }
-      const sent = await this.api.postOps(id, batch.map((r) => r.op));
-      if (sent.ok) {
-        for (const record of batch) {
-          confirmed.add(record.opId);
-        }
-        for (const result of sent.value.results) {
-          if (result.status === 'rejected') {
-            this.log(`server rejected op ${result.opId}`, result.reason);
-          }
-        }
-        continue;
-      }
-      if (sent.status === 404 && !createdOnDemand) {
-        // Opened from a link the server does not know yet: the first op creates the list.
-        createdOnDemand = true;
-        const created = await this.ensureCreated(db, id);
-        if (created.ok) {
-          continue;
-        }
-        sendFailure = created;
-        break;
-      }
-      if (sent.status === 400 || sent.status === 413) {
-        if (batch.length > 1) {
-          limit = 1; // find the op the server refuses
-          continue;
-        }
-        this.log(`server refused op ${batch[0].opId} (${sent.status}); dropping it`, batch[0].op);
-        confirmed.add(batch[0].opId);
-        continue;
-      }
-      sendFailure = sent;
-      break;
     }
-    if (sendFailure !== null && sendFailure.status === 0) {
-      return sendFailure; // offline: nothing to fetch either
+    if (failure !== null && failure.status === 0) {
+      return failure; // offline: nothing to fetch either
     }
 
     // 3. Catch up with the server, then drop the confirmed ops in the same transaction.
@@ -470,7 +356,7 @@ export class SyncedListStore implements ListStore {
     if (id === this.currentId) {
       this.refreshView();
     }
-    return sendFailure ?? ok;
+    return failure ?? ok;
   }
 
   /** `POST /lists` with our ID; `409` means it exists already, which is just as good. */
@@ -517,21 +403,5 @@ export class SyncedListStore implements ListStore {
     const reported = id === null ? undefined : this.reported.get(id);
     const entry = id === null ? undefined : this.lists.get(id);
     return reported !== undefined && entry !== undefined && reported > (entry.version ?? -1);
-  }
-
-  private scheduleRetry(ms: number): void {
-    this.clearRetry();
-    this.retryInMs = ms;
-    this.cancelRetry = this.setTimer(() => {
-      this.cancelRetry = null;
-      this.retryInMs = null;
-      void this.sync();
-    }, ms);
-  }
-
-  private clearRetry(): void {
-    this.cancelRetry?.();
-    this.cancelRetry = null;
-    this.retryInMs = null;
   }
 }

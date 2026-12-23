@@ -35,14 +35,14 @@ export interface LocalDb {
 const listsStore = 'lists';
 const outboxStore = 'outbox';
 
-function done(request: IDBRequest): Promise<void> {
+export function done(request: IDBRequest): Promise<void> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error);
   });
 }
 
-function finished(tx: IDBTransaction): Promise<void> {
+export function finished(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
@@ -50,7 +50,7 @@ function finished(tx: IDBTransaction): Promise<void> {
   });
 }
 
-function getAll<T>(tx: IDBTransaction, store: string): Promise<T[]> {
+export function getAll<T>(tx: IDBTransaction, store: string): Promise<T[]> {
   const request = tx.objectStore(store).getAll();
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result as T[]);
@@ -58,14 +58,11 @@ function getAll<T>(tx: IDBTransaction, store: string): Promise<T[]> {
   });
 }
 
-function openDatabase(factory: IDBFactory, name: string): Promise<IDBDatabase> {
+/** Opens version 1 of a database; `create` makes its object stores the first time. */
+export function openDatabase(factory: IDBFactory, name: string, create: (db: IDBDatabase) => void): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = factory.open(name, 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      db.createObjectStore(listsStore, { keyPath: 'id' });
-      db.createObjectStore(outboxStore, { keyPath: 'opId' });
-    };
+    request.onupgradeneeded = () => create(request.result);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(new Error(`IndexedDB "${name}" is blocked by another tab`));
@@ -148,7 +145,11 @@ export async function openLocalDb(
     return new MemoryLocalDb();
   }
   try {
-    return new IndexedLocalDb(await openDatabase(factory, name));
+    const db = await openDatabase(factory, name, (created) => {
+      created.createObjectStore(listsStore, { keyPath: 'id' });
+      created.createObjectStore(outboxStore, { keyPath: 'opId' });
+    });
+    return new IndexedLocalDb(db);
   } catch (error) {
     onFallback(error);
     return new MemoryLocalDb();

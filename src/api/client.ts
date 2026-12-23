@@ -41,12 +41,12 @@ export function retryAfterMs(header: string | null, now = Date.now()): number | 
   return Number.isNaN(at) ? undefined : Math.max(0, at - now);
 }
 
-function failure(response: Response): ApiFailure {
+export function failure(response: Response): ApiFailure {
   const wait = retryAfterMs(response.headers.get('Retry-After'));
   return wait === undefined ? { ok: false, status: response.status } : { ok: false, status: response.status, retryAfterMs: wait };
 }
 
-async function call<T>(request: () => Promise<{ data?: T; response: Response }>): Promise<ApiResult<T>> {
+export async function call<T>(request: () => Promise<{ data?: T; response: Response }>): Promise<ApiResult<T>> {
   let result: { data?: T; response: Response };
   try {
     result = await request();

@@ -58,6 +58,7 @@ const featureParts = {
   inventory: { chunks: [/InventorySection-.*\.js$/], texts: ['X-Api-Key', 'checkme.inventory.settings', '#/inventory'] },
   scan: { chunks: [/fallbackDetector-.*\.js$/, /zxing_reader-.*\.wasm$/], texts: ['checkme.knownBarcodes'] },
   recognition: { chunks: [/PhotoDialog-.*\.js$/], texts: [] },
+  stores: { chunks: [/StoresSection-.*\.js$/], texts: ['checkme-stores', '/api/v2/stores', '#/stores'] },
 };
 
 // Every language is a chunk of its own with the texts of the features that are on: src/i18n/<feature>/<language>.ts.
@@ -81,9 +82,15 @@ for (const language of languages) {
       problems.push(`language-${language} has no "${text}"`);
     }
   }
-  for (const feature of Object.keys(featureParts)) {
-    // A single word can be part of another text.
-    for (const text of (await catalogueTexts(feature, language)).filter((x) => plain(x) && x.includes(' ') && !core.includes(x))) {
+  const features = Object.keys(featureParts);
+  const used = new Set(core);
+  for (const feature of features.filter((x) => brand.features[x])) {
+    (await catalogueTexts(feature, language)).forEach((text) => used.add(text));
+  }
+  for (const feature of features) {
+    // A single word can be part of another text, and two features can have the same one ("Try again").
+    const wanted = (text) => plain(text) && text.includes(' ') && (brand.features[feature] || !used.has(text));
+    for (const text of (await catalogueTexts(feature, language)).filter(wanted)) {
       if (brand.features[feature] ? !chunk.includes(text) : scripts.some((script) => script.includes(text))) {
         problems.push(`${feature} is ${brand.features[feature] ? 'on, but there is no' : 'off, but there is a'} text "${text}" (${language})`);
       }

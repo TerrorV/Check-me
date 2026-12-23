@@ -6,7 +6,7 @@ import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
 // end-to-end check with `BRAND=<name> scripts/e2e.sh`; BRAND=sample is a plain checklist.
 
 const brand = loadBrand(brandNameFromEnv());
-const { inventory, scan, recognition } = brand.features;
+const { inventory, scan, recognition, stores } = brand.features;
 /** An InventoryService a browser still remembers; nothing listens there. */
 const inventoryOrigin = 'http://127.0.0.1:9';
 
@@ -24,18 +24,21 @@ test('a switched-off feature has no button, no route and no requested file', asy
   await expect(page.getByLabel('Add or search')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Inventory' })).toHaveCount(inventory ? 1 : 0);
   await expect(page.getByRole('button', { name: 'Scan to tick off' })).toHaveCount(scan ? 1 : 0);
+  await expect(page.getByRole('button', { name: 'Stores' })).toHaveCount(stores ? 1 : 0);
   if (!recognition) {
     await expect(page.getByRole('button', { name: 'Tick off from a photo' })).toHaveCount(0);
   }
 
-  if (!inventory) {
-    for (const route of ['#/inventory', '#/inventory/settings']) {
-      // A fresh start on the old address opens the last list.
-      await page.goto(`/${route}`);
-      await page.reload();
-      await expect(page).toHaveURL(new RegExp(`${listHash}$`));
-      await expect(page.getByLabel('Add or search')).toBeVisible();
-    }
+  const routes = [
+    ...(inventory ? [] : ['#/inventory', '#/inventory/settings']),
+    ...(stores ? [] : ['#/stores', '#/s/254aff23-20dd-4438-a07c-1569d28eb70e']),
+  ];
+  for (const route of routes) {
+    // A fresh start on the old address opens the last list.
+    await page.goto(`/${route}`);
+    await page.reload();
+    await expect(page).toHaveURL(new RegExp(`${listHash}$`));
+    await expect(page.getByLabel('Add or search')).toBeVisible();
   }
 
   // What the page asked for, and what the service worker keeps for offline starts.
@@ -53,6 +56,7 @@ test('a switched-off feature has no button, no route and no requested file', asy
     ...(inventory ? [] : [/InventorySection/, new RegExp(`^${inventoryOrigin}`)]),
     ...(scan ? [] : [/fallbackDetector/, /zxing/]),
     ...(recognition ? [] : [/PhotoDialog/]),
+    ...(stores ? [] : [/StoresSection/, /\/api\/v2\/stores/]),
   ];
   for (const pattern of absent) {
     expect(files.filter((url) => pattern.test(url))).toEqual([]);

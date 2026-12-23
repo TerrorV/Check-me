@@ -7,6 +7,7 @@ import type { texts as inventory } from './inventory/en';
 import type { Language } from './languages';
 import type { texts as recognition } from './recognition/en';
 import type { texts as scan } from './scan/en';
+import type { texts as stores } from './stores/en';
 
 /** A text that depends on `count`, by the plural categories of Intl.PluralRules; a category left out uses `other`. */
 export interface Plural {
@@ -21,7 +22,7 @@ export interface Plural {
 /** What a catalogue in another language must have to match the English one. */
 export type Translation<English> = { readonly [Key in keyof English]: English[Key] extends string ? string : Plural };
 
-export type Messages = typeof core & typeof scan & typeof recognition & typeof inventory;
+export type Messages = typeof core & typeof scan & typeof recognition & typeof inventory & typeof stores;
 
 /** What a language's chunk holds (language-<code>.ts). */
 export interface LanguagePack {

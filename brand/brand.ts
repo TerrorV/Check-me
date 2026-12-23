@@ -96,8 +96,8 @@ export function brandProblems(value: unknown): string[] {
     palette(colors.dark, 'colors.dark');
   }
 
-  const features = object(brand.features, 'features', ['inventory', 'scan', 'recognition']);
-  for (const key of ['inventory', 'scan', 'recognition']) {
+  const features = object(brand.features, 'features', ['inventory', 'scan', 'recognition', 'stores']);
+  for (const key of ['inventory', 'scan', 'recognition', 'stores']) {
     if (typeof features[key] !== 'boolean') {
       problems.push(`features.${key} must be true or false`);
     }
@@ -192,6 +192,7 @@ export function brandPlugin(name: string, brand: Brand): Plugin {
         __FEATURE_INVENTORY__: JSON.stringify(brand.features.inventory),
         __FEATURE_SCAN__: JSON.stringify(brand.features.scan),
         __FEATURE_RECOGNITION__: JSON.stringify(brand.features.recognition),
+        __FEATURE_STORES__: JSON.stringify(brand.features.stores),
       },
     }),
     transformIndexHtml: {

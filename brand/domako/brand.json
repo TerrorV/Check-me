@@ -11,5 +11,5 @@
     "light": { "primary": "#00695c", "secondary": "#b45309" },
     "dark": { "primary": "#80cbc4", "secondary": "#ffb77c" }
   },
-  "features": { "inventory": true, "scan": true, "recognition": true }
+  "features": { "inventory": true, "scan": true, "recognition": true, "stores": true }
 }

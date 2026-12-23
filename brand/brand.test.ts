@@ -26,7 +26,7 @@ describe('brand folders', () => {
         supportUrl: 'javascript:alert(1)',
         maskableIcons: 'yes',
         colors: { ...sample.colors, splash: 'white', dark: { primary: { main: '#ffffff' }, secondary: '#000000' } },
-        features: { inventory: 'no', scan: true, recognition: true, sections: true },
+        features: { inventory: 'no', scan: true, recognition: true, stores: true, sections: true },
       }),
     ).toEqual([
       'name must be a non-empty text',

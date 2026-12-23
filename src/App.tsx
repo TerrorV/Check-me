@@ -12,6 +12,7 @@ import FolderOpenRounded from '@mui/icons-material/FolderOpenRounded';
 import HelpOutlineRounded from '@mui/icons-material/HelpOutlineRounded';
 import Inventory2Rounded from '@mui/icons-material/Inventory2Rounded';
 import PlaylistAddRounded from '@mui/icons-material/PlaylistAddRounded';
+import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
 import { brand } from './brand';
 import { useTexts } from './i18n/context';
 import { LanguageMenu } from './i18n/LanguageMenu';
@@ -27,11 +28,16 @@ import type { AppUpdates } from './pwa/appUpdates';
 import { UpdatePrompt } from './pwa/UpdatePrompt';
 import { ListStoreProvider, useListStore, useOpenList } from './store/StoreContext';
 import type { ListStore } from './store/types';
+import { storesHash, storesPageFromHash } from './stores/route';
+import type { SyncedStores } from './stores/SyncedStores';
 import { createBrandTheme } from './theme';
 
 // The inventory screens are their own chunk: the shopping list does not load them (the service worker still precaches it).
 const InventorySection = __FEATURE_INVENTORY__
   ? lazy(() => import('./inventory/InventorySection').then((module) => ({ default: module.InventorySection })))
+  : null;
+const StoresSection = __FEATURE_STORES__
+  ? lazy(() => import('./stores/StoresSection').then((module) => ({ default: module.StoresSection })))
   : null;
 
 function subscribeToHash(onChange: () => void): () => void {
@@ -45,7 +51,7 @@ function useLocationHash(): string {
 
 /**
  * The location hash `#/l/{id}` names the open list. Without one, the last list is opened,
- * or a new list is created, and the hash is set to match. While an inventory page is shown
+ * or a new list is created, and the hash is set to match. While an inventory or stores page is shown
  * (`active` false) no list is opened or created.
  */
 function useListFromLocation(store: ListStore, active: boolean): void {
@@ -85,15 +91,29 @@ function useListFromLocation(store: ListStore, active: boolean): void {
   }, [store, active]);
 }
 
-function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySettings) => InventoryApi }) {
+function Loading({ label }: { readonly label: string }) {
+  return (
+    <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+      <CircularProgress aria-label={label} />
+    </Box>
+  );
+}
+
+interface ShellProps {
+  readonly inventoryApi: (settings: InventorySettings) => InventoryApi;
+  readonly stores: SyncedStores | undefined;
+}
+
+function Shell({ inventoryApi, stores }: ShellProps) {
   const store = useListStore();
   const list = useOpenList();
   const { t } = useTexts();
   const [openDialog, setOpenDialog] = useState(false);
   const hash = useLocationHash();
-  // Without the inventory section its routes are unknown hashes like any other.
+  // Without a feature its routes are unknown hashes like any other.
   const inventoryPage = __FEATURE_INVENTORY__ ? inventoryPageFromHash(hash) : null;
-  useListFromLocation(store, inventoryPage === null);
+  const storesPage = __FEATURE_STORES__ && stores !== undefined ? storesPageFromHash(hash) : null;
+  useListFromLocation(store, inventoryPage === null && storesPage === null);
 
   const listId = list?.id;
   useEffect(() => {
@@ -107,23 +127,22 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
     window.location.hash = listHash(created.id);
   };
 
+  const backToList = (): void => {
+    const id = listId ?? readLastListId();
+    window.location.hash = id === null ? '' : listHash(id);
+  };
+
   if (InventorySection !== null && inventoryPage !== null) {
     return (
-      <Suspense
-        fallback={
-          <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-            <CircularProgress aria-label={t('inventory.opening')} />
-          </Box>
-        }
-      >
-        <InventorySection
-          page={inventoryPage}
-          apiFor={inventoryApi}
-          onLeave={() => {
-            const id = listId ?? readLastListId();
-            window.location.hash = id === null ? '' : listHash(id);
-          }}
-        />
+      <Suspense fallback={<Loading label={t('inventory.opening')} />}>
+        <InventorySection page={inventoryPage} apiFor={inventoryApi} onLeave={backToList} />
+      </Suspense>
+    );
+  }
+  if (StoresSection !== null && stores !== undefined && storesPage !== null) {
+    return (
+      <Suspense fallback={<Loading label={t('stores.opening')} />}>
+        <StoresSection page={storesPage} stores={stores} onLeave={backToList} />
       </Suspense>
     );
   }
@@ -145,6 +164,11 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
               <Inventory2Rounded />
             </IconButton>
           )}
+          {__FEATURE_STORES__ && stores !== undefined && (
+            <IconButton color="inherit" aria-label={t('stores.open')} onClick={() => (window.location.hash = storesHash)}>
+              <StorefrontRounded />
+            </IconButton>
+          )}
           <LanguageMenu />
           <IconButton color="inherit" aria-label={t('app.openList')} onClick={() => setOpenDialog(true)}>
             <FolderOpenRounded />
@@ -156,9 +180,7 @@ function Shell({ inventoryApi }: { readonly inventoryApi: (settings: InventorySe
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
         {list === null ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-            <CircularProgress aria-label={t('app.openingList')} />
-          </Box>
+          <Loading label={t('app.openingList')} />
         ) : (
           <ListScreen key={list.id} list={list} inventoryApi={inventoryApi} />
         )}
@@ -195,6 +217,8 @@ interface AppProps {
   readonly updates?: AppUpdates;
   /** Makes the InventoryService client from the saved settings; tests pass a fake. */
   readonly inventoryApi?: (settings: InventorySettings) => InventoryApi;
+  /** The stores this device knows; without them the app has no stores section. */
+  readonly stores?: SyncedStores;
 }
 
 const defaultInventoryApi = (settings: InventorySettings): InventoryApi => {
@@ -204,12 +228,12 @@ const defaultInventoryApi = (settings: InventorySettings): InventoryApi => {
   return createInventoryApi(settings);
 };
 
-export default function App({ store, updates, inventoryApi = defaultInventoryApi }: AppProps) {
+export default function App({ store, updates, inventoryApi = defaultInventoryApi, stores }: AppProps) {
   return (
     <LanguageProvider>
       <BrandTheme>
         <ListStoreProvider store={store}>
-          <Shell inventoryApi={inventoryApi} />
+          <Shell inventoryApi={inventoryApi} stores={stores} />
           {updates !== undefined && <UpdatePrompt updates={updates} />}
         </ListStoreProvider>
       </BrandTheme>

@@ -16,6 +16,8 @@ export interface BrandFeatures {
   readonly scan: boolean;
   /** Photo recognition; needs `inventory`. */
   readonly recognition: boolean;
+  /** Stores with their sections (`#/stores`). */
+  readonly stores: boolean;
 }
 
 export interface Brand {

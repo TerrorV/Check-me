@@ -11,6 +11,7 @@ declare const __BRAND__: import('../brand/types').Brand;
 declare const __FEATURE_INVENTORY__: boolean;
 declare const __FEATURE_SCAN__: boolean;
 declare const __FEATURE_RECOGNITION__: boolean;
+declare const __FEATURE_STORES__: boolean;
 
 interface ImportMetaEnv {
   /** Origin of the Checkme API, e.g. https://localhost:5001. Empty means same origin. */

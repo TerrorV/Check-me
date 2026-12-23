@@ -13,5 +13,5 @@
     },
     "dark": null
   },
-  "features": { "inventory": true, "scan": true, "recognition": true }
+  "features": { "inventory": true, "scan": true, "recognition": true, "stores": true }
 }

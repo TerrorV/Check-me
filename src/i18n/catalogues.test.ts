@@ -10,7 +10,7 @@ type Catalogue = Readonly<Record<string, string | Plural>>;
 
 const files = import.meta.glob<Catalogue>('./*/*.ts', { eager: true, import: 'texts' });
 const catalogue = (feature: string, language: Language): Catalogue => files[`./${feature}/${language}.ts`];
-const features = ['core', 'inventory', 'recognition', 'scan'];
+const features = ['core', 'inventory', 'recognition', 'scan', 'stores'];
 
 const placeholders = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 const forms = (message: string | Plural): string[] => (typeof message === 'string' ? [message] : Object.values(message));

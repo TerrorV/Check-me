@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryListStore } from './store/MemoryListStore';
 import { FakeInventoryApi, stockItem } from './test/fakeInventory';
+import { FakeCheckmeServer } from './test/fakeServer';
+import { device } from './test/storesSetup';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
 
@@ -11,13 +13,15 @@ interface Switches {
   readonly inventory?: boolean;
   readonly scan?: boolean;
   readonly recognition?: boolean;
+  readonly stores?: boolean;
 }
 
 /** The app as a build with these switches has it, with InventoryService configured in this browser. */
-async function renderApp({ inventory = true, scan = true, recognition = true }: Switches, hash = `#/l/${listId}`) {
+async function renderApp({ inventory = true, scan = true, recognition = true, stores = true }: Switches, hash = `#/l/${listId}`) {
   vi.stubGlobal('__FEATURE_INVENTORY__', inventory);
   vi.stubGlobal('__FEATURE_SCAN__', scan);
   vi.stubGlobal('__FEATURE_RECOGNITION__', recognition);
+  vi.stubGlobal('__FEATURE_STORES__', stores);
   vi.resetModules();
   const { default: App } = await import('./App');
   localStorage.setItem('checkme.inventory.settings', JSON.stringify({ baseUrl: 'https://inventory.example', apiKey: 'k' }));
@@ -25,7 +29,8 @@ async function renderApp({ inventory = true, scan = true, recognition = true }: 
   window.history.replaceState(null, '', `/${hash}`);
   const fake = new FakeInventoryApi({ items: [stockItem(1, 'Milk')], capabilities: { recognition: true } });
   const inventoryApi = vi.fn(() => fake);
-  render(<App store={new MemoryListStore({ lists: [{ id: listId, items: [] }] })} inventoryApi={inventoryApi} />);
+  const store = new MemoryListStore({ lists: [{ id: listId, items: [] }] });
+  render(<App store={store} inventoryApi={inventoryApi} stores={device(new FakeCheckmeServer()).start()} />);
   await screen.findByLabelText('Add or search');
   return { inventoryApi };
 }
@@ -38,16 +43,18 @@ afterEach(() => {
 });
 
 describe('feature switches', () => {
-  it('with everything on, shows the inventory, scan and photo buttons', async () => {
+  it('with everything on, shows the inventory, stores, scan and photo buttons', async () => {
     await renderApp({});
     expect(await screen.findByRole('button', { name: 'Tick off from a photo' })).toBeInTheDocument();
     expect(button('Inventory')).toBeInTheDocument();
+    expect(button('Stores')).toBeInTheDocument();
     expect(button('Scan to tick off')).toBeInTheDocument();
   });
 
   it('with everything off, is a plain checklist that never calls InventoryService', async () => {
-    const { inventoryApi } = await renderApp({ inventory: false, scan: false, recognition: false });
+    const { inventoryApi } = await renderApp({ inventory: false, scan: false, recognition: false, stores: false });
     expect(button('Inventory')).not.toBeInTheDocument();
+    expect(button('Stores')).not.toBeInTheDocument();
     expect(button('Scan to tick off')).not.toBeInTheDocument();
     expect(button('Tick off from a photo')).not.toBeInTheDocument();
     expect(button('Open list')).toBeInTheDocument();
@@ -61,6 +68,11 @@ describe('feature switches', () => {
       expect(window.location.hash).toBe(`#/l/${listId}`);
     },
   );
+
+  it.each(['#/stores', `#/s/${listId}`])('without the stores, %s opens the last list', async (hash) => {
+    await renderApp({ stores: false }, hash);
+    expect(window.location.hash).toBe(`#/l/${listId}`);
+  });
 
   it('switches recognition off without asking InventoryService', async () => {
     const { inventoryApi } = await renderApp({ recognition: false });

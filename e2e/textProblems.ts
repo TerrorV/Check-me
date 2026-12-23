@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 /** What is wrong with the texts on screen: cut off by a box around them, or over another text. */
 export function textProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const root = [...document.querySelectorAll('[role="dialog"]')].at(-1) ?? document.body;
+    const root = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].at(-1) ?? document.body;
     const texts: { text: string; parent: Element; boxes: DOMRect[] }[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {

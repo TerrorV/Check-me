@@ -84,10 +84,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/stores/{storeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetStore"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/stores/{storeId}/ops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PostStoreOps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BoxDto: {
+            /** Format: int32 */
+            x: number;
+            /** Format: int32 */
+            y: number;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            height: number;
+        };
+        CellDto: {
+            /** Format: int32 */
+            x: number;
+            /** Format: int32 */
+            y: number;
+        };
         ChangeDto: {
             changeId: string;
             /** Format: int32 */
@@ -107,6 +171,11 @@ export interface components {
         CreateListRequest: {
             /** Format: uuid */
             id?: string;
+        };
+        CreateStoreRequest: {
+            /** Format: uuid */
+            id?: string;
+            name: string;
         };
         HttpValidationProblemDetails: {
             type?: null | string;
@@ -139,6 +208,13 @@ export interface components {
             /** Format: int32 */
             version: number;
             items: components["schemas"]["ItemDto"][];
+        };
+        MapDto: {
+            /** Format: int32 */
+            columns: number;
+            /** Format: int32 */
+            rows: number;
+            entrance?: components["schemas"]["CellDto"];
         };
         OpDto: {
             /** Format: uuid */
@@ -173,6 +249,12 @@ export interface components {
         OpStatus: "applied" | "duplicate" | "merged" | "noop" | "rejected";
         /** @enum {unknown} */
         OpType: "add" | "rename" | "setState" | "setQuantity" | "remove" | "setBarcode";
+        PlacementDto: {
+            name: string;
+            barcode?: string;
+            /** Format: uuid */
+            sectionId: string;
+        };
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -181,6 +263,53 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        SectionDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            box?: components["schemas"]["BoxDto"];
+        };
+        StoreDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            version: number;
+            name: string;
+            sections: components["schemas"]["SectionDto"][];
+            placements: components["schemas"]["PlacementDto"][];
+            map?: components["schemas"]["MapDto"];
+        };
+        StoreOpDto: {
+            /** Format: uuid */
+            opId: string;
+            type: components["schemas"]["StoreOpType"];
+            /** Format: uuid */
+            sectionId?: string;
+            name?: string;
+            /** Format: uuid */
+            beforeSectionId?: string;
+            barcode?: string;
+            map?: components["schemas"]["MapDto"];
+            box?: components["schemas"]["BoxDto"];
+        };
+        StoreOpResultDto: {
+            /** Format: uuid */
+            opId: string;
+            status: components["schemas"]["StoreOpStatus"];
+            reason?: string;
+        };
+        StoreOpsRequest: {
+            ops: components["schemas"]["StoreOpDto"][];
+        };
+        StoreOpsResponse: {
+            /** Format: int32 */
+            version: number;
+            results: components["schemas"]["StoreOpResultDto"][];
+        };
+        /** @enum {unknown} */
+        StoreOpStatus: "applied" | "duplicate" | "noop" | "rejected";
+        /** @enum {unknown} */
+        StoreOpType: "renameStore" | "addSection" | "renameSection" | "moveSection" | "removeSection" | "place" | "unplace" | "setMap" | "setBox";
         /** @enum {unknown} */
         Unit: "pcs" | "g" | "kg" | "ml" | "l";
     };
@@ -436,6 +565,181 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit for this client exceeded; see Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request body larger than 256 KB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit for this client exceeded; see Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetStore: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-None-Match"?: string;
+            };
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description The store's version in double quotes. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreDto"];
+                };
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    /** @description The store's version in double quotes. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit for this client exceeded; see Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PostStoreOps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreOpsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreOpsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request body larger than 256 KB. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

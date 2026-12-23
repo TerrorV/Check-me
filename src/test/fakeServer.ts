@@ -1,4 +1,4 @@
-// In-memory Checkme v2 API (docs/api-v2.md in Checkme.API) behind a fetch function, for store tests.
+// In-memory Checkme v2 API (docs/api-v2.md and stores-v2.md in Checkme.API) behind a fetch function, for store tests.
 // Op rules come from applyOp, the same copy the client uses; the server adds opId dedupe, the
 // change log with `410`, switches to go offline, fail calls or lose responses, and a fake event
 // stream (`connectStream`) that sends `version` on connect and after every change.
@@ -6,6 +6,9 @@ import type { ChangeDto, ListDto, OpDto, OpResultDto } from '../api/client';
 import type { EventStream } from '../store/LiveUpdates';
 import { applyOp, emptyListState, type ListState } from '../store/applyOp';
 import type { Item, Op } from '../store/types';
+import type { StoreOpResultDto } from '../stores/api';
+import { applyStoreChange } from '../stores/applyStoreChange';
+import type { Placement, StoreChange, StoreContent, StoreOp } from '../stores/types';
 
 interface ServerList {
   state: ListState;
@@ -13,6 +16,12 @@ interface ServerList {
   /** Changes up to this version were trimmed from the log. */
   trimmedThrough: number;
   results: Map<string, OpResultDto>;
+}
+
+interface ServerStore {
+  version: number;
+  content: StoreContent;
+  readonly results: Map<string, StoreOpResultDto>;
 }
 
 interface Fault {
@@ -27,6 +36,8 @@ export interface RecordedCall {
   readonly method: string;
   readonly path: string;
   readonly body?: unknown;
+  /** The `If-None-Match` header, when there was one. */
+  readonly ifNoneMatch?: string;
 }
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
@@ -92,12 +103,17 @@ function changeKind(op: Op, before: Item | undefined, after: Item): ChangeDto['k
   }
 }
 
+export function sectionId(n: number): string {
+  return `5ec70000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+}
+
 export class FakeCheckmeServer {
   readonly baseUrl = 'http://checkme.test';
   /** False: every call fails like a dropped connection. */
   online = true;
   readonly requests: RecordedCall[] = [];
   private readonly lists = new Map<string, ServerList>();
+  private readonly stores = new Map<string, ServerStore>();
   private readonly faults: Fault[] = [];
   private readonly lost: { method: string; path: RegExp; remaining: number }[] = [];
   private clock = Date.parse('2026-12-13T12:00:00.000Z');
@@ -179,6 +195,25 @@ export class FakeCheckmeServer {
     return this.lists.get(listId)?.state.version ?? -1;
   }
 
+  /** A store (shop) on the server, e.g. made by another device; its sections get the IDs `sectionId(1)`, `sectionId(2)`, … */
+  seedStore(storeId: string, name: string, sections: readonly string[] = [], placements: readonly Placement[] = []): void {
+    const content: StoreContent = { name, sections: sections.map((x, i) => ({ id: sectionId(i + 1), name: x })), placements };
+    this.stores.set(storeId, { version: sections.length + placements.length, content, results: new Map() });
+  }
+
+  /** Another device changes a store. */
+  changeStore(storeId: string, change: StoreChange): StoreOpResultDto {
+    return this.applyToStore(this.stores.get(storeId) as ServerStore, { opId: crypto.randomUUID(), ...change });
+  }
+
+  deleteStore(storeId: string): void {
+    this.stores.delete(storeId);
+  }
+
+  storeContent(storeId: string): StoreContent | undefined {
+    return this.stores.get(storeId)?.content;
+  }
+
   /** Drops the whole change log, so older `since` values get `410`. */
   trimLog(listId: string): void {
     const list = this.lists.get(listId);
@@ -206,7 +241,13 @@ export class FakeCheckmeServer {
     const url = new URL(input.url);
     const text = await input.text();
     const body: unknown = text === '' ? undefined : JSON.parse(text);
-    const call: RecordedCall = { method: input.method, path: `${url.pathname}${url.search}`, body };
+    const ifNoneMatch = input.headers.get('If-None-Match');
+    const call: RecordedCall = {
+      method: input.method,
+      path: `${url.pathname}${url.search}`,
+      body,
+      ...(ifNoneMatch !== null && { ifNoneMatch }),
+    };
     if (!this.online) {
       throw new TypeError('Failed to fetch');
     }
@@ -216,7 +257,7 @@ export class FakeCheckmeServer {
       fault.remaining -= 1;
       return problem(fault.status, 'injected', fault.retryAfter === undefined ? {} : { 'Retry-After': fault.retryAfter });
     }
-    const response = this.handle(call.method, url, body);
+    const response = url.pathname.startsWith('/api/v2/stores') ? this.handleStore(call) : this.handle(call.method, url, body);
     const lost = this.lost.find((l) => l.remaining > 0 && l.method === call.method && l.path.test(call.path));
     if (lost !== undefined) {
       lost.remaining -= 1;
@@ -268,6 +309,44 @@ export class FakeCheckmeServer {
       return json(200, { version: list.state.version, changes: list.changes.filter((c) => c.version > since) });
     }
     return problem(405, 'Method Not Allowed');
+  }
+
+  private handleStore({ method, path, body, ifNoneMatch }: RecordedCall): Response {
+    const [id, action] = path.split('/').slice(4); // '', api, v2, stores, {id}, ops
+    if (id === undefined && method === 'POST') {
+      const { id: newStoreId, name } = body as { id: string; name: string };
+      if (this.stores.has(newStoreId)) {
+        return problem(409, 'Conflict');
+      }
+      this.seedStore(newStoreId, name);
+      return json(201, { id: newStoreId, version: 0, name, sections: [], placements: [] });
+    }
+    const store = this.stores.get(id);
+    if (store === undefined) {
+      return problem(404, 'Not Found');
+    }
+    if (action === 'ops' && method === 'POST') {
+      const { ops } = body as { ops: StoreOp[] };
+      const results = ops.map((op) => this.applyToStore(store, op));
+      return json(200, { version: store.version, results });
+    }
+    const etag = `"${store.version}"`;
+    return ifNoneMatch === etag
+      ? new Response(null, { status: 304, headers: { ETag: etag } })
+      : json(200, { id, version: store.version, ...store.content }, { ETag: etag });
+  }
+
+  private applyToStore(store: ServerStore, op: StoreOp): StoreOpResultDto {
+    const seen = store.results.get(op.opId);
+    if (seen !== undefined) {
+      return { ...seen, status: 'duplicate' };
+    }
+    const { store: content, result } = applyStoreChange(store.content, op);
+    store.version += content === store.content ? 0 : 1;
+    store.content = content;
+    const dto: StoreOpResultDto = { opId: op.opId, ...result };
+    store.results.set(op.opId, dto);
+    return dto;
   }
 
   /** After a write that changed the list, like the real server: `version` to its open streams. */
