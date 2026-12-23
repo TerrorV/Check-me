@@ -78,6 +78,12 @@ describe('t', () => {
     expect(t('list.doneCount', { count: 1_000_000 })).toBe('Tachados (1.000.000)');
   });
 
+  it('ends a sentence with one full stop when its last word is an abbreviation', async () => {
+    const { t } = await loadLanguage('bg');
+    expect(t('inventory.deduction.short', { available: '1 бр.', required: '2 бр.' })).toBe('Не стига: има 1 бр., а трябва 2 бр.');
+    expect(t('inventory.deduction.short', { available: '1 л', required: '2 л' })).toBe('Не стига: има 1 л, а трябва 2 л.');
+  });
+
   it('does not compile with an unknown key or without its parameters', async () => {
     const { t } = await loadLanguage('en');
     const wrong = () => [

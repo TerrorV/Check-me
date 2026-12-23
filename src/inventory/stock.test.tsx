@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
@@ -24,6 +24,7 @@ function movement(id: number, extra: Partial<StockMovement>): StockMovement {
     enteredQuantity: 0,
     enteredUnit: 'l',
     reason: 'intake',
+    sourceRef: null,
     note: null,
     createdAt: '2026-12-14T08:00:00Z',
     amountAfter: 0,
@@ -65,6 +66,9 @@ async function openItem(user: ReturnType<typeof userEvent.setup>, name: string):
   await user.click(within(itemList()).getByRole('button', { name: new RegExp(`^${name}`) }));
   return view(name);
 }
+
+// Loaded on first use by the app; here already, so that no test waits for it on a busy machine.
+beforeAll(() => import('./InventorySection'));
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
@@ -217,7 +221,7 @@ describe('stock item', () => {
     await user.type(within(region).getByLabelText('Quantity'), '1');
     await user.click(within(region).getByRole('button', { name: 'Record' }));
 
-    expect(await within(region).findByRole('alert')).toHaveTextContent('Milk cannot be measured in pcs. Use ml, l.');
+    expect(await within(region).findByRole('alert')).toHaveTextContent('Milk cannot be measured in pcs. Use ml or l.');
     expect(buttons(region, 'Unit')).toEqual(['ml', 'l']);
     expect(pressed(region, 'Unit')).toEqual(['ml']);
     expect(within(region).getByLabelText('In stock')).toHaveTextContent('2 l');

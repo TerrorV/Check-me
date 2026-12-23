@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
@@ -45,6 +45,9 @@ const pressedMode = (region: HTMLElement) =>
   modeButtons(region)
     .filter((b) => b.getAttribute('aria-pressed') === 'true')
     .map((b) => b.textContent);
+
+// Loaded on first use by the app; here already, so that no test waits for it on a busy machine.
+beforeAll(() => import('./InventorySection'));
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
@@ -124,7 +127,7 @@ describe('reorder suggestions', () => {
     await user.click(press(await findCard('Milk'), 'Add to shopping list'));
 
     expect(await status()).toHaveTextContent(
-      'Milk: Not on the shopping list yet: the shopping list could not be reached. InventoryService tries again on its next round.',
+      'Milk is not on the shopping list yet: the shopping list could not be reached. InventoryService tries again on its next round.',
     );
     expect(titles(section('Waiting for the shopping list'))).toEqual(['Milk']);
     expect(store.getList()?.items).toEqual([]);
@@ -335,9 +338,12 @@ describe('reorder settings on an item', () => {
     await user.clear(threshold(form));
     await user.type(threshold(form), '0');
     await user.click(within(form).getByRole('button', { name: 'Save reorder' }));
-    expect(
-      await within(form).findByText('Reorder threshold must be non-negative with at most three decimal places.'),
-    ).toBeInTheDocument();
+    expect(await within(form).findByText('That did not work: InventoryService answered with error 400.')).toBeVisible();
+    const detail = within(form).getByText('Reorder threshold must be non-negative with at most three decimal places.');
+    expect(detail).not.toBeVisible();
+    await user.click(within(form).getByText('Details'));
+    expect(detail).toBeVisible();
+    expect(detail).toHaveAttribute('lang', 'en');
   });
 
   it('suggests the item on the Reorder tab once a threshold puts it at or below', async () => {

@@ -11,18 +11,13 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
-import { parseAmount } from '../screens/amount';
+import type { Texts } from '../i18n/messages';
+import { parseAmount, quantityText } from '../screens/amount';
 import type { Unit } from '../store/types';
-import {
-  describeFailure,
-  type ConsumptionLine,
-  type ConsumptionProposal,
-  type InventoryApi,
-  type InventoryFailure,
-  type Shortfall,
-  type StockItem,
-} from './client';
-import { formatQuantity, formatStock, formatWhen, kindLabels } from './stockFormat';
+import type { ConsumptionLine, ConsumptionProposal, InventoryApi, InventoryFailure, Shortfall, StockItem } from './client';
+import { describeFailure, describeUnitRefusal, type Problem } from './failures';
+import { ProblemAlert } from './ProblemAlert';
+import { formatQuantity, formatWhen, proposalTitle, unitText } from './stockFormat';
 
 /** A line as the form shows it: the quantity as typed. */
 interface Draft {
@@ -31,8 +26,8 @@ interface Draft {
   readonly unit: string;
 }
 
-function draftsOf(proposal: ConsumptionProposal): Draft[] {
-  return proposal.lines.map((line) => ({ itemId: line.itemId, quantity: String(line.quantity), unit: line.unit }));
+function draftsOf(proposal: ConsumptionProposal, texts: Texts): Draft[] {
+  return proposal.lines.map((line) => ({ itemId: line.itemId, quantity: quantityText(line, texts), unit: line.unit }));
 }
 
 interface ProposalCardProps {
@@ -54,23 +49,24 @@ interface ProposalCardProps {
  * confirming); Confirm uses the stock up, all lines or none, and a 409 shows every short line; Reject drops it.
  */
 export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, onAllowedUnits }: ProposalCardProps) {
-  const { t } = useTexts();
-  const [drafts, setDrafts] = useState<Draft[]>(() => draftsOf(proposal));
+  const texts = useTexts();
+  const { t } = texts;
+  const [drafts, setDrafts] = useState<Draft[]>(() => draftsOf(proposal, texts));
   const [quantityErrors, setQuantityErrors] = useState<ReadonlyMap<number, string>>(new Map());
   const [unitErrors, setUnitErrors] = useState<ReadonlyMap<number, string>>(new Map());
   /** Short lines of the last confirm, by line index. */
   const [shortfalls, setShortfalls] = useState<ReadonlyMap<number, Shortfall>>(new Map());
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Problem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const nameOf = (itemId: number): string => items.get(itemId)?.name ?? `Item ${itemId}`;
-  const title = proposal.note ?? `${kindLabels[proposal.kind]} deduction`;
+  const nameOf = (itemId: number): string => items.get(itemId)?.name ?? t('inventory.itemNumber', { id: String(itemId) });
+  const title = proposalTitle(proposal, texts);
   const titleId = `proposal-${proposal.id}-title`;
 
   const dirty = drafts.some((draft, index) => {
     const line = proposal.lines[index];
-    return draft.unit !== line.unit || draft.quantity.trim() !== String(line.quantity);
+    return draft.unit !== line.unit || draft.quantity.trim() !== quantityText(line, texts);
   });
 
   const edit = (index: number, change: Partial<Draft>): void => {
@@ -94,7 +90,7 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
       if (!parsed.ok) {
         errors.set(index, t(parsed.error));
       } else if (parsed.amount === null) {
-        errors.set(index, 'Enter the quantity.');
+        errors.set(index, t('inventory.quantityMissing'));
       } else {
         lines.push({ itemId: draft.itemId, quantity: parsed.amount.quantity, unit: draft.unit });
       }
@@ -106,12 +102,17 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
   /** Shows why a call failed; `lines` are the lines it sent or confirmed (with the server's ids for a confirm). */
   const fail = (result: InventoryFailure, lines: readonly (ConsumptionLine & { readonly id?: number })[]): void => {
     if (result.status === 404) {
-      onGone(proposal, `“${title}” is no longer in InventoryService.`);
+      onGone(proposal, t('inventory.deduction.gone', { title }));
       return;
     }
     if (result.status === 409 && result.code === 'proposal-decided') {
-      const status = result.proposalStatus ?? 'decided';
-      onGone(proposal, `“${title}” was already ${status} elsewhere.`);
+      const key =
+        result.proposalStatus === 'confirmed'
+          ? 'inventory.deduction.wasConfirmed'
+          : result.proposalStatus === 'rejected'
+            ? 'inventory.deduction.wasRejected'
+            : 'inventory.deduction.wasDecided';
+      onGone(proposal, t(key, { title }));
       return;
     }
     if (result.status === 409 && result.code === 'insufficient-stock' && result.shortfalls !== undefined) {
@@ -124,12 +125,11 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
             .filter((pair): pair is readonly [number, Shortfall] => pair[0] !== undefined),
         ),
       );
-      const count = result.shortfalls.length;
-      setError(`Not enough stock for ${count} ${count === 1 ? 'line' : 'lines'}. Nothing was used.`);
+      setError({ text: t('inventory.deduction.shortLines', { count: result.shortfalls.length }) });
       return;
     }
     if (result.status === 409 && result.code === 'proposal-empty') {
-      setError('This deduction has no lines left: their items were deleted. Reject it.');
+      setError({ text: t('inventory.deduction.noLines') });
       return;
     }
     if (result.status === 422 && result.unit !== undefined) {
@@ -141,15 +141,11 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
         if (accepted.length > 0) {
           onAllowedUnits(itemId, accepted);
         }
-        const message =
-          accepted.length > 0
-            ? `${nameOf(itemId)} cannot be measured in ${refused}. Use ${accepted.join(', ')}.`
-            : `${nameOf(itemId)} cannot be measured in ${refused}.`;
-        setUnitErrors(new Map([[at[0], message]]));
+        setUnitErrors(new Map([[at[0], describeUnitRefusal(nameOf(itemId), refused, accepted, texts)]]));
         return;
       }
     }
-    setError(describeFailure(result));
+    setError(describeFailure(result, texts));
   };
 
   /** Saves the drafts; the proposal with its new line ids, or null after showing why not. */
@@ -160,7 +156,7 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
       return null;
     }
     onChange(result.value);
-    setDrafts(draftsOf(result.value));
+    setDrafts(draftsOf(result.value, texts));
     return result.value;
   };
 
@@ -181,7 +177,7 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
     const saved = await save(lines);
     setBusy(false);
     if (saved !== null) {
-      setNotice('Changes saved.');
+      setNotice(t('inventory.deduction.saved'));
     }
   };
 
@@ -204,8 +200,8 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
       fail(result, current.lines);
       return;
     }
-    const used = current.lines.map((line) => `${nameOf(line.itemId)} ${formatQuantity(line.quantity, line.unit)}`).join(', ');
-    onDone(result.value, `Confirmed “${title}”. Used ${used}.`);
+    const used = current.lines.map((line) => `${nameOf(line.itemId)} ${formatQuantity(line.quantity, line.unit, texts)}`).join(', ');
+    onDone(result.value, t('inventory.deduction.confirmed', { title, items: used }));
   };
 
   const reject = async (): Promise<void> => {
@@ -217,7 +213,7 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
       fail(result, proposal.lines);
       return;
     }
-    onDone(result.value, `Rejected “${title}”. No stock was used.`);
+    onDone(result.value, t('inventory.deduction.rejected', { title }));
   };
 
   return (
@@ -229,7 +225,7 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
               {title}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              {kindLabels[proposal.kind]} · {formatWhen(proposal.createdAt)}
+              {t(`inventory.deduction.${proposal.kind}`)} · {formatWhen(proposal.createdAt, texts)}
             </Typography>
           </Box>
           {drafts.map((draft, index) => {
@@ -246,14 +242,14 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
                   {name}
                   {item !== undefined && (
                     <Typography component="span" variant="body2" color="text.secondary">
-                      {` · ${formatStock(item.amount, item.baseUnit)} in stock`}
+                      {` · ${t('inventory.deduction.inStock', { amount: formatQuantity(item.amount, item.baseUnit, texts) })}`}
                     </Typography>
                   )}
                 </Typography>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', flexWrap: 'wrap', rowGap: 1 }}>
                   <TextField
                     size="small"
-                    label="Quantity"
+                    label={t('amount.quantity')}
                     autoComplete="off"
                     value={draft.quantity}
                     onChange={(e) => edit(index, { quantity: e.target.value })}
@@ -265,7 +261,7 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
                   <ToggleButtonGroup
                     exclusive
                     size="small"
-                    aria-label="Unit"
+                    aria-label={t('amount.unit')}
                     value={draft.unit}
                     onChange={(_, value: string | null) => {
                       if (value !== null) {
@@ -275,7 +271,7 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
                   >
                     {options.map((u) => (
                       <ToggleButton key={u} value={u} sx={{ textTransform: 'none', px: 1.5 }}>
-                        {u}
+                        {unitText(u, 2, texts)}
                       </ToggleButton>
                     ))}
                   </ToggleButtonGroup>
@@ -287,13 +283,16 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
                 )}
                 {shortfall !== undefined && (
                   <Typography variant="body2" color="error">
-                    {`Short: ${formatQuantity(shortfall.available, shortfall.baseUnit)} in stock, this takes ${formatQuantity(shortfall.required, shortfall.baseUnit)}.`}
+                    {t('inventory.deduction.short', {
+                      available: formatQuantity(shortfall.available, shortfall.baseUnit, texts),
+                      required: formatQuantity(shortfall.required, shortfall.baseUnit, texts),
+                    })}
                   </Typography>
                 )}
               </Stack>
             );
           })}
-          {error !== null && <Alert severity="error">{error}</Alert>}
+          {error !== null && <ProblemAlert problem={error} />}
           {notice !== null && (
             <Alert severity="success" role="status" onClose={() => setNotice(null)}>
               {notice}
@@ -301,15 +300,15 @@ export function ProposalCard({ proposal, items, api, onChange, onDone, onGone, o
           )}
         </Stack>
       </CardContent>
-      <CardActions sx={{ justifyContent: 'flex-end', flexWrap: 'wrap', px: 2, pb: 2 }}>
+      <CardActions sx={{ justifyContent: 'flex-end', flexWrap: 'wrap', rowGap: 1, px: 2, pb: 2 }}>
         <Button color="inherit" disabled={busy} onClick={() => void reject()}>
-          Reject
+          {t('inventory.deduction.reject')}
         </Button>
         <Button variant="outlined" disabled={busy || !dirty} onClick={() => void saveChanges()}>
-          Save changes
+          {t('inventory.deduction.save')}
         </Button>
         <Button variant="contained" disabled={busy} onClick={() => void confirm()}>
-          Confirm
+          {t('inventory.deduction.confirm')}
         </Button>
       </CardActions>
     </Card>

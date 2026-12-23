@@ -1,6 +1,6 @@
 // Runs the repo's own ESLint configuration, so this also checks which folders the rule covers.
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const eslint = new ESLint();
 
@@ -8,6 +8,9 @@ async function hardCoded(jsx: string, filePath = 'src/screens/Probe.tsx'): Promi
   const [result] = await eslint.lintText(`export const Probe = ({ t, x }: any) => ${jsx};\n`, { filePath });
   return result.messages.filter((message) => message.ruleId === 'local/no-hard-coded-text').map((message) => message.message);
 }
+
+// The first run loads the configuration and its plugins, which can take longer than one test may.
+beforeAll(() => hardCoded('null'), 60_000);
 
 describe('no-hard-coded-text', () => {
   it.each([
@@ -38,9 +41,9 @@ describe('no-hard-coded-text', () => {
     expect(await hardCoded(jsx)).toEqual([]);
   });
 
-  it('covers the converted folders and not their tests', async () => {
+  it('covers all of src/ and not the tests', async () => {
     const text = '<p>Text</p>';
-    for (const file of ['src/App.tsx', 'src/i18n/Probe.tsx', 'src/pwa/Probe.tsx', 'src/scan/Probe.tsx', 'src/screens/Probe.tsx']) {
+    for (const file of ['src/App.tsx', 'src/i18n/Probe.tsx', 'src/inventory/Probe.tsx', 'src/photo/Probe.tsx', 'src/new/part/Probe.tsx']) {
       expect(await hardCoded(text, file), file).toHaveLength(1);
     }
     expect(await hardCoded(text, 'src/screens/probe.test.tsx')).toEqual([]);

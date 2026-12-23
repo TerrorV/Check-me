@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
@@ -10,15 +9,10 @@ import { useTexts } from '../i18n/context';
 import type { Unit } from '../store/types';
 import { parseAmount } from '../screens/amount';
 import { newId } from '../store/newId';
-import {
-  describeFailure,
-  type InventoryApi,
-  type MovementReason,
-  type MovementRequest,
-  type StockItem,
-  type StockMovement,
-} from './client';
-import { formatChange, formatStock, reasonLabels } from './stockFormat';
+import type { InventoryApi, MovementReason, MovementRequest, StockItem, StockMovement } from './client';
+import { describeFailure, describeShortStock, describeUnitRefusal, type Problem } from './failures';
+import { ProblemAlert } from './ProblemAlert';
+import { formatChange, formatQuantity, unitText } from './stockFormat';
 
 const reasons: readonly MovementReason[] = ['consumption', 'sale', 'intake', 'correction'];
 const noteLimit = 500;
@@ -47,7 +41,8 @@ function defaultUnit(item: StockItem, reason: MovementReason): Unit {
 
 /** Records one stock movement: reason, quantity, unit from the item's `allowedUnits`, an optional note. */
 export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, onGone }: MovementFormProps) {
-  const { t } = useTexts();
+  const texts = useTexts();
+  const { t } = texts;
   const [reason, setReason] = useState<MovementReason>('consumption');
   /** Correction only: add to or take from the stock. */
   const [direction, setDirection] = useState<'add' | 'remove'>('remove');
@@ -56,7 +51,7 @@ export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, 
   const [note, setNote] = useState('');
   const [quantityError, setQuantityError] = useState<string | null>(null);
   const [unitError, setUnitError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   /** The key of the last unanswered or failed attempt, reused when the same movement is sent again. */
   const [attempt, setAttempt] = useState<{ readonly key: string; readonly body: string } | null>(null);
@@ -71,7 +66,7 @@ export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, 
     setError(null);
     setUnitError(null);
     const parsed = parseAmount(quantity, shownUnit);
-    const quantityProblem = !parsed.ok ? t(parsed.error) : parsed.amount === null ? 'Enter the quantity.' : null;
+    const quantityProblem = !parsed.ok ? t(parsed.error) : parsed.amount === null ? t('inventory.quantityMissing') : null;
     setQuantityError(quantityProblem);
     if (!parsed.ok || parsed.amount === null) {
       return;
@@ -96,7 +91,12 @@ export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, 
       setNote('');
       onRecorded(
         result.value,
-        `${reasonLabels[reason]} ${formatChange(request.quantity, shownUnit)} of ${item.name}. Now ${formatStock(result.value.amountAfter, item.baseUnit)}.`,
+        t('inventory.movement.done', {
+          reason: t(`inventory.movement.${reason}`),
+          change: formatChange(request.quantity, shownUnit, texts),
+          name: item.name,
+          stock: formatQuantity(result.value.amountAfter, item.baseUnit, texts),
+        }),
       );
       return;
     }
@@ -109,42 +109,33 @@ export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, 
       if (accepted.length > 0) {
         onAllowedUnits(accepted);
       }
-      setUnitError(
-        accepted.length > 0
-          ? `${item.name} cannot be measured in ${shownUnit}. Use ${accepted.join(', ')}.`
-          : describeFailure(result),
-      );
+      setUnitError(describeUnitRefusal(item.name, shownUnit, accepted, texts));
       return;
     }
     if (result.status === 409 && result.code === 'insufficient-stock') {
-      const baseUnit = result.baseUnit ?? item.baseUnit;
       if (result.available !== undefined) {
         onAmount(result.available);
       }
-      setError(
-        result.available !== undefined && result.required !== undefined
-          ? `Not enough ${item.name}: ${formatStock(result.available, baseUnit)} in stock, this takes ${formatStock(result.required, baseUnit)}.`
-          : `Not enough ${item.name} in stock.`,
-      );
+      setError({ text: describeShortStock(item.name, item.baseUnit, result, texts) });
       return;
     }
     if (result.status === 409) {
       // The key was used for another movement: the next try gets a new one.
       setAttempt(null);
     }
-    setError(describeFailure(result));
+    setError(describeFailure(result, texts));
   };
 
   return (
     <form onSubmit={(e) => void submit(e)} noValidate aria-labelledby={titleId}>
       <Stack spacing={2}>
         <Typography id={titleId} variant="subtitle1" component="h3">
-          Record a movement
+          {t('inventory.movement.title')}
         </Typography>
         <ToggleButtonGroup
           exclusive
           size="small"
-          aria-label="Reason"
+          aria-label={t('inventory.movement.reason')}
           value={reason}
           onChange={(_, value: MovementReason | null) => {
             if (value !== null) {
@@ -156,7 +147,7 @@ export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, 
         >
           {reasons.map((r) => (
             <ToggleButton key={r} value={r} sx={{ textTransform: 'none' }}>
-              {reasonLabels[r]}
+              {t(`inventory.movement.${r}`)}
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
@@ -164,7 +155,7 @@ export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, 
           <ToggleButtonGroup
             exclusive
             size="small"
-            aria-label="Correction"
+            aria-label={t('inventory.movement.correction')}
             value={direction}
             onChange={(_, value: 'add' | 'remove' | null) => {
               if (value !== null) {
@@ -173,17 +164,17 @@ export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, 
             }}
           >
             <ToggleButton value="add" sx={{ textTransform: 'none' }}>
-              Add
+              {t('inventory.movement.add')}
             </ToggleButton>
             <ToggleButton value="remove" sx={{ textTransform: 'none' }}>
-              Remove
+              {t('inventory.movement.remove')}
             </ToggleButton>
           </ToggleButtonGroup>
         )}
         <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', flexWrap: 'wrap', rowGap: 1 }}>
           <TextField
             size="small"
-            label="Quantity"
+            label={t('amount.quantity')}
             autoComplete="off"
             value={quantity}
             onChange={(e) => {
@@ -191,14 +182,14 @@ export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, 
               setQuantityError(null);
             }}
             error={quantityError !== null}
-            helperText={quantityError ?? (adds ? 'Added to stock' : 'Taken from stock')}
+            helperText={quantityError ?? t(adds ? 'inventory.movement.adds' : 'inventory.movement.takes')}
             sx={{ width: '9rem' }}
             slotProps={{ htmlInput: { inputMode: 'decimal', maxLength: 13 } }}
           />
           <ToggleButtonGroup
             exclusive
             size="small"
-            aria-label="Unit"
+            aria-label={t('amount.unit')}
             value={shownUnit}
             onChange={(_, value: Unit | null) => {
               if (value !== null) {
@@ -209,7 +200,7 @@ export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, 
           >
             {item.allowedUnits.map((u) => (
               <ToggleButton key={u} value={u} sx={{ textTransform: 'none', px: 1.5 }}>
-                {u}
+                {unitText(u, 2, texts)}
               </ToggleButton>
             ))}
           </ToggleButtonGroup>
@@ -221,16 +212,16 @@ export function MovementForm({ item, api, onRecorded, onAllowedUnits, onAmount, 
         )}
         <TextField
           size="small"
-          label="Note (optional)"
+          label={t('inventory.movement.note')}
           autoComplete="off"
           value={note}
           onChange={(e) => setNote(e.target.value)}
           slotProps={{ htmlInput: { maxLength: noteLimit } }}
         />
-        {error !== null && <Alert severity="error">{error}</Alert>}
+        {error !== null && <ProblemAlert problem={error} />}
         <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
           <Button type="submit" variant="contained" disabled={busy}>
-            Record
+            {t('inventory.movement.submit')}
           </Button>
         </Stack>
       </Stack>

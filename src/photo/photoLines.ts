@@ -35,7 +35,8 @@ export interface ReadyLine {
 }
 
 export interface LineErrors {
-  readonly name?: string;
+  /** No name, or a name another confirmed line has too. */
+  readonly name?: 'missing' | 'twice';
   readonly amount?: AmountError;
 }
 
@@ -120,7 +121,7 @@ export function checkLines(
     const name = target?.name ?? normalizeName(line.name);
     const amount = parseAmount(line.quantity, line.unit);
     const nameError =
-      name === '' ? 'Enter a name.' : ready.some((other) => sameName(other.name, name)) ? `“${name}” is ticked twice here.` : undefined;
+      name === '' ? 'missing' : ready.some((other) => sameName(other.name, name)) ? 'twice' : undefined;
     if (nameError !== undefined || !amount.ok) {
       errors.set(line.key, {
         ...(nameError !== undefined && { name: nameError }),

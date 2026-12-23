@@ -1,43 +1,52 @@
-// Display helpers for stock amounts and movements. English words and the browser's number format until CM-077.
-import type { Unit } from '../store/types';
-import type { ConsumptionKind, MovementReason } from './client';
+// Display helpers for stock amounts, movements and deductions, in the active language.
+import type { Texts } from '../i18n/messages';
+import { unitWord } from '../screens/amount';
+import { isUnit, type ConsumptionProposal, type StockMovement } from './client';
 
-/** "2 l", "1,250 g". */
-export function formatStock(quantity: number, unit: Unit): string {
-  return formatQuantity(quantity, unit);
+/** The unit's word after `count` of it; a unit this client has no word for stays as InventoryService sends it. */
+export function unitText(unit: string, count: number, texts: Texts): string {
+  return isUnit(unit) ? unitWord(unit, count, texts) : unit;
+}
+
+/** "250 ml", "1.5 kg": any unit InventoryService sends; none for ''. */
+export function formatQuantity(quantity: number, unit: string, texts: Texts): string {
+  const number = texts.formatNumber(quantity);
+  return unit === '' ? number : `${number} ${unitText(unit, quantity, texts)}`;
 }
 
 /** "+2 l", "−250 g": a movement as entered. */
-export function formatChange(quantity: number, unit: Unit | null): string {
-  const magnitude = formatQuantity(Math.abs(quantity), unit ?? '');
-  return `${quantity < 0 ? '−' : '+'}${magnitude}`;
+export function formatChange(quantity: number, unit: string | null, texts: Texts): string {
+  return `${quantity < 0 ? '−' : '+'}${formatQuantity(Math.abs(quantity), unit ?? '', texts)}`;
 }
 
-export const reasonLabels: Record<MovementReason, string> = {
-  consumption: 'Used',
-  sale: 'Sold',
-  intake: 'Added',
-  correction: 'Correction',
-};
+/** "ml or l": units to choose from. */
+export function unitChoice(units: readonly string[], texts: Texts): string {
+  return texts.formatChoice(units.map((unit) => unitText(unit, 2, texts)));
+}
 
-export const kindLabels: Record<ConsumptionKind, string> = {
-  sale: 'Sale',
-  recipe: 'Recipe',
-  manual: 'Manual',
-};
-
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-
-/** The movement's time in the browser's locale, or the raw text when it does not parse. */
-export function formatWhen(iso: string): string {
+/** The time as the language writes it, or the raw text when it does not parse. */
+export function formatWhen(iso: string, texts: Texts): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : dateFormat.format(date);
+  return Number.isNaN(date.getTime()) ? iso : texts.formatDateTime(date);
 }
 
-const quantityFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
+/** The note InventoryService itself writes on a deduction made from a recipe (RecipesService.ProposeAsync). */
+const recipeNote = /^(.+) for (\d{1,9}) servings?$/;
 
-/** "250 ml", "1.5 kg": any unit InventoryService sends, including ones this client has no type for. */
-export function formatQuantity(quantity: number, unit: string): string {
-  const number = quantityFormat.format(quantity);
-  return unit === '' ? number : `${number} ${unit}`;
+function recipeTitle(note: string, { t }: Texts): string {
+  const [, name, servings] = recipeNote.exec(note) ?? [];
+  return name === undefined ? note : t('inventory.recipe.deduction', { name, count: Number(servings) });
+}
+
+/** What a deduction is called: its note, else its kind. */
+export function proposalTitle({ kind, note }: Pick<ConsumptionProposal, 'kind' | 'note'>, texts: Texts): string {
+  if (note === null) {
+    return texts.t(`inventory.deduction.title.${kind}`);
+  }
+  return kind === 'recipe' ? recipeTitle(note, texts) : note;
+}
+
+/** A movement's note; a confirmed deduction passed its own on. */
+export function movementNote({ note, sourceRef }: Pick<StockMovement, 'note' | 'sourceRef'>, texts: Texts): string | null {
+  return note !== null && sourceRef?.startsWith('consumption:') === true ? recipeTitle(note, texts) : note;
 }

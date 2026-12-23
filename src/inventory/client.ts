@@ -34,6 +34,8 @@ export interface StockMovement {
   readonly enteredQuantity: number;
   readonly enteredUnit: Unit | null;
   readonly reason: MovementReason;
+  /** Where it came from: `consumption:<proposal id>` for a confirmed deduction; null when entered by hand. */
+  readonly sourceRef: string | null;
   readonly note: string | null;
   readonly createdAt: string;
   /** The item's amount after this movement, in its base unit. */
@@ -177,7 +179,7 @@ export interface InventoryFailure {
   readonly allowedUnits?: readonly Unit[];
   /** 409: the entry's status on the server. */
   readonly entryStatus?: IntakeStatus;
-  /** 409 of a movement: `insufficient-stock` or `idempotency-key-conflict`. */
+  /** 409: which conflict it is, such as `insufficient-stock`, `idempotency-key-conflict` or `barcode-taken`. */
   readonly code?: string;
   /** 409 insufficient-stock: stock on hand and what the movement takes, in `baseUnit`. */
   readonly available?: number;
@@ -189,6 +191,9 @@ export interface InventoryFailure {
   readonly shortfalls?: readonly Shortfall[];
   /** 422: the unit that was refused. */
   readonly unit?: string;
+  /** 409 barcode-taken: the barcode and the item it belongs to. */
+  readonly barcode?: string;
+  readonly itemName?: string;
   /** 409 of a reorder suggestion: its status and whether it is still open. */
   readonly suggestionStatus?: ReorderSuggestionStatus;
   readonly isOpen?: boolean;
@@ -343,6 +348,7 @@ function toMovement(movement: Schemas['StockMovement']): StockMovement {
     enteredQuantity: movement.enteredQuantity ?? 0,
     enteredUnit: isUnit(movement.enteredUnit) ? movement.enteredUnit : null,
     reason: movement.reason ?? 'correction',
+    sourceRef: text(movement.sourceRef) ?? null,
     note: text(movement.note) ?? null,
     createdAt: movement.createdAt ?? '',
     amountAfter: movement.amountAfter ?? 0,
@@ -432,6 +438,8 @@ export function failureFrom(status: number, body: unknown): InventoryFailure {
     ...(proposalStatus !== undefined && { proposalStatus }),
     ...(shortfalls !== undefined && shortfalls.length > 0 && { shortfalls }),
     ...(text(problem.unit) !== undefined && { unit: text(problem.unit) }),
+    ...(text(problem.barcode) !== undefined && { barcode: text(problem.barcode) }),
+    ...(text(problem.itemName) !== undefined && { itemName: text(problem.itemName) }),
     ...(suggestionStatus !== undefined && { suggestionStatus }),
     ...(typeof problem.isOpen === 'boolean' && { isOpen: problem.isOpen }),
   };
@@ -612,15 +620,4 @@ export function createInventoryApi(
       );
     },
   };
-}
-
-/** One sentence for the user about a failed call. */
-export function describeFailure(failure: InventoryFailure): string {
-  if (failure.status === 0) {
-    return 'Could not reach InventoryService. Check the address, and that it allows this page (CORS).';
-  }
-  if (failure.status === 401) {
-    return 'InventoryService refused the API key. Check the settings.';
-  }
-  return failure.detail ?? failure.title ?? `InventoryService answered ${failure.status}.`;
 }

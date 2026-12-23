@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
@@ -53,6 +53,9 @@ const pressedUnit = (region: HTMLElement) =>
     .getAllByRole('button')
     .filter((b) => b.getAttribute('aria-pressed') === 'true')
     .map((b) => b.textContent);
+
+// Loaded on first use by the app; here already, so that no test waits for it on a busy machine.
+beforeAll(() => import('./InventorySection'));
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
@@ -353,7 +356,7 @@ describe('put away', () => {
     await user.click(within(unitGroup(region)).getByRole('button', { name: 'pcs' }));
     await user.click(within(region).getByRole('button', { name: 'Put away' }));
 
-    expect(await within(region).findByRole('alert')).toHaveTextContent('Milk cannot be measured in pcs. Use ml, l.');
+    expect(await within(region).findByRole('alert')).toHaveTextContent('Milk cannot be measured in pcs. Use ml or l.');
     expect(unitButtons(region)).toEqual(['ml', 'l']);
     expect(pressedUnit(region)).toEqual(['l']);
     expect(api.assigned).toEqual([]);

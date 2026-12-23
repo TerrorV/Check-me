@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardActions from '@mui/material/CardActions';
@@ -7,10 +6,13 @@ import CardContent from '@mui/material/CardContent';
 import Collapse from '@mui/material/Collapse';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
-import { describeFailure, type InventoryApi, type ReorderSuggestion, type StockItem } from './client';
+import { useTexts } from '../i18n/context';
+import type { InventoryApi, InventoryFailure, ReorderSuggestion, StockItem } from './client';
+import { describeFailure, type Problem } from './failures';
+import { ProblemAlert } from './ProblemAlert';
 import { ReorderSettingsForm } from './ReorderSettingsForm';
-import { queuedReason } from './reorderFormat';
-import { formatQuantity, formatStock } from './stockFormat';
+import { queuedMessage, queuedReason } from './reorderFormat';
+import { formatQuantity } from './stockFormat';
 
 interface SuggestionCardProps {
   readonly suggestion: ReorderSuggestion;
@@ -29,27 +31,32 @@ interface SuggestionCardProps {
 
 /** One item that ran low: add it to the shopping list, dismiss it, or change its threshold and mode. */
 export function SuggestionCard({ suggestion, item, api, onChange, onGone, onSettings, onItemGone }: SuggestionCardProps) {
+  const texts = useTexts();
+  const { t } = texts;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Problem | null>(null);
   const [editing, setEditing] = useState(false);
   const { name, status } = suggestion;
   const titleId = `suggestion-${suggestion.id}-title`;
 
   /** A 404 or 409: the suggestion is no longer what this card shows. */
-  const conflict = (result: Extract<Awaited<ReturnType<InventoryApi['acceptReorderSuggestion']>>, { ok: false }>): boolean => {
+  const conflict = (result: InventoryFailure): boolean => {
     if (result.status === 404) {
-      onGone(suggestion, `The suggestion for ${name} is no longer in InventoryService.`);
+      onGone(suggestion, t('inventory.reorder.gone', { name }));
       return true;
     }
     if (result.status !== 409) {
       return false;
     }
     if (result.suggestionStatus === 'pushed') {
-      onChange({ ...suggestion, status: 'pushed', lastPushError: null }, { severity: 'info', text: `${name} is already on the shopping list.` });
+      onChange(
+        { ...suggestion, status: 'pushed', lastPushError: null },
+        { severity: 'info', text: t('inventory.reorder.alreadyAdded', { name }) },
+      );
     } else if (result.suggestionStatus === 'dismissed') {
-      onGone(suggestion, `${name} was dismissed elsewhere.`);
+      onGone(suggestion, t('inventory.reorder.wasDismissed', { name }));
     } else {
-      onGone(suggestion, `${name} is back above its reorder threshold. Nothing to reorder.`);
+      onGone(suggestion, t('inventory.reorder.closed', { name }));
     }
     return true;
   };
@@ -62,19 +69,14 @@ export function SuggestionCard({ suggestion, item, api, onChange, onGone, onSett
     if (result.ok) {
       const answered = result.value;
       if (answered.status === 'pushed') {
-        onChange(answered, { severity: 'success', text: `${name} is on the shopping list.` });
-      } else if (answered.lastPushError !== null) {
-        onChange(answered, { severity: 'info', text: `${name}: ${queuedReason(answered)}` });
+        onChange(answered, { severity: 'success', text: t('inventory.reorder.added', { name }) });
       } else {
-        onChange(answered, {
-          severity: 'info',
-          text: `${name} is queued for the shopping list. InventoryService adds it once its shopping list is set up.`,
-        });
+        onChange(answered, { severity: 'info', text: queuedMessage(answered, texts) });
       }
       return;
     }
     if (!conflict(result)) {
-      setError(describeFailure(result));
+      setError(describeFailure(result, texts));
     }
   };
 
@@ -84,15 +86,18 @@ export function SuggestionCard({ suggestion, item, api, onChange, onGone, onSett
     const result = await api.dismissReorderSuggestion(suggestion.id);
     setBusy(false);
     if (result.ok) {
-      onGone(suggestion, `Dismissed ${name}. It is suggested again after its stock goes back above the threshold and drops again.`);
+      onGone(suggestion, t('inventory.reorder.dismissed', { name }));
       return;
     }
     if (!conflict(result)) {
-      setError(describeFailure(result));
+      setError(describeFailure(result, texts));
     }
   };
 
-  const ranLow = `Ran low at ${formatQuantity(suggestion.amount, suggestion.baseUnit)}; reorder at or below ${formatQuantity(suggestion.threshold, suggestion.baseUnit)}.`;
+  const ranLow = t('inventory.reorder.ranLow', {
+    amount: formatQuantity(suggestion.amount, suggestion.baseUnit, texts),
+    threshold: formatQuantity(suggestion.threshold, suggestion.baseUnit, texts),
+  });
 
   return (
     <Card variant="outlined" component="section" aria-labelledby={titleId}>
@@ -102,43 +107,39 @@ export function SuggestionCard({ suggestion, item, api, onChange, onGone, onSett
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {ranLow}
-          {item !== undefined && ` Now ${formatStock(item.amount, item.baseUnit)} in stock.`}
+          {item !== undefined && ` ${t('inventory.reorder.now', { stock: formatQuantity(item.amount, item.baseUnit, texts) })}`}
         </Typography>
         {status === 'queued' && (
           <Typography variant="body2" sx={{ mt: 1 }}>
-            {queuedReason(suggestion)}
+            {queuedReason(suggestion, texts)}
           </Typography>
         )}
         {status === 'pushed' && (
           <Typography variant="body2" sx={{ mt: 1 }}>
-            On the shopping list. This clears once the stock is back above the threshold.
+            {t('inventory.reorder.clears')}
           </Typography>
         )}
-        {error !== null && (
-          <Alert severity="error" sx={{ mt: 1 }}>
-            {error}
-          </Alert>
-        )}
+        {error !== null && <ProblemAlert problem={error} sx={{ mt: 1 }} />}
       </CardContent>
       <CardActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1, px: 2, pb: 2 }}>
         {status === 'suggested' && (
           <Button variant="contained" disabled={busy} onClick={() => void accept()}>
-            Add to shopping list
+            {t('inventory.reorder.accept')}
           </Button>
         )}
         {status === 'queued' && (
           <Button variant="outlined" disabled={busy} onClick={() => void accept()}>
-            Try again
+            {t('inventory.tryAgain')}
           </Button>
         )}
         {(status === 'suggested' || status === 'queued') && (
           <Button disabled={busy} onClick={() => void dismiss()}>
-            Dismiss
+            {t('inventory.dismiss')}
           </Button>
         )}
         {item !== undefined && (
           <Button aria-expanded={editing} onClick={() => setEditing((open) => !open)} sx={{ ml: 'auto' }}>
-            {editing ? 'Close settings' : 'Threshold'}
+            {t(editing ? 'inventory.reorder.closeSettings' : 'inventory.reorder.openSettings')}
           </Button>
         )}
       </CardActions>

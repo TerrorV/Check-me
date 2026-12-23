@@ -1,5 +1,5 @@
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { brandManifest, brandNameFromEnv, brandNames, brandPlugin, brandProblems, loadBrand } from './brand.ts';
 
 describe('brand folders', () => {
@@ -62,6 +62,8 @@ describe('lint rule against hard-coded product names', () => {
     const [result] = await eslint.lintText(code, { filePath: 'src/screens/Example.tsx' });
     return result.messages.map((message) => message.ruleId);
   };
+  // The first run loads the configuration and its plugins, which can take longer than one test may.
+  beforeAll(() => lint(''), 60_000);
 
   it.each([
     'export const Title = () => <h1>Check-me</h1>;',

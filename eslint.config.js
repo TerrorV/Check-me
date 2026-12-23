@@ -40,8 +40,8 @@ export default defineConfig([
     rules: { 'no-restricted-syntax': ['error', ...hardCodedBrand] },
   },
   {
-    // Texts come from src/i18n/ (CM-076). The inventory section and photo recognition follow in CM-077.
-    files: ['src/App.tsx', 'src/{i18n,pwa,scan,screens}/**/*.tsx'],
+    // Texts come from src/i18n/ (CM-076, CM-077).
+    files: ['src/**/*.tsx'],
     ignores: ['**/*.test.tsx'],
     plugins: { local: { rules: { 'no-hard-coded-text': noHardCodedText } } },
     rules: { 'local/no-hard-coded-text': 'error' },

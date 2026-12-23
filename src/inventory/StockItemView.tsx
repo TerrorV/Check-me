@@ -11,16 +11,19 @@ import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
+import { useTexts } from '../i18n/context';
 import type { Unit } from '../store/types';
-import { describeFailure, type InventoryApi, type StockItem, type StockMovement } from './client';
+import type { InventoryApi, InventoryFailure, StockItem, StockMovement } from './client';
+import { describeFailure } from './failures';
 import { MovementForm } from './MovementForm';
+import { ProblemAlert } from './ProblemAlert';
 import { describeReorder } from './reorderFormat';
 import { ReorderSettingsForm } from './ReorderSettingsForm';
-import { formatChange, formatStock, formatWhen, reasonLabels } from './stockFormat';
+import { formatChange, formatQuantity, formatWhen, movementNote } from './stockFormat';
 
 type History =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'failed'; readonly failure: InventoryFailure }
   | { readonly kind: 'ready'; readonly movements: readonly StockMovement[] };
 
 interface StockItemViewProps {
@@ -35,6 +38,8 @@ interface StockItemViewProps {
 
 /** One item: amount, locations, a form to record a movement, its reorder settings and its history, newest first. */
 export function StockItemView({ item, api, onBack, onChange, onGone }: StockItemViewProps) {
+  const texts = useTexts();
+  const { t } = texts;
   const [history, setHistory] = useState<History>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -55,7 +60,7 @@ export function StockItemView({ item, api, onBack, onChange, onGone }: StockItem
       } else if (result.status === 404) {
         goneRef.current();
       } else {
-        setHistory({ kind: 'failed', message: describeFailure(result) });
+        setHistory({ kind: 'failed', failure: result });
       }
     });
     return () => {
@@ -75,18 +80,20 @@ export function StockItemView({ item, api, onBack, onChange, onGone }: StockItem
     <Stack spacing={2} sx={{ p: 2 }} component="section" aria-labelledby={titleId}>
       <Box>
         <Button startIcon={<ArrowBackRounded />} onClick={onBack}>
-          All items
+          {t('inventory.stock.all')}
         </Button>
       </Box>
       <Box>
         <Typography id={titleId} variant="h5" component="h2">
           {item.name}
         </Typography>
-        <Typography variant="h6" component="p" aria-label="In stock">
-          {formatStock(item.amount, item.baseUnit)}
+        <Typography variant="h6" component="p" aria-label={t('inventory.stock.amount')}>
+          {formatQuantity(item.amount, item.baseUnit, texts)}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          {item.locations.length > 0 ? `Kept in ${item.locations.map((l) => l.name).join(', ')}` : 'No location'}
+          {item.locations.length > 0
+            ? t('inventory.keptIn', { locations: item.locations.map((l) => l.name).join(', ') })
+            : t('inventory.noLocation')}
         </Typography>
       </Box>
       {notice !== null && (
@@ -114,7 +121,7 @@ export function StockItemView({ item, api, onBack, onChange, onGone }: StockItem
             item={item}
             api={api}
             onSaved={(saved) => {
-              setNotice(`Saved. ${describeReorder(saved)}`);
+              setNotice(t('inventory.reorder.saved', { state: describeReorder(saved, texts) }));
               onChange(saved);
             }}
             onGone={onGone}
@@ -122,16 +129,16 @@ export function StockItemView({ item, api, onBack, onChange, onGone }: StockItem
         </CardContent>
       </Card>
       <Typography variant="subtitle1" component="h3" id={`${titleId}-history`}>
-        History
+        {t('inventory.stock.history')}
       </Typography>
       {history.kind === 'loading' && (
         <Box sx={{ display: 'flex', justifyContent: 'center', p: 2 }}>
-          <CircularProgress aria-label="Loading history" />
+          <CircularProgress aria-label={t('inventory.stock.historyLoading')} />
         </Box>
       )}
       {history.kind === 'failed' && (
         <Stack spacing={1}>
-          <Alert severity="error">{history.message}</Alert>
+          <ProblemAlert problem={describeFailure(history.failure, texts)} />
           <Box>
             <Button
               variant="outlined"
@@ -140,28 +147,32 @@ export function StockItemView({ item, api, onBack, onChange, onGone }: StockItem
                 setAttempt((n) => n + 1);
               }}
             >
-              Try again
+              {t('inventory.tryAgain')}
             </Button>
           </Box>
         </Stack>
       )}
       {history.kind === 'ready' &&
         (history.movements.length === 0 ? (
-          <Typography color="text.secondary">No movements yet.</Typography>
+          <Typography color="text.secondary">{t('inventory.stock.historyEmpty')}</Typography>
         ) : (
           <List dense disablePadding aria-labelledby={`${titleId}-history`}>
-            {history.movements.map((movement) => (
-              <ListItem key={movement.id} divider disableGutters>
-                <ListItemText
-                  primary={`${reasonLabels[movement.reason]} ${formatChange(movement.enteredQuantity, movement.enteredUnit)}`}
-                  secondary={[
-                    formatWhen(movement.createdAt),
-                    `then ${formatStock(movement.amountAfter, item.baseUnit)}`,
-                    ...(movement.note !== null ? [movement.note] : []),
-                  ].join(' · ')}
-                />
-              </ListItem>
-            ))}
+            {history.movements.map((movement) => {
+              const note = movementNote(movement, texts);
+              const change = formatChange(movement.enteredQuantity, movement.enteredUnit, texts);
+              return (
+                <ListItem key={movement.id} divider disableGutters>
+                  <ListItemText
+                    primary={`${t(`inventory.movement.${movement.reason}`)} ${change}`}
+                    secondary={[
+                      formatWhen(movement.createdAt, texts),
+                      t('inventory.stock.after', { stock: formatQuantity(movement.amountAfter, item.baseUnit, texts) }),
+                      ...(note !== null ? [note] : []),
+                    ].join(' · ')}
+                  />
+                </ListItem>
+              );
+            })}
           </List>
         ))}
     </Stack>

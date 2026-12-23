@@ -40,6 +40,7 @@ interface LineProps {
 
 function Line({ line, items, editing, errors, onChange, onEdit }: LineProps) {
   const texts = useTexts();
+  const { t } = texts;
   const target = items.find((item) => item.id === line.itemId);
   const possible = canApply(line, items);
   const name = target?.name ?? line.name;
@@ -47,14 +48,16 @@ function Line({ line, items, editing, errors, onChange, onEdit }: LineProps) {
   const amountText = amount.ok && amount.amount !== null ? formatAmount(amount.amount, texts) : null;
   const shown = amountText === null ? name : `${name} · ${amountText}`;
   const notes = [
-    ...(sameName(shown, seenText(line, texts)) ? [] : [`In the photo: ${seenText(line, texts)}`]),
-    ...(line.barcode === null ? [] : [`Barcode ${line.barcode}`]),
-    ...(line.seen.confidence < sureEnough ? ['Not sure about this one.'] : []),
-    ...(possible ? [] : [target === undefined ? 'No longer on the list.' : 'Ticked off meanwhile.']),
+    ...(sameName(shown, seenText(line, texts)) ? [] : [t('recognition.seen', { seen: seenText(line, texts) })]),
+    ...(line.barcode === null ? [] : [t('inventory.barcode', { barcode: line.barcode })]),
+    ...(line.seen.confidence < sureEnough ? [t('recognition.unsure')] : []),
+    ...(possible ? [] : [t(target === undefined ? 'recognition.notOnList' : 'recognition.tickedMeanwhile')]),
     ...(line.itemId === null && doneItemNamed(line.name, items) !== undefined
-      ? ['Already ticked off. Tick it here only if you bought it again.']
+      ? [t('recognition.alreadyDone')]
       : []),
   ];
+  const nameError =
+    errors.name === undefined ? undefined : errors.name === 'missing' ? t('common.nameMissing') : t('recognition.twice', { name });
   const checked = possible && line.selected;
   const outstanding = items.filter((item) => item.state === 'outstanding');
 
@@ -80,28 +83,28 @@ function Line({ line, items, editing, errors, onChange, onEdit }: LineProps) {
           />
         </ListItemButton>
         {possible && (
-          <IconButton aria-label={`Edit ${name}`} aria-expanded={editing} onClick={onEdit}>
+          <IconButton aria-label={t('list.edit', { name })} aria-expanded={editing} onClick={onEdit}>
             <EditRounded />
           </IconButton>
         )}
       </Box>
       {possible && editing && (
-        <Stack role="group" aria-label={`Change ${name}`} spacing={1.5} sx={{ pl: 7, pr: 2, py: 1 }}>
+        <Stack role="group" aria-label={t('recognition.change', { name })} spacing={1.5} sx={{ pl: { xs: 2, sm: 7 }, pr: 2, py: 1 }}>
           <TextField
             select
             fullWidth
             size="small"
-            label="Item"
+            label={t('inventory.item')}
             value={line.itemId ?? ''}
             onChange={(e) => {
               const item = outstanding.find((x) => x.id === e.target.value);
               onChange({ itemId: item?.id ?? null, ...startAmount(line.seen, item, texts) });
             }}
-            error={line.itemId !== null && errors.name !== undefined}
-            helperText={line.itemId === null ? undefined : errors.name}
+            error={line.itemId !== null && nameError !== undefined}
+            helperText={line.itemId === null ? undefined : nameError}
             slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
           >
-            <option value="">Not on the list: add as bought</option>
+            <option value="">{t('recognition.addInstead')}</option>
             {outstanding.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
@@ -112,12 +115,12 @@ function Line({ line, items, editing, errors, onChange, onEdit }: LineProps) {
             <TextField
               fullWidth
               size="small"
-              label="Name"
+              label={t('common.name')}
               autoComplete="off"
               value={line.name}
               onChange={(e) => onChange({ name: e.target.value })}
-              error={errors.name !== undefined}
-              helperText={errors.name}
+              error={nameError !== undefined}
+              helperText={nameError}
               slotProps={{ htmlInput: { maxLength: maxNameLength } }}
             />
           )}
@@ -130,7 +133,13 @@ function Line({ line, items, editing, errors, onChange, onEdit }: LineProps) {
           />
           {line.barcode !== null && (
             <Box>
-              <Chip size="small" label={`Barcode ${line.barcode}`} onDelete={() => onChange({ barcode: null })} />
+              <Chip
+                size="small"
+                label={t('inventory.barcode', { barcode: line.barcode })}
+                onDelete={() => onChange({ barcode: null })}
+                // Wraps instead of being cut off.
+                sx={{ height: 'auto', minHeight: 24, '& .MuiChip-label': { whiteSpace: 'normal' } }}
+              />
             </Box>
           )}
         </Stack>
@@ -151,6 +160,7 @@ const noErrors: ReadonlyMap<number, LineErrors> = new Map();
 
 /** What the photo shows, in two groups; the user corrects and unticks lines, and only then is anything applied. */
 export function ConfirmPhoto({ initialLines, items, onConfirm, onCancel }: ConfirmPhotoProps) {
+  const { t } = useTexts();
   const [lines, setLines] = useState(initialLines);
   const [editing, setEditing] = useState<ReadonlySet<number>>(new Set());
   const [errors, setErrors] = useState(noErrors);
@@ -201,14 +211,14 @@ export function ConfirmPhoto({ initialLines, items, onConfirm, onCancel }: Confi
     <>
       <DialogContent sx={{ px: { xs: 1, sm: 3 } }}>
         <Stack spacing={2}>
-          {group('photo-tick', 'Tick these', lines.filter((line) => line.itemId !== null))}
-          {group('photo-add', 'Add as bought', lines.filter((line) => line.itemId === null))}
+          {group('photo-tick', t('recognition.tick'), lines.filter((line) => line.itemId !== null))}
+          {group('photo-add', t('recognition.add'), lines.filter((line) => line.itemId === null))}
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button onClick={onCancel}>{t('common.cancel')}</Button>
         <Button variant="contained" disabled={count === 0} onClick={confirm}>
-          Confirm ({count})
+          {t('recognition.confirm', { count })}
         </Button>
       </DialogActions>
     </>

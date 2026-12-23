@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createInventoryApi, describeFailure, toStockItem } from './client';
+import { createInventoryApi, toStockItem } from './client';
 
 const RealRequest = Request;
 const settings = { baseUrl: 'http://inventory.test:5190/', apiKey: 'household-key' };
@@ -117,6 +117,20 @@ describe('InventoryService client', () => {
     expect(await api.dismissIntake(1)).toEqual({ ok: false, status: 409, title: 'Intake entry is assigned.', entryStatus: 'assigned' });
   });
 
+  it('reads whose barcode it is when a purchase goes to another item (409)', async () => {
+    const problem = { title: 'Barcode belongs to another item.', status: 409, code: 'barcode-taken', entryStatus: 'pending' };
+    const { api } = recording(() =>
+      json(409, { ...problem, barcode: '4006381333931', itemId: 7, itemName: 'Oat milk' }, 'application/problem+json'),
+    );
+
+    expect(await api.assignIntake(1, { itemId: 1, quantity: 1, unit: 'l', locationIds: [] })).toEqual({
+      ok: false,
+      ...problem,
+      barcode: '4006381333931',
+      itemName: 'Oat milk',
+    });
+  });
+
   it('records a movement with its idempotency key and reads the history', async () => {
     const row = {
       id: 9,
@@ -139,6 +153,7 @@ describe('InventoryService client', () => {
       enteredQuantity: -250,
       enteredUnit: 'ml',
       reason: 'consumption',
+      sourceRef: null,
       note: 'cereal',
       createdAt: '2026-12-14T09:00:00Z',
       amountAfter: 1.75,
@@ -327,7 +342,6 @@ describe('InventoryService client', () => {
 
     expect(noResponse).toEqual({ ok: false, status: 0 });
     expect(unauthorized).toEqual({ ok: false, status: 401 });
-    expect(describeFailure({ ok: false, status: 401 })).toBe('InventoryService refused the API key. Check the settings.');
   });
 
   it('falls back to the base unit when an item lists no known units', () => {

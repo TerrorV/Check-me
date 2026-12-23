@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
@@ -59,6 +59,9 @@ const pressedUnit = (region: HTMLElement, item: string) =>
     .map((b) => b.textContent);
 const press = (region: HTMLElement, name: string) => within(region).getByRole('button', { name });
 const status = () => screen.findByRole('status');
+
+// Loaded on first use by the app; here already, so that no test waits for it on a busy machine.
+beforeAll(() => import('./InventorySection'));
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');

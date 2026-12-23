@@ -7,14 +7,17 @@ import CardContent from '@mui/material/CardContent';
 import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { useTexts } from '../i18n/context';
 import type { Unit } from '../store/types';
-import { describeFailure, type ConsumptionProposal, type InventoryApi, type Recipe, type StockItem } from './client';
+import type { ConsumptionProposal, InventoryApi, InventoryFailure, Recipe, StockItem } from './client';
+import { describeFailure } from './failures';
+import { ProblemAlert } from './ProblemAlert';
 import { ProposalCard } from './ProposalCard';
 import { RecipeProposeForm } from './RecipeProposeForm';
 
 type Load =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'failed'; readonly failure: InventoryFailure }
   | {
       readonly kind: 'ready';
       readonly proposals: readonly ConsumptionProposal[];
@@ -25,13 +28,13 @@ type Load =
 async function loadAll(api: InventoryApi): Promise<Load> {
   const [proposals, items, recipes] = await Promise.all([api.getProposals('proposed'), api.getItems(), api.getRecipes()]);
   if (!proposals.ok) {
-    return { kind: 'failed', message: describeFailure(proposals) };
+    return { kind: 'failed', failure: proposals };
   }
   if (!items.ok) {
-    return { kind: 'failed', message: describeFailure(items) };
+    return { kind: 'failed', failure: items };
   }
   if (!recipes.ok) {
-    return { kind: 'failed', message: describeFailure(recipes) };
+    return { kind: 'failed', failure: recipes };
   }
   return { kind: 'ready', proposals: proposals.value, items: items.value, recipes: recipes.value };
 }
@@ -41,6 +44,8 @@ async function loadAll(api: InventoryApi): Promise<Load> {
  * a recipe and servings create a new proposal.
  */
 export function DeductionsScreen({ api }: { readonly api: InventoryApi }) {
+  const texts = useTexts();
+  const { t } = texts;
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<{ readonly severity: 'success' | 'info'; readonly text: string } | null>(null);
@@ -87,7 +92,7 @@ export function DeductionsScreen({ api }: { readonly api: InventoryApi }) {
   if (load.kind === 'loading') {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-        <CircularProgress aria-label="Loading deductions" />
+        <CircularProgress aria-label={t('inventory.deduction.loading')} />
       </Box>
     );
   }
@@ -95,10 +100,10 @@ export function DeductionsScreen({ api }: { readonly api: InventoryApi }) {
   if (load.kind === 'failed') {
     return (
       <Stack spacing={2} sx={{ p: 2 }}>
-        <Alert severity="error">{load.message}</Alert>
+        <ProblemAlert problem={describeFailure(load.failure, texts)} />
         <Box>
           <Button variant="outlined" onClick={reload}>
-            Try again
+            {t('inventory.tryAgain')}
           </Button>
         </Box>
       </Stack>
@@ -122,23 +127,23 @@ export function DeductionsScreen({ api }: { readonly api: InventoryApi }) {
             onProposed={(proposal, recipe, servings) => {
               setNotice({
                 severity: 'success',
-                text: `Proposed ${recipe.name} for ${servings} ${servings === 1 ? 'serving' : 'servings'}. Check the lines, then confirm.`,
+                text: t('inventory.recipe.proposed', { name: recipe.name, count: servings }),
               });
               update((ready) => ({ proposals: [...ready.proposals, proposal] }));
             }}
             onRecipeGone={(recipe) => {
-              setNotice({ severity: 'info', text: `${recipe.name} is no longer in InventoryService.` });
+              setNotice({ severity: 'info', text: t('inventory.recipe.gone', { name: recipe.name }) });
               update((ready) => ({ recipes: ready.recipes.filter((r) => r.id !== recipe.id) }));
             }}
           />
         </CardContent>
       </Card>
       <Typography variant="subtitle1" component="h2">
-        To confirm
+        {t('inventory.deduction.toConfirm')}
       </Typography>
       {load.proposals.length === 0 ? (
         <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
-          Nothing to confirm.
+          {t('inventory.deduction.empty')}
         </Typography>
       ) : (
         load.proposals.map((proposal) => (
@@ -164,7 +169,7 @@ export function DeductionsScreen({ api }: { readonly api: InventoryApi }) {
         ))
       )}
       <Box sx={{ display: 'flex', justifyContent: 'center' }}>
-        <Button onClick={reload}>Refresh</Button>
+        <Button onClick={reload}>{t('inventory.refresh')}</Button>
       </Box>
     </Stack>
   );

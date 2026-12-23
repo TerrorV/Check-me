@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -13,10 +12,9 @@ import Typography from '@mui/material/Typography';
 import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
 import { useTexts } from '../i18n/context';
 import { units, type Unit } from '../store/types';
-import { parseAmount } from '../screens/amount';
+import { parseAmount, quantityText } from '../screens/amount';
 import { sameName } from '../store/applyOp';
 import {
-  describeFailure,
   isUnit,
   type AssignIntakeRequest,
   type IntakeEntry,
@@ -25,8 +23,10 @@ import {
   type StockItem,
   type StockLocation,
 } from './client';
+import { describeFailure, describeUnitRefusal, type Problem } from './failures';
+import { ProblemAlert } from './ProblemAlert';
 import { ScanToPick } from './ScanToPick';
-import { formatQuantity } from './stockFormat';
+import { formatQuantity, unitText } from './stockFormat';
 
 /** The item picker's value: an existing item's id, or a new item named in the form. */
 type Choice = number | 'new';
@@ -69,16 +69,17 @@ function initialChoice(entry: IntakeEntry, items: readonly StockItem[]): Choice 
 
 /** One purchase to put away: item (the suggestion preselected), quantity, unit and locations; or dismiss it. */
 export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnits, onItemFound }: IntakeCardProps) {
-  const { t } = useTexts();
+  const texts = useTexts();
+  const { t } = texts;
   const [choice, setChoice] = useState<Choice>(() => initialChoice(entry, items));
   const [newName, setNewName] = useState(entry.name);
-  const [quantity, setQuantity] = useState(entry.quantity === null ? '' : String(entry.quantity));
+  const [quantity, setQuantity] = useState(quantityText({ quantity: entry.quantity ?? undefined }, texts));
   const [unit, setUnit] = useState<Unit>(() => defaultUnit(entry, initialChoice(entry, items), items));
   const [locationIds, setLocationIds] = useState<number[]>([]);
   const [quantityError, setQuantityError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [unitError, setUnitError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const [scanning, setScanning] = useState(false);
   /** The item a scan picked here. */
@@ -89,7 +90,7 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
   const shownUnit = allowed.includes(unit) ? unit : defaultUnit(entry, choice, items);
   const chosenItem = choice === 'new' ? undefined : items.find((item) => item.id === choice);
   const itemName = chosenItem?.name ?? newName.trim();
-  const bought = entry.quantity === null ? null : formatQuantity(entry.quantity, isUnit(entry.unit) ? entry.unit : '');
+  const bought = entry.quantity === null ? null : formatQuantity(entry.quantity, isUnit(entry.unit) ? entry.unit : '', texts);
   const titleId = `intake-${entry.id}-title`;
 
   // Scanning is for an entry whose package or item is still unknown.
@@ -100,13 +101,15 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
       return ' ';
     }
     if (chosenItem.id === scannedId) {
-      return 'Picked by barcode';
+      return t('inventory.intake.scanned');
     }
     if (chosenItem.id === entry.suggestedItemId) {
       // InventoryService prefers the barcode, so another name can only mean the barcode matched.
-      return sameName(chosenItem.name, entry.name) ? 'Suggested: same name' : 'Suggested: same barcode';
+      return t(sameName(chosenItem.name, entry.name) ? 'inventory.intake.sameName' : 'inventory.intake.sameBarcode');
     }
-    return chosenItem.locations.length > 0 ? `Kept in ${chosenItem.locations.map((l) => l.name).join(', ')}` : ' ';
+    return chosenItem.locations.length > 0
+      ? t('inventory.keptIn', { locations: chosenItem.locations.map((l) => l.name).join(', ') })
+      : ' ';
   };
 
   const choose = (next: Choice, list: readonly StockItem[] = items): void => {
@@ -120,11 +123,12 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
   /** A 409 or 404 means someone else already dealt with the entry. */
   const gone = (failure: InventoryFailure): boolean => {
     if (failure.status === 404) {
-      onDone(entry, `${entry.name} is no longer waiting to be put away.`);
+      onDone(entry, t('inventory.intake.gone', { name: entry.name }));
       return true;
     }
     if (failure.status === 409 && failure.entryStatus !== undefined && failure.entryStatus !== 'pending') {
-      onDone(entry, `${entry.name} was already ${failure.entryStatus}.`);
+      const key = failure.entryStatus === 'assigned' ? 'inventory.intake.wasAssigned' : 'inventory.intake.wasDismissed';
+      onDone(entry, t(key, { name: entry.name }));
       return true;
     }
     return false;
@@ -135,8 +139,8 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
     setError(null);
     setUnitError(null);
     const parsed = parseAmount(quantity, shownUnit);
-    const quantityProblem = !parsed.ok ? t(parsed.error) : parsed.amount === null ? 'Enter the quantity.' : null;
-    const nameProblem = choice === 'new' && newName.trim() === '' ? 'Enter a name.' : null;
+    const quantityProblem = !parsed.ok ? t(parsed.error) : parsed.amount === null ? t('inventory.quantityMissing') : null;
+    const nameProblem = choice === 'new' && newName.trim() === '' ? t('common.nameMissing') : null;
     setQuantityError(quantityProblem);
     setNameError(nameProblem);
     if (!parsed.ok || parsed.amount === null || nameProblem !== null) {
@@ -151,7 +155,7 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
     setBusy(true);
     const result = await api.assignIntake(entry.id, request);
     if (result.ok) {
-      onDone(entry, `Put away ${itemName}: ${formatQuantity(request.quantity, shownUnit)}.`);
+      onDone(entry, t('inventory.intake.done', { name: itemName, amount: formatQuantity(request.quantity, shownUnit, texts) }));
       return;
     }
     setBusy(false);
@@ -163,14 +167,10 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
       if (chosenItem !== undefined && accepted.length > 0) {
         onAllowedUnits(chosenItem.id, accepted);
       }
-      setUnitError(
-        accepted.length > 0
-          ? `${itemName} cannot be measured in ${shownUnit}. Use ${accepted.join(', ')}.`
-          : describeFailure(result),
-      );
+      setUnitError(describeUnitRefusal(itemName, shownUnit, accepted, texts));
       return;
     }
-    setError(describeFailure(result));
+    setError(describeFailure(result, texts));
   };
 
   const pickScanned = (found: StockItem): void => {
@@ -186,18 +186,20 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
     setBusy(true);
     const result = await api.dismissIntake(entry.id);
     if (result.ok) {
-      onDone(entry, `Dismissed ${entry.name}.`);
+      onDone(entry, t('inventory.intake.dismissed', { name: entry.name }));
       return;
     }
     setBusy(false);
     if (!gone(result)) {
-      setError(describeFailure(result));
+      setError(describeFailure(result, texts));
     }
   };
 
   const options: Choice[] = ['new', ...[...items].sort((a, b) => a.name.localeCompare(b.name)).map((item) => item.id)];
   const label = (option: Choice): string =>
-    option === 'new' ? 'New item' : (items.find((item) => item.id === option)?.name ?? `Item ${option}`);
+    option === 'new'
+      ? t('inventory.intake.newItem')
+      : (items.find((item) => item.id === option)?.name ?? t('inventory.itemNumber', { id: String(option) }));
 
   return (
     <Card component="section" variant="outlined" aria-labelledby={titleId}>
@@ -207,12 +209,12 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
             {entry.name}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: entry.barcode === null ? 2 : 0 }}>
-            {bought === null ? 'Bought, no amount given' : `Bought ${bought}`}
+            {bought === null ? t('inventory.intake.boughtOnly') : t('inventory.intake.bought', { amount: bought })}
             {entry.unit !== null && !isUnit(entry.unit) && ` (${entry.unit})`}
           </Typography>
           {entry.barcode !== null && (
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Barcode {entry.barcode}
+              {t('inventory.barcode', { barcode: entry.barcode })}
             </Typography>
           )}
           <Stack spacing={2}>
@@ -225,7 +227,7 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
               renderInput={(params) => (
                 <TextField
                   {...params}
-                  label="Item"
+                  label={t('inventory.item')}
                   helperText={itemHint()}
                 />
               )}
@@ -238,12 +240,12 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
                 onClick={() => setScanning(true)}
                 sx={{ alignSelf: 'flex-start' }}
               >
-                Scan to pick the item
+                {t('inventory.intake.scan')}
               </Button>
             )}
             {choice === 'new' && (
               <TextField
-                label="New item name"
+                label={t('inventory.intake.newName')}
                 autoComplete="off"
                 value={newName}
                 onChange={(e) => {
@@ -251,13 +253,13 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
                   setNameError(null);
                 }}
                 error={nameError !== null}
-                helperText={nameError ?? `Counted in ${shownUnit}`}
+                helperText={nameError ?? t('inventory.intake.countedIn', { unit: unitText(shownUnit, 2, texts) })}
               />
             )}
             <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', flexWrap: 'wrap', rowGap: 1 }}>
               <TextField
                 size="small"
-                label="Quantity"
+                label={t('amount.quantity')}
                 autoComplete="off"
                 value={quantity}
                 onChange={(e) => {
@@ -272,7 +274,7 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
               <ToggleButtonGroup
                 exclusive
                 size="small"
-                aria-label="Unit"
+                aria-label={t('amount.unit')}
                 value={shownUnit}
                 onChange={(_, value: Unit | null) => {
                   if (value !== null) {
@@ -283,7 +285,7 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
               >
                 {allowed.map((u) => (
                   <ToggleButton key={u} value={u} sx={{ textTransform: 'none', px: 1.5 }}>
-                    {u}
+                    {unitText(u, 2, texts)}
                   </ToggleButton>
                 ))}
               </ToggleButtonGroup>
@@ -295,12 +297,12 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
             )}
             {locations.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
-                No locations yet.
+                {t('inventory.intake.noLocations')}
               </Typography>
             ) : (
               <Stack spacing={0.5}>
                 <Typography variant="body2" color="text.secondary" id={`${titleId}-locations`}>
-                  Put in
+                  {t('inventory.intake.putIn')}
                 </Typography>
                 <ToggleButtonGroup
                   size="small"
@@ -317,15 +319,15 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
                 </ToggleButtonGroup>
               </Stack>
             )}
-            {error !== null && <Alert severity="error">{error}</Alert>}
+            {error !== null && <ProblemAlert problem={error} />}
           </Stack>
         </CardContent>
         <CardActions sx={{ justifyContent: 'flex-end' }}>
           <Button disabled={busy} onClick={() => void dismiss()}>
-            Dismiss
+            {t('inventory.dismiss')}
           </Button>
           <Button type="submit" variant="contained" disabled={busy}>
-            Put away
+            {t('inventory.intake.submit')}
           </Button>
         </CardActions>
       </form>

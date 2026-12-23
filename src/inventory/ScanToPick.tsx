@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import Alert from '@mui/material/Alert';
+import { useTexts } from '../i18n/context';
 import { ScannerDialog } from '../scan/ScannerDialog';
-import { describeFailure, type InventoryApi, type StockItem } from './client';
+import type { InventoryApi, StockItem } from './client';
+import { describeFailure, type Problem } from './failures';
+import { ProblemAlert } from './ProblemAlert';
 
 interface ScanToPickProps {
   readonly api: InventoryApi;
@@ -13,8 +15,10 @@ interface ScanToPickProps {
 
 /** The scanner on "Put away": picks the stock item a barcode is linked to. It changes nothing on the server. */
 export function ScanToPick({ api, onFound, onClose }: ScanToPickProps) {
+  const texts = useTexts();
+  const { t } = texts;
   const [looking, setLooking] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const closed = useRef(false);
 
   useEffect(() => {
@@ -39,18 +43,14 @@ export function ScanToPick({ api, onFound, onClose }: ScanToPickProps) {
     setLooking(false);
     setProblem(
       result.status === 404
-        ? `No item has the barcode ${barcode} yet. Scan another one, or close and pick the item from the list.`
-        : describeFailure(result),
+        ? { text: t('inventory.intake.unknownBarcode', { barcode }) }
+        : describeFailure(result, texts),
     );
   };
 
   return (
     <ScannerDialog onDetected={(barcode) => void lookUp(barcode)} paused={looking} onClose={onClose}>
-      {problem !== null && (
-        <Alert severity="warning" sx={{ mt: 2 }}>
-          {problem}
-        </Alert>
-      )}
+      {problem !== null && <ProblemAlert problem={problem} severity="warning" sx={{ mt: 2 }} />}
     </ScannerDialog>
   );
 }

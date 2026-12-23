@@ -11,13 +11,16 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import SearchRounded from '@mui/icons-material/SearchRounded';
-import { describeFailure, type InventoryApi, type StockItem } from './client';
+import { useTexts } from '../i18n/context';
+import type { InventoryApi, InventoryFailure, StockItem } from './client';
+import { describeFailure } from './failures';
+import { ProblemAlert } from './ProblemAlert';
 import { StockItemView } from './StockItemView';
-import { formatStock } from './stockFormat';
+import { formatQuantity } from './stockFormat';
 
 type Load =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'failed'; readonly failure: InventoryFailure }
   | { readonly kind: 'ready'; readonly items: readonly StockItem[] };
 
 /** Items whose name contains the search text (trimmed, any case), by name. */
@@ -30,6 +33,8 @@ function searchItems(items: readonly StockItem[], query: string): StockItem[] {
 
 /** All items with their amount and locations; search by name and open one to record a movement or see its history. */
 export function StockScreen({ api }: { readonly api: InventoryApi }) {
+  const texts = useTexts();
+  const { t } = texts;
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
@@ -40,7 +45,7 @@ export function StockScreen({ api }: { readonly api: InventoryApi }) {
     let live = true;
     void api.getItems().then((result) => {
       if (live) {
-        setLoad(result.ok ? { kind: 'ready', items: result.value } : { kind: 'failed', message: describeFailure(result) });
+        setLoad(result.ok ? { kind: 'ready', items: result.value } : { kind: 'failed', failure: result });
       }
     });
     return () => {
@@ -56,7 +61,7 @@ export function StockScreen({ api }: { readonly api: InventoryApi }) {
   if (load.kind === 'loading') {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-        <CircularProgress aria-label="Loading stock" />
+        <CircularProgress aria-label={t('inventory.stock.loading')} />
       </Box>
     );
   }
@@ -64,10 +69,10 @@ export function StockScreen({ api }: { readonly api: InventoryApi }) {
   if (load.kind === 'failed') {
     return (
       <Stack spacing={2} sx={{ p: 2 }}>
-        <Alert severity="error">{load.message}</Alert>
+        <ProblemAlert problem={describeFailure(load.failure, texts)} />
         <Box>
           <Button variant="outlined" onClick={reload}>
-            Try again
+            {t('inventory.tryAgain')}
           </Button>
         </Box>
       </Stack>
@@ -90,7 +95,7 @@ export function StockScreen({ api }: { readonly api: InventoryApi }) {
         }
         onGone={() => {
           setOpenId(null);
-          setNotice(`${open.name} is no longer in InventoryService.`);
+          setNotice(t('inventory.itemGone', { name: open.name }));
           reload();
         }}
       />
@@ -108,7 +113,7 @@ export function StockScreen({ api }: { readonly api: InventoryApi }) {
       )}
       <TextField
         type="search"
-        label="Search items"
+        label={t('inventory.stock.search')}
         autoComplete="off"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -124,27 +129,27 @@ export function StockScreen({ api }: { readonly api: InventoryApi }) {
       />
       {load.items.length === 0 ? (
         <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
-          No items yet. Put away a purchase to add one.
+          {t('inventory.stock.empty')}
         </Typography>
       ) : shown.length === 0 ? (
         <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
-          No item matches “{query.trim()}”.
+          {t('inventory.stock.noMatch', { query: query.trim() })}
         </Typography>
       ) : (
-        <List disablePadding aria-label="Items">
+        <List disablePadding aria-label={t('inventory.stock.items')}>
           {shown.map((item) => (
             <ListItemButton key={item.id} divider onClick={() => setOpenId(item.id)}>
               <ListItemText
                 primary={item.name}
-                secondary={item.locations.length > 0 ? item.locations.map((l) => l.name).join(', ') : 'No location'}
+                secondary={item.locations.length > 0 ? item.locations.map((l) => l.name).join(', ') : t('inventory.noLocation')}
               />
-              <Typography sx={{ ml: 2, whiteSpace: 'nowrap' }}>{formatStock(item.amount, item.baseUnit)}</Typography>
+              <Typography sx={{ ml: 2, whiteSpace: 'nowrap' }}>{formatQuantity(item.amount, item.baseUnit, texts)}</Typography>
             </ListItemButton>
           ))}
         </List>
       )}
       <Box sx={{ display: 'flex', justifyContent: 'center' }}>
-        <Button onClick={reload}>Refresh</Button>
+        <Button onClick={reload}>{t('inventory.refresh')}</Button>
       </Box>
     </Stack>
   );

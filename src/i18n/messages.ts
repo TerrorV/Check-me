@@ -50,12 +50,18 @@ export interface Texts {
   readonly formatNumber: (value: number) => string;
   /** "." or ",". */
   readonly decimalSign: string;
+  /** Day and time, such as "14.12.2026 г., 8:00", in the device's time zone. */
+  readonly formatDateTime: (date: Date) => string;
+  /** "ml or l". */
+  readonly formatChoice: (words: readonly string[]) => string;
   readonly mui: Localization;
 }
 
 export function createTexts(language: Language, { messages, mui }: LanguagePack): Texts {
   const numberFormat = new Intl.NumberFormat(language, { maximumFractionDigits: 3 });
   const pluralRules = new Intl.PluralRules(language);
+  const dateTimeFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const choiceFormat = new Intl.ListFormat(language, { type: 'disjunction' });
   const formatNumber = (value: number): string => numberFormat.format(value);
 
   const translate = (key: keyof Messages, params: Readonly<Record<string, string | number>> = {}): string => {
@@ -65,9 +71,14 @@ export function createTexts(language: Language, { messages, mui }: LanguagePack)
       return key;
     }
     const text = typeof message === 'string' ? message : (message[pluralRules.select(Number(params.count))] ?? message.other);
-    return text.replace(/\{(\w+)\}/g, (place, name: string) => {
+    return text.replace(/\{(\w+)\}(\.?)/g, (place, name: string, stop: string) => {
       const value = params[name];
-      return value === undefined ? place : typeof value === 'number' ? formatNumber(value) : value;
+      if (value === undefined) {
+        return place;
+      }
+      const shown = typeof value === 'number' ? formatNumber(value) : value;
+      // A sentence that ends with an abbreviation ("2 uds.", "2 бр.") has one full stop.
+      return shown.endsWith('.') ? shown : shown + stop;
     });
   };
 
@@ -76,6 +87,8 @@ export function createTexts(language: Language, { messages, mui }: LanguagePack)
     t: translate as Translate,
     formatNumber,
     decimalSign: numberFormat.formatToParts(1.5).find((part) => part.type === 'decimal')?.value ?? '.',
+    formatDateTime: (date) => dateTimeFormat.format(date),
+    formatChoice: (words) => choiceFormat.format(words),
     mui,
   };
 }

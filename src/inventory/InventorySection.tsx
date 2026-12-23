@@ -9,6 +9,7 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import SettingsRounded from '@mui/icons-material/SettingsRounded';
+import { useTexts } from '../i18n/context';
 import type { InventoryApi } from './client';
 import { DeductionsScreen } from './DeductionsScreen';
 import { PutAwayScreen } from './PutAwayScreen';
@@ -32,6 +33,7 @@ interface InventorySectionProps {
 
 /** Inventory screens (PLAN.md D11): settings, "Put away", stock, deductions and reorder. */
 export function InventorySection({ page, onLeave, apiFor }: InventorySectionProps) {
+  const { t } = useTexts();
   const [settings, setSettings] = useState<InventorySettings | null>(readInventorySettings);
   const api = useMemo(() => (settings === null ? null : apiFor(settings)), [settings, apiFor]);
   const go = (next: InventoryPage): void => {
@@ -60,17 +62,17 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
           <IconButton
             color="inherit"
             edge="start"
-            aria-label={page === 'settings' ? 'Back to inventory' : 'Shopping list'}
+            aria-label={t(page === 'settings' ? 'inventory.back' : 'inventory.leave')}
             onClick={page === 'settings' ? () => go('putAway') : onLeave}
             sx={{ mr: 1 }}
           >
             <ArrowBackRounded />
           </IconButton>
           <Typography variant="h6" component="h1" sx={{ flexGrow: 1 }}>
-            {page === 'settings' ? 'Inventory settings' : 'Inventory'}
+            {t(page === 'settings' ? 'inventory.settings.title' : 'inventory.open')}
           </Typography>
           {page !== 'settings' && (
-            <IconButton color="inherit" edge="end" aria-label="Inventory settings" onClick={() => go('settings')}>
+            <IconButton color="inherit" edge="end" aria-label={t('inventory.settings.title')} onClick={() => go('settings')}>
               <SettingsRounded />
             </IconButton>
           )}
@@ -82,19 +84,21 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
             indicatorColor="secondary"
             variant="scrollable"
             scrollButtons={false}
-            aria-label="Inventory screens"
+            aria-label={t('inventory.screens')}
+            // All four fit a 360 px screen in every language.
+            sx={{ '& .MuiTab-root': { minWidth: 0, flexGrow: 1, px: { xs: 0.5, sm: 2 }, fontSize: { xs: '0.8125rem', sm: '0.875rem' }, textTransform: 'none' } }}
           >
-            <Tab label="Put away" value="putAway" onClick={() => go('putAway')} />
-            <Tab label="Stock" value="stock" onClick={() => go('stock')} />
-            <Tab label="Deductions" value="deductions" onClick={() => go('deductions')} />
-            <Tab label="Reorder" value="reorder" onClick={() => go('reorder')} />
+            <Tab label={t('inventory.tab.putAway')} value="putAway" onClick={() => go('putAway')} />
+            <Tab label={t('inventory.tab.stock')} value="stock" onClick={() => go('stock')} />
+            <Tab label={t('inventory.tab.deductions')} value="deductions" onClick={() => go('deductions')} />
+            <Tab label={t('inventory.tab.reorder')} value="reorder" onClick={() => go('reorder')} />
           </Tabs>
         )}
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
         {page !== 'settings' && api === null && (
           <Alert severity="info" sx={{ m: 2, mb: 0 }}>
-            Set the InventoryService address and API key first.
+            {t('inventory.notSet')}
           </Alert>
         )}
         {showSettings ? (

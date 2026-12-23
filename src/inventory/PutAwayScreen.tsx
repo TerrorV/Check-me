@@ -5,13 +5,16 @@ import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { useTexts } from '../i18n/context';
 import type { Unit } from '../store/types';
-import { describeFailure, type IntakeEntry, type InventoryApi, type StockItem, type StockLocation } from './client';
+import type { IntakeEntry, InventoryApi, InventoryFailure, StockItem, StockLocation } from './client';
+import { describeFailure } from './failures';
 import { IntakeCard } from './IntakeCard';
+import { ProblemAlert } from './ProblemAlert';
 
 type Load =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'failed'; readonly failure: InventoryFailure }
   | {
       readonly kind: 'ready';
       readonly entries: readonly IntakeEntry[];
@@ -22,19 +25,21 @@ type Load =
 async function loadAll(api: InventoryApi): Promise<Load> {
   const [entries, items, locations] = await Promise.all([api.getPendingIntake(), api.getItems(), api.getLocations()]);
   if (!entries.ok) {
-    return { kind: 'failed', message: describeFailure(entries) };
+    return { kind: 'failed', failure: entries };
   }
   if (!items.ok) {
-    return { kind: 'failed', message: describeFailure(items) };
+    return { kind: 'failed', failure: items };
   }
   if (!locations.ok) {
-    return { kind: 'failed', message: describeFailure(locations) };
+    return { kind: 'failed', failure: locations };
   }
   return { kind: 'ready', entries: entries.value, items: items.value, locations: locations.value };
 }
 
 /** Pending intake (purchases ticked off on the shopping list): assign each to an item with locations, or dismiss it. */
 export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
+  const texts = useTexts();
+  const { t } = texts;
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -92,7 +97,7 @@ export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
   if (load.kind === 'loading') {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-        <CircularProgress aria-label="Loading purchases" />
+        <CircularProgress aria-label={t('inventory.intake.loading')} />
       </Box>
     );
   }
@@ -100,10 +105,10 @@ export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
   if (load.kind === 'failed') {
     return (
       <Stack spacing={2} sx={{ p: 2 }}>
-        <Alert severity="error">{load.message}</Alert>
+        <ProblemAlert problem={describeFailure(load.failure, texts)} />
         <Box>
           <Button variant="outlined" onClick={reload}>
-            Try again
+            {t('inventory.tryAgain')}
           </Button>
         </Box>
       </Stack>
@@ -119,7 +124,7 @@ export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
       )}
       {load.entries.length === 0 ? (
         <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
-          Nothing to put away.
+          {t('inventory.intake.empty')}
         </Typography>
       ) : (
         load.entries.map((entry) => (
@@ -136,7 +141,7 @@ export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
         ))
       )}
       <Box sx={{ display: 'flex', justifyContent: 'center' }}>
-        <Button onClick={reload}>Refresh</Button>
+        <Button onClick={reload}>{t('inventory.refresh')}</Button>
       </Box>
     </Stack>
   );

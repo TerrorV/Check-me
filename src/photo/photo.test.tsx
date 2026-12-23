@@ -295,7 +295,7 @@ describe('correcting a line', () => {
     const { store, user } = await openDialog([item('milk'), item('smetana', { quantity: 2 })], api);
     await choose(user);
     const dialog = await sheet();
-    await user.selectOptions(within(await edit(user, dialog, 'milk')).getByRole('combobox', { name: 'Item' }), 'Not on the list: add as bought');
+    await user.selectOptions(within(await edit(user, dialog, 'milk')).getByRole('combobox', { name: 'Item' }), 'Add as bought');
     const name = within(dialog).getByRole('textbox', { name: 'Name' });
     await user.type(name, ' for the cat');
     await user.click(within(dialog).getByRole('button', { name: 'Edit milk for the cat' }));

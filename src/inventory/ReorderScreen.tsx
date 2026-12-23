@@ -5,13 +5,16 @@ import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { describeFailure, type InventoryApi, type ReorderSuggestion, type ReorderSuggestionStatus, type StockItem } from './client';
+import { useTexts } from '../i18n/context';
+import type { InventoryApi, InventoryFailure, ReorderSuggestion, StockItem } from './client';
+import { describeFailure } from './failures';
+import { ProblemAlert } from './ProblemAlert';
 import { describeReorder } from './reorderFormat';
 import { SuggestionCard } from './SuggestionCard';
 
 type Load =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'failed'; readonly failure: InventoryFailure }
   | { readonly kind: 'ready'; readonly suggestions: readonly ReorderSuggestion[]; readonly items: readonly StockItem[] };
 
 type Notice = { readonly severity: 'success' | 'info'; readonly text: string };
@@ -19,26 +22,24 @@ type Notice = { readonly severity: 'success' | 'info'; readonly text: string };
 async function loadAll(api: InventoryApi): Promise<Load> {
   const [suggestions, items] = await Promise.all([api.getReorderSuggestions(), api.getItems()]);
   if (!suggestions.ok) {
-    return { kind: 'failed', message: describeFailure(suggestions) };
+    return { kind: 'failed', failure: suggestions };
   }
   if (!items.ok) {
-    return { kind: 'failed', message: describeFailure(items) };
+    return { kind: 'failed', failure: items };
   }
   return { kind: 'ready', suggestions: suggestions.value, items: items.value };
 }
 
 /** Sections in the order they are shown; dismissed suggestions are not shown. */
-const sections: readonly { readonly status: ReorderSuggestionStatus; readonly title: string }[] = [
-  { status: 'suggested', title: 'To decide' },
-  { status: 'queued', title: 'Waiting for the shopping list' },
-  { status: 'pushed', title: 'On the shopping list' },
-];
+const sections = ['suggested', 'queued', 'pushed'] as const;
 
 /**
  * Reorder (InventoryService PLAN D10, INV-052): items that dropped to their reorder threshold. Accept puts the item on
  * the shopping list, dismiss drops the suggestion; each card also edits the item's threshold and mode.
  */
 export function ReorderScreen({ api }: { readonly api: InventoryApi }) {
+  const texts = useTexts();
+  const { t } = texts;
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -68,7 +69,7 @@ export function ReorderScreen({ api }: { readonly api: InventoryApi }) {
   if (load.kind === 'loading') {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-        <CircularProgress aria-label="Loading reorder suggestions" />
+        <CircularProgress aria-label={t('inventory.reorder.loading')} />
       </Box>
     );
   }
@@ -76,10 +77,10 @@ export function ReorderScreen({ api }: { readonly api: InventoryApi }) {
   if (load.kind === 'failed') {
     return (
       <Stack spacing={2} sx={{ p: 2 }}>
-        <Alert severity="error">{load.message}</Alert>
+        <ProblemAlert problem={describeFailure(load.failure, texts)} />
         <Box>
           <Button variant="outlined" onClick={reload}>
-            Try again
+            {t('inventory.tryAgain')}
           </Button>
         </Box>
       </Stack>
@@ -98,11 +99,11 @@ export function ReorderScreen({ api }: { readonly api: InventoryApi }) {
       )}
       {shown.length === 0 ? (
         <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
-          Nothing to reorder. Items show up here when their stock drops to their reorder threshold; set one on the Stock
-          tab.
+          {t('inventory.reorder.empty')}
         </Typography>
       ) : (
-        sections.map(({ status, title }) => {
+        sections.map((status) => {
+          const title = t(`inventory.reorder.${status}`);
           const inSection = shown.filter((s) => s.status === status);
           return (
             inSection.length > 0 && (
@@ -126,11 +127,11 @@ export function ReorderScreen({ api }: { readonly api: InventoryApi }) {
                     }}
                     onSettings={(saved) => {
                       // A new threshold or mode can close this suggestion or open one for the item.
-                      setNotice({ severity: 'success', text: `Saved. ${describeReorder(saved)}` });
+                      setNotice({ severity: 'success', text: t('inventory.reorder.saved', { state: describeReorder(saved, texts) }) });
                       reload();
                     }}
                     onItemGone={(gone) => {
-                      setNotice({ severity: 'info', text: `${gone.name} is no longer in InventoryService.` });
+                      setNotice({ severity: 'info', text: t('inventory.itemGone', { name: gone.name }) });
                       reload();
                     }}
                   />
@@ -147,7 +148,7 @@ export function ReorderScreen({ api }: { readonly api: InventoryApi }) {
             reload();
           }}
         >
-          Refresh
+          {t('inventory.refresh')}
         </Button>
       </Box>
     </Stack>

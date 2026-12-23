@@ -1,0 +1,250 @@
+/// <reference lib="dom" />
+import { expect, test, type Page } from '@playwright/test';
+import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
+import { textProblems } from './textProblems.ts';
+
+// CM-077: the inventory screens and the photo dialog at the width of a small phone, in every language, with the longest
+// texts open. InventoryService is not running here: the browser answers its calls from the data below.
+// CHECKME_E2E_SHOTS=<folder> keeps a picture of every state that is measured.
+
+const { features } = loadBrand(brandNameFromEnv());
+test.skip(!features.inventory, 'this brand has the inventory section switched off');
+// High enough that no dialog scrolls: what is scrolled away under its buttons would count as text over text.
+test.use({ viewport: { width: 360, height: 1600 } });
+
+const languages = {
+  en: {
+    products: ['Wholemeal bread', 'Semi-skimmed organic milk', 'Eggs'],
+    places: ['Fridge', 'Pantry cupboard'],
+    save: 'Save',
+    forget: 'Forget',
+    putAway: 'Put away',
+    details: 'Details',
+    record: 'Record',
+    correction: 'Correction',
+    confirm: 'Confirm',
+    threshold: 'Threshold',
+    dismiss: 'Dismiss',
+    photo: 'Tick off from a photo',
+    device: 'Photo from this device',
+    edit: 'Edit ',
+    tryAgain: 'Try again',
+  },
+  bg: {
+    products: ['Пълнозърнест хляб', 'Прясно мляко с намалена масленост', 'Яйца'],
+    places: ['Хладилник', 'Шкаф в килера'],
+    save: 'Запази',
+    forget: 'Забрави',
+    putAway: 'Прибери',
+    details: 'Подробности',
+    record: 'Запиши',
+    correction: 'Корекция',
+    confirm: 'Потвърди',
+    threshold: 'Минимум',
+    dismiss: 'Пропусни',
+    photo: 'Отметни от снимка',
+    device: 'Снимка от това устройство',
+    edit: 'Редактирай ',
+    tryAgain: 'Опитай пак',
+  },
+  es: {
+    products: ['Pan de molde integral', 'Leche semidesnatada ecológica', 'Huevos'],
+    places: ['Frigorífico', 'Armario de la despensa'],
+    save: 'Guardar',
+    forget: 'Olvidar',
+    putAway: 'Colocar',
+    details: 'Detalles',
+    record: 'Registrar',
+    correction: 'Corrección',
+    confirm: 'Confirmar',
+    threshold: 'Mínimo',
+    dismiss: 'Descartar',
+    photo: 'Tachar con una foto',
+    device: 'Foto de este dispositivo',
+    edit: 'Editar ',
+    tryAgain: 'Reintentar',
+  },
+} as const;
+
+type Words = (typeof languages)[keyof typeof languages];
+
+const at = '2026-12-14T18:05:00Z';
+const detail = "Location 7 was not found. Check the request's locationIds.";
+
+/** Answers every GET with data and every write with a problem. */
+async function fakeInventory(page: Page, { products: [bread, milk, eggs], places }: Words): Promise<void> {
+  const locations = places.map((name, i) => ({ id: i + 1, name }));
+  const item = (id: number, name: string, baseUnit: string, amount: number, allowedUnits: string[], extra = {}) => ({
+    ...{ id, name, baseUnit, amount, allowedUnits, locations, reorderMode: 'off' },
+    ...extra,
+  });
+  const low = (threshold: number, reorderMode: string) => ({ reorderThreshold: threshold, reorderMode });
+  const suggestion = (id: number, name: string, status: string, extra = {}) => ({
+    ...{ id, itemId: id, name, baseUnit: 'pcs', amount: 1, threshold: 2, status, isOpen: true, createdAt: at },
+    ...extra,
+  });
+  const movement = (id: number, reason: string, enteredQuantity: number, extra = {}) => ({
+    ...{ id, itemId: 2, reason, enteredQuantity, enteredUnit: 'ml', amountAfter: 1234.5, createdAt: at },
+    ...extra,
+  });
+  const answers: Record<string, unknown> = {
+    'GET /api/Locations': locations,
+    'GET /api/Items': [
+      item(1, bread, 'pcs', 1, ['pcs', 'g', 'kg'], low(2, 'suggest')),
+      item(2, milk, 'l', 1234.5, ['pcs', 'ml', 'l'], low(0.125, 'auto')),
+      item(3, eggs, 'pcs', 12, ['pcs']),
+    ],
+    'GET /api/Items/2/movements': [
+      movement(1, 'intake', 1500),
+      movement(2, 'consumption', -250.5, { note: `${milk} for 6 servings`, sourceRef: 'consumption:3' }),
+    ],
+    'GET /api/intake': [
+      { id: 1, name: milk, quantity: 1.5, unit: 'l', barcode: '4006381333931', createdAt: at, suggestedItemId: 2 },
+      { id: 2, name: bread, quantity: null, unit: null, createdAt: at },
+    ],
+    'GET /api/consumption/proposals': [
+      {
+        ...{ id: 1, kind: 'manual', note: null, status: 'proposed', createdAt: at },
+        lines: [
+          { id: 1, itemId: 1, quantity: 1234.5, unit: 'pcs' },
+          { id: 2, itemId: 2, quantity: 1250.5, unit: 'l' },
+        ],
+      },
+    ],
+    'GET /api/recipes': [{ id: 1, name: bread, servings: 4, lines: [] }],
+    'GET /api/reorder/suggestions': [
+      suggestion(1, bread, 'suggested'),
+      suggestion(2, milk, 'queued', { lastPushError: 'list_not_found' }),
+      suggestion(3, eggs, 'pushed'),
+    ],
+    'GET /api/capabilities': { recognition: true, productLookup: false },
+    'POST /api/consumption/proposals/1/confirm': {
+      ...{ title: 'Not enough stock.', status: 409, code: 'insufficient-stock', proposalStatus: 'proposed' },
+      shortfalls: [
+        { lineId: 1, itemId: 1, baseUnit: 'pcs', available: 1, required: 1234.5 },
+        { lineId: 2, itemId: 2, baseUnit: 'l', available: 1234.5, required: 1250.5 },
+      ],
+    },
+    'POST /api/Items/2/movements': {
+      ...{ title: 'Not enough stock.', status: 409, code: 'insufficient-stock' },
+      ...{ baseUnit: 'l', available: 1234.5, required: 12345.5 },
+    },
+  };
+  let photos = 0;
+  await page.route(/\/api\/(?!v2\/)/, async (route) => {
+    const call = `${route.request().method()} ${new URL(route.request().url()).pathname}`;
+    if (call === 'POST /api/recognition') {
+      photos += 1;
+      const seen = (name: string, extra = {}) => ({ name, confidence: 1, ...extra });
+      await (photos === 1
+        ? route.fulfill({ status: 502, json: { title: 'Recognition failed.', status: 502, detail } })
+        : route.fulfill({
+            json: {
+              items: [
+                seen(milk, { quantity: 1234.5, unit: 'pcs', barcode: '4006381333931', confidence: 0.2 }),
+                seen(bread, { quantity: 1.5, unit: 'kg', barcode: '96385074', confidence: 0.2 }),
+              ],
+            },
+          }));
+      return;
+    }
+    const answer = answers[call] ?? { title: 'Invalid request.', status: 400, detail };
+    const { status = 200 } = answer as { status?: number };
+    await route.fulfill({ status, json: answer });
+  });
+}
+
+for (const [language, words] of Object.entries(languages)) {
+  test.describe(language, () => {
+    /** Measures the page as it is now. */
+    async function fits(page: Page, state: string): Promise<void> {
+      const shots = process.env.CHECKME_E2E_SHOTS;
+      if (shots !== undefined) {
+        await page.waitForTimeout(400); // animations
+        await page.screenshot({ path: `${shots}/${language}-${state}.png`, fullPage: true });
+      }
+      await expect(async () => expect(await textProblems(page)).toEqual([])).toPass({ timeout: 3_000 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${state}: wider than the screen`).toBe(360);
+    }
+
+    const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+    async function open(page: Page, hash: string): Promise<void> {
+      await page.goto(`/${hash}`);
+      await page.reload(); // another hash alone keeps the page, and what the last screen changed
+      await expect(page.getByRole('progressbar')).toHaveCount(0);
+    }
+
+    test.beforeEach(async ({ page }) => {
+      await fakeInventory(page, words);
+      await page.addInitScript((chosen) => {
+        localStorage.setItem('checkme.language', chosen);
+        localStorage.setItem('checkme.inventory.settings', JSON.stringify({ baseUrl: location.origin, apiKey: 'key' }));
+      }, language);
+    });
+
+    test(`the inventory screens fit a 360 px screen in ${language}`, async ({ page }) => {
+      await open(page, '#/inventory/settings');
+      await button(page, words.save).click();
+      await expect(page.getByRole('alert')).not.toHaveCount(0);
+      await fits(page, 'settings');
+      await button(page, words.forget).click();
+      await button(page, words.save).click();
+      await fits(page, 'settings-empty');
+
+      await open(page, '#/inventory');
+      const purchase = page.getByRole('region', { name: words.products[1] });
+      await expect(purchase).toBeVisible();
+      await fits(page, 'put-away');
+      await button(page, words.putAway).first().click();
+      await purchase.getByText(words.details).click();
+      await fits(page, 'put-away-failed');
+
+      await open(page, '#/inventory/stock');
+      const row = page.getByRole('button', { name: words.products[1] });
+      await expect(row).toBeVisible();
+      await fits(page, 'stock');
+      await row.click();
+      await expect(page.getByRole('listitem')).toHaveCount(2);
+      await fits(page, 'item');
+      await button(page, words.correction).click();
+      await page.getByRole('textbox').first().fill('12345,5');
+      await button(page, words.record).click();
+      await expect(page.getByRole('alert')).toBeVisible();
+      await fits(page, 'item-short');
+
+      await open(page, '#/inventory/deductions');
+      await expect(button(page, words.confirm)).toBeVisible();
+      await fits(page, 'deductions');
+      await button(page, words.confirm).click();
+      await expect(page.getByRole('alert')).toBeVisible();
+      await fits(page, 'deductions-short');
+
+      await open(page, '#/inventory/reorder');
+      await button(page, words.threshold).nth(1).click();
+      await fits(page, 'reorder');
+      await button(page, words.dismiss).first().click();
+      await expect(page.getByRole('alert')).toBeVisible();
+      await fits(page, 'reorder-failed');
+    });
+
+    test(`the photo dialog fits a 360 px screen in ${language}`, async ({ page }) => {
+      test.skip(!features.recognition, 'this brand has photo recognition switched off');
+      await open(page, '');
+      await button(page, words.photo).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      for (const mode of [1, 2, 0]) {
+        await dialog.getByRole('group').getByRole('button').nth(mode).click();
+        await fits(page, `photo-${mode}`);
+      }
+      const picture = await page.screenshot();
+      await page.getByLabel(words.device).setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: picture });
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await fits(page, 'photo-failed');
+      await button(page, words.tryAgain).click();
+      await button(page, words.edit + words.products[1]).click();
+      await fits(page, 'photo-confirm');
+    });
+  });
+}
