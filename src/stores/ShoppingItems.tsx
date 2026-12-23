@@ -1,12 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AddLocationAltRounded from '@mui/icons-material/AddLocationAltRounded';
+import FormatListBulletedRounded from '@mui/icons-material/FormatListBulletedRounded';
+import MapRounded from '@mui/icons-material/MapRounded';
 import PlaceRounded from '@mui/icons-material/PlaceRounded';
 import { useTexts } from '../i18n/context';
 import { ItemRow } from '../screens/ItemRow';
@@ -15,6 +18,7 @@ import { groupItems } from './groupItems';
 import { readListStore, writeListStore } from './listStores';
 import { RefusedChanges } from './RefusedChanges';
 import { SectionPicker } from './SectionPicker';
+import { ShoppingMap } from './ShoppingMap';
 import type { SyncedStores } from './SyncedStores';
 import { maxPlacements, type StoreView } from './types';
 import { useShown, useStoreViews } from './useStores';
@@ -56,8 +60,16 @@ interface ItemsProps {
   readonly onEdit: (item: Item) => void;
 }
 
-/** The items under the sections of the store, in walking order. */
-function ItemsBySection({ stores, store, items, onToggle, onEdit }: ItemsProps & { readonly stores: SyncedStores; readonly store: StoreView }) {
+interface ItemsBySectionProps extends ItemsProps {
+  readonly stores: SyncedStores;
+  readonly store: StoreView;
+  /** Whether the user wants the map, which only shows when the store has one. */
+  readonly onMap: boolean;
+  readonly onMapChange: (onMap: boolean) => void;
+}
+
+/** The items under the sections of the store, in walking order, or behind the sections on its map. */
+function ItemsBySection({ stores, store, items, onToggle, onEdit, onMap, onMapChange }: ItemsBySectionProps) {
   const { t } = useTexts();
   const headingId = useId();
   const [placingId, setPlacingId] = useState<string | null>(null);
@@ -67,12 +79,14 @@ function ItemsBySection({ stores, store, items, onToggle, onEdit }: ItemsProps &
   const groups = useMemo(() => groupItems(store, items), [store, items]);
   // Gone when the item was ticked off or removed on another device meanwhile: the question closes.
   const placing = items.find((item) => item.id === placingId);
+  const map = onMap ? store.map : undefined;
   const currentId = groups.find((group) => placing !== undefined && group.items.includes(placing))?.section?.id ?? null;
 
   const place = async (item: Item, sectionId: string): Promise<void> => {
     setPlacingId(null);
     setNoRoomFor(null);
-    focusNextRef.current = sectionId === currentId ? null : item.id;
+    // On the map the item is out of sight then.
+    focusNextRef.current = sectionId === currentId || map !== undefined ? null : item.id;
     const result = await stores.change(store.id, {
       type: 'place',
       name: item.name,
@@ -85,44 +99,58 @@ function ItemsBySection({ stores, store, items, onToggle, onEdit }: ItemsProps &
     }
   };
 
+  const rowsOf = (rows: readonly Item[], placed: boolean, labelledBy: string) => (
+    <List aria-labelledby={labelledBy} disablePadding>
+      {rows.map((item) => (
+        <ItemRow
+          key={item.id}
+          item={item}
+          onToggle={onToggle}
+          onEdit={onEdit}
+          action={<PlaceButton item={item} placed={placed} focusNextRef={focusNextRef} onClick={() => setPlacingId(item.id)} />}
+        />
+      ))}
+    </List>
+  );
+  const notice = noRoomFor !== null && (
+    <Alert severity="warning" onClose={() => setNoRoomFor(null)}>
+      {t('stores.refused.placesFull', { name: noRoomFor, max: maxPlacements })}
+    </Alert>
+  );
+
   return (
     <>
       <RefusedChanges stores={stores} store={store} />
-      {noRoomFor !== null && (
-        <Alert severity="warning" onClose={() => setNoRoomFor(null)}>
-          {t('stores.refused.placesFull', { name: noRoomFor, max: maxPlacements })}
-        </Alert>
+      {store.map !== undefined && (
+        // One button, so that the keyboard focus stays on it.
+        <Button
+          startIcon={onMap ? <FormatListBulletedRounded /> : <MapRounded />}
+          onClick={() => onMapChange(!onMap)}
+          sx={{ alignSelf: 'flex-start' }}
+        >
+          {t(onMap ? 'stores.shopping.list' : 'stores.shopping.map')}
+        </Button>
       )}
-      <section aria-label={t('list.outstanding')}>
-        {groups.map(({ section, items: rows }) => {
-          const id = `${headingId}-${section?.id ?? 'unsorted'}`;
-          return (
-            <Box key={section?.id ?? 'unsorted'} sx={{ mt: 1 }}>
-              <Typography id={id} component="h2" variant="subtitle2" color="text.secondary" sx={{ px: 2, overflowWrap: 'anywhere' }}>
-                {section?.name ?? t('stores.shopping.unsorted')}
-              </Typography>
-              <List aria-labelledby={id} disablePadding>
-                {rows.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    onToggle={onToggle}
-                    onEdit={onEdit}
-                    action={
-                      <PlaceButton
-                        item={item}
-                        placed={section !== null}
-                        focusNextRef={focusNextRef}
-                        onClick={() => setPlacingId(item.id)}
-                      />
-                    }
-                  />
-                ))}
-              </List>
-            </Box>
-          );
-        })}
-      </section>
+      {map !== undefined ? (
+        <ShoppingMap map={map} sections={store.sections} groups={groups} rowsOf={rowsOf} notice={notice} />
+      ) : (
+        <>
+          {notice}
+          <section aria-label={t('list.outstanding')}>
+            {groups.map(({ section, items: rows }) => {
+              const id = `${headingId}-${section?.id ?? 'unsorted'}`;
+              return (
+                <Box key={section?.id ?? 'unsorted'} sx={{ mt: 1 }}>
+                  <Typography id={id} component="h2" variant="subtitle2" color="text.secondary" sx={{ px: 2, overflowWrap: 'anywhere' }}>
+                    {section?.name ?? t('stores.shopping.unsorted')}
+                  </Typography>
+                  {rowsOf(rows, section !== null, id)}
+                </Box>
+              );
+            })}
+          </section>
+        </>
+      )}
       {placing !== undefined && (
         <SectionPicker
           store={store}
@@ -152,6 +180,8 @@ interface ShoppingItemsProps extends ItemsProps {
 export function ShoppingItems({ stores, listId, items, onToggle, onEdit, children }: ShoppingItemsProps) {
   const { t, language } = useTexts();
   const [storeId, setStoreId] = useState(() => readListStore(listId));
+  // Kept here, so that the map is back when an item is put back after the last one was ticked off.
+  const [onMap, setOnMap] = useState(false);
   const known = (useStoreViews(stores) ?? [])
     .filter((view) => view.state === 'ready')
     .sort((a, b) => a.name.localeCompare(b.name, language) || a.id.localeCompare(b.id));
@@ -188,7 +218,16 @@ export function ShoppingItems({ stores, listId, items, onToggle, onEdit, childre
       {store === undefined || items.length === 0 ? (
         children
       ) : (
-        <ItemsBySection key={store.id} stores={stores} store={store} items={items} onToggle={onToggle} onEdit={onEdit} />
+        <ItemsBySection
+          key={store.id}
+          stores={stores}
+          store={store}
+          items={items}
+          onToggle={onToggle}
+          onEdit={onEdit}
+          onMap={onMap}
+          onMapChange={setOnMap}
+        />
       )}
     </>
   );

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import { labelFits } from './labelFits';
+import { boxStyle, boxSx, gridSx, percent, useCellSize } from './mapLayout';
 import { moveBox, resizeBox, sameBox, type MapBox, type StoreMap } from './storeMap';
 
 /** Something on the map: a section, or the entrance. */
@@ -28,10 +29,6 @@ interface Drag {
   readonly down: number;
 }
 
-/** A cell is at most this wide, so that a small map does not fill a large screen. */
-const maxCell = 40;
-/** What a finger needs; small boxes react this far around them. */
-const touchSize = 32;
 /** The handle reacts this far outside the corner of its box; the page has as much room beside the map. */
 const handleOutside = 22;
 const handleRadius = 8;
@@ -61,19 +58,8 @@ interface MapGridProps {
  */
 export function MapGrid({ map, items, label, describedBy, selectedId, onSelect, onChange }: MapGridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const cell = useCellSize(gridRef, map);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const cell = width / map.columns;
-
-  useEffect(() => {
-    const grid = gridRef.current;
-    if (grid === null) {
-      return;
-    }
-    const observer = new ResizeObserver(() => setWidth(grid.clientWidth));
-    observer.observe(grid);
-    return () => observer.disconnect();
-  }, []);
 
   const dragged = (item: MapItem, by: Drag | null): MapBox =>
     by?.id !== item.id ? item.box : (by.resize ? resizeBox : moveBox)(map, item.box, by.right, by.down);
@@ -124,8 +110,6 @@ export function MapGrid({ map, items, label, describedBy, selectedId, onSelect, 
     }
   };
 
-  const percent = (cells: number, of: number): string => `${(cells / of) * 100}%`;
-
   return (
     <Box
       ref={gridRef}
@@ -138,17 +122,7 @@ export function MapGrid({ map, items, label, describedBy, selectedId, onSelect, 
           onSelect(null);
         }
       }}
-      sx={{
-        position: 'relative',
-        width: '100%',
-        maxWidth: map.columns * maxCell,
-        aspectRatio: `${map.columns} / ${map.rows}`,
-        // The lines, in the text colour of this element.
-        color: 'divider',
-        backgroundImage: 'linear-gradient(to right, currentColor 1px, transparent 1px), linear-gradient(to bottom, currentColor 1px, transparent 1px)',
-        backgroundSize: `${percent(1, map.columns)} ${percent(1, map.rows)}`,
-        boxShadow: 'inset -1px -1px currentColor',
-      }}
+      sx={gridSx(map)}
     >
       {items.map((item) => {
         const box = dragged(item, drag);
@@ -166,43 +140,20 @@ export function MapGrid({ map, items, label, describedBy, selectedId, onSelect, 
             onClick={() => onSelect(item.id)}
             onFocus={() => onSelect(item.id)}
             onKeyDown={(event: KeyboardEvent) => onKeyDown(event, item)}
-            style={{
-              left: percent(box.x, map.columns),
-              top: percent(box.y, map.rows),
-              width: percent(box.width, map.columns),
-              height: percent(box.height, map.rows),
-            }}
+            style={boxStyle(map, box)}
             sx={{
-              position: 'absolute',
+              ...boxSx,
               zIndex: selected ? 2 : item.fixedSize === true ? 1 : 0,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              m: 0,
-              p: 0,
               border: '2px solid',
               borderStyle: item.overlaps === true ? 'dashed' : 'solid',
               borderColor: item.overlaps === true ? 'error.main' : 'primary.main',
-              borderRadius: 1,
               bgcolor: selected ? 'primary.main' : 'background.paper',
               color: selected ? 'primary.contrastText' : 'text.primary',
-              font: 'inherit',
-              fontSize: 12,
-              lineHeight: '15px',
               cursor: 'grab',
               userSelect: 'none',
               WebkitTouchCallout: 'none',
               // Else a finger on the selected box would scroll the page.
               touchAction: selected ? 'none' : 'manipulation',
-              // Below the sticky app bar when the focus scrolls it into view.
-              scrollMargin: '80px',
-              '&:focus-visible': { outline: '3px solid', outlineColor: 'text.primary', outlineOffset: '1px' },
-              '&::before': {
-                content: '""',
-                position: 'absolute',
-                inset: `min(0px, calc((100% - ${touchSize}px) / 2))`,
-              },
             }}
           >
             {/* On a ground of its own, as it is larger than the smallest boxes. */}

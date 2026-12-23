@@ -38,13 +38,16 @@ describe('contrast', () => {
     const { colorSchemes } = createBrandTheme(loadBrand('domako')) as Theme & {
       colorSchemes: Record<'light' | 'dark', { palette: Palette }>;
     };
-    const { primary, secondary, background } = colorSchemes[mode].palette;
+    const { primary, secondary, background, text } = colorSchemes[mode].palette;
     for (const color of [primary, secondary]) {
       // Buttons and bars, buttons under the pointer, and text buttons and links on cards.
       expect(contrast(color.contrastText, color.main)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(color.contrastText, color.dark)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(color.main, background.paper)).toBeGreaterThanOrEqual(4.5);
     }
+    // On the map while shopping (CM-085): the counts, and the sections with nothing to get.
+    expect(contrast(text.primary, background.paper)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(text.secondary, background.paper)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('of the inventory tabs that are not open, and of error texts in a dark dialog, is at least 4.5:1', () => {
