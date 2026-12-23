@@ -53,6 +53,8 @@ export interface Texts {
   readonly decimalSign: string;
   /** Day and time, such as "14.12.2026 г., 8:00", in the device's time zone. */
   readonly formatDateTime: (date: Date) => string;
+  /** "Dairy, Bakery and Drinks". */
+  readonly formatList: (words: readonly string[]) => string;
   /** "ml or l". */
   readonly formatChoice: (words: readonly string[]) => string;
   readonly mui: Localization;
@@ -62,6 +64,7 @@ export function createTexts(language: Language, { messages, mui }: LanguagePack)
   const numberFormat = new Intl.NumberFormat(language, { maximumFractionDigits: 3 });
   const pluralRules = new Intl.PluralRules(language);
   const dateTimeFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const listFormat = new Intl.ListFormat(language, { type: 'conjunction' });
   const choiceFormat = new Intl.ListFormat(language, { type: 'disjunction' });
   const formatNumber = (value: number): string => numberFormat.format(value);
 
@@ -89,6 +92,7 @@ export function createTexts(language: Language, { messages, mui }: LanguagePack)
     formatNumber,
     decimalSign: numberFormat.formatToParts(1.5).find((part) => part.type === 'decimal')?.value ?? '.',
     formatDateTime: (date) => dateTimeFormat.format(date),
+    formatList: (words) => listFormat.format(words),
     formatChoice: (words) => choiceFormat.format(words),
     mui,
   };

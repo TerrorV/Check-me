@@ -18,7 +18,7 @@ const store: StoreContent = {
 
 const order = (change: StoreChange) => applyStoreChange(store, change).store.sections.map((x) => x.id).join('');
 
-describe('applyStoreChange (stores-v2.md rules 2, 3, 4 and 8)', () => {
+describe('applyStoreChange (stores-v2.md rules 2, 3, 4, 7 and 8)', () => {
   it('trims names and compares them ignoring case, for Cyrillic too', () => {
     expect(applyStoreChange(store, { type: 'addSection', sectionId: 'd', name: ' МЛЯКО ' }).result).toEqual({
       status: 'rejected',
@@ -82,6 +82,53 @@ describe('applyStoreChange (stores-v2.md rules 2, 3, 4 and 8)', () => {
     expect(applyStoreChange(full, { type: 'addSection', sectionId: 'd', name: 'New' }).result).toEqual({ status: 'rejected', reason: 'store_full' });
     // The name comes first (rule 3).
     expect(applyStoreChange(full, { type: 'addSection', sectionId: 'd', name: 'aisle 5' }).result).toEqual({ status: 'rejected', reason: 'name_taken' });
+  });
+
+  describe('the map (rule 7)', () => {
+    const box = { x: 7, y: 8, width: 3, height: 2 };
+    const drawn = applyStoreChange(store, { type: 'setBox', sectionId: 'b', box }).store;
+
+    it('draws a section, moves its box and takes it off, one section at a time', () => {
+      expect(drawn.sections).toEqual([store.sections[0], { ...store.sections[1], box }, store.sections[2]]);
+      expect(applyStoreChange(drawn, { type: 'setBox', sectionId: 'b' }).store).toEqual(store);
+    });
+
+    it('replaces the whole map, entrance included, and keeps the boxes', () => {
+      const withEntrance = applyStoreChange(drawn, { type: 'setMap', map: { columns: 10, rows: 12, entrance: { x: 9, y: 11 } } }).store;
+      expect(withEntrance.map).toEqual({ columns: 10, rows: 12, entrance: { x: 9, y: 11 } });
+      expect(withEntrance.sections).toBe(drawn.sections);
+      expect(applyStoreChange(withEntrance, { type: 'setMap', map: { columns: 10, rows: 10 } }).store.map).toEqual({ columns: 10, rows: 10 });
+    });
+
+    it('removes the map with every box, and nothing else', () => {
+      const { store: after } = applyStoreChange(drawn, { type: 'setMap' });
+      expect(after.map).toBeUndefined();
+      expect(after.sections).toEqual(store.sections.map(({ id, name }) => ({ id, name })));
+      expect(after.placements).toBe(store.placements);
+      expect(applyStoreChange(after, { type: 'setMap' })).toEqual({ store: after, result: { status: 'noop' } });
+      expect(applyStoreChange(after, { type: 'setBox', sectionId: 'a', box }).result).toEqual({ status: 'rejected', reason: 'no_map' });
+      expect(applyStoreChange(after, { type: 'setBox', sectionId: 'a' }).result).toEqual({ status: 'noop' });
+    });
+
+    it.each<StoreChange>([
+      { type: 'setBox', sectionId: 'b', box: { ...box } },
+      { type: 'setBox', sectionId: 'c' },
+      { type: 'setMap', map: { columns: 10, rows: 10 } },
+    ])('%j changes nothing', (change) => {
+      expect(applyStoreChange(drawn, change)).toEqual({ store: drawn, result: { status: 'noop' } });
+    });
+
+    it.each<[StoreChange, string]>([
+      [{ type: 'setBox', sectionId: 'x', box }, 'not_found'],
+      [{ type: 'setBox', sectionId: 'x' }, 'not_found'],
+      [{ type: 'setBox', sectionId: 'b', box: { ...box, x: 8 } }, 'out_of_bounds'],
+      [{ type: 'setBox', sectionId: 'b', box: { ...box, height: 3 } }, 'out_of_bounds'],
+      [{ type: 'setBox', sectionId: 'b', box: { ...box, x: -1 } }, 'out_of_bounds'],
+      [{ type: 'setMap', map: { columns: 9, rows: 10 } }, 'out_of_bounds'],
+      [{ type: 'setMap', map: { columns: 10, rows: 10, entrance: { x: 0, y: 10 } } }, 'out_of_bounds'],
+    ])('rejects %j: %s', (change, reason) => {
+      expect(applyStoreChange(drawn, change)).toEqual({ store: drawn, result: { status: 'rejected', reason } });
+    });
   });
 
   describe('place (rule 4)', () => {

@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
 import Paper from '@mui/material/Paper';
@@ -10,11 +9,13 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AddRounded from '@mui/icons-material/AddRounded';
+import MapRounded from '@mui/icons-material/MapRounded';
 import { useTexts } from '../i18n/context';
 import type { Texts } from '../i18n/messages';
 import { ConfirmDialog } from './ConfirmDialog';
 import { NameDialog } from './NameDialog';
 import { RefusedChanges } from './RefusedChanges';
+import { storeMapHash } from './route';
 import { SectionList } from './SectionList';
 import { starterSections } from './starterSections';
 import type { SyncedStores } from './SyncedStores';
@@ -29,7 +30,7 @@ function sectionProblem({ t }: Texts, reason: StoreRejectReason, name: string): 
       return t('stores.section.full', { max: maxSections });
     case 'not_found':
       return t('stores.refused.sectionGone', { name });
-    case 'invalid_name':
+    default:
       return t('edit.nameRefused');
   }
 }
@@ -124,22 +125,6 @@ export function StoreScreen({ stores, store }: StoreScreenProps) {
   const editing = find(editingId);
   const removing = find(removingId);
 
-  if (store.state === 'loading') {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-        <CircularProgress aria-label={t('stores.opening')} />
-      </Box>
-    );
-  }
-  if (store.state !== 'ready') {
-    return (
-      <Stack spacing={2} sx={{ p: 2, alignItems: 'flex-start' }}>
-        <Alert severity="warning">{t(store.state === 'unknown' ? 'stores.unknown' : 'stores.unreachable')}</Alert>
-        <Button onClick={() => void stores.refresh()}>{t('stores.tryAgain')}</Button>
-      </Stack>
-    );
-  }
-
   const add = async (name: string): Promise<StoreRejectReason | null> => {
     const result = await stores.addSection(store.id, name);
     return result.status === 'rejected' ? result.reason : null;
@@ -157,6 +142,9 @@ export function StoreScreen({ stores, store }: StoreScreenProps) {
         </>
       ) : (
         <>
+          <Button component="a" href={storeMapHash(store.id)} startIcon={<MapRounded />} sx={{ alignSelf: 'flex-start' }}>
+            {t('stores.map.open')}
+          </Button>
           <Typography variant="body2" color="text.secondary">
             {t('stores.sections.order')}
           </Typography>

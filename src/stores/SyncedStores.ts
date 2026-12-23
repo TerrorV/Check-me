@@ -4,7 +4,7 @@ import { ok, sendOutbox, SyncLoop, type Log, type Outcome, type RetryOptions, ty
 import type { StoreDto, StoreOpResultDto, StoresApi } from './api';
 import { applyStoreChange } from './applyStoreChange';
 import type { StoreOutboxRecord, StoreRecord, StoresDb } from './storesDb';
-import type { RefusedChange, StoreChange, StoreChangeResult, StoreContent, StoreOp, StoreView } from './types';
+import type { RefusedChange, Section, StoreChange, StoreChangeResult, StoreContent, StoreOp, StoreView } from './types';
 
 export interface SyncedStoresOptions {
   readonly api: StoresApi;
@@ -36,11 +36,30 @@ function contentOf({ name, sections, placements, map }: StoreContent | StoreDto)
 }
 
 /** What the user has to hear about an op the server answered; null when what they wanted is so anyway. */
-function refusedChange(op: StoreOp, reason: string | undefined): RefusedChange | null {
-  if ((op.type === 'addSection' && reason === 'name_taken') || (op.type === 'removeSection' && reason === 'not_found')) {
+function refusedChange(op: StoreOp, reason: string | undefined, sections: readonly Section[]): RefusedChange | null {
+  if (
+    (op.type === 'addSection' && reason === 'name_taken') ||
+    (op.type === 'removeSection' && reason === 'not_found') ||
+    (op.type === 'setBox' && op.box === undefined && reason === 'not_found')
+  ) {
     return null;
   }
-  return { opId: op.opId, type: op.type, ...('name' in op && { name: op.name }), ...(reason !== undefined && { reason }) };
+  const name = op.type === 'setBox' ? sections.find((x) => x.id === op.sectionId)?.name : 'name' in op ? op.name : undefined;
+  return { opId: op.opId, type: op.type, ...(name !== undefined && { name }), ...(reason !== undefined && { reason }) };
+}
+
+/** Whether `later` says anew what `op` said about the map, so that `op` no longer matters. */
+function replaces(later: StoreOp, op: StoreOp): boolean {
+  return (
+    (op.type === 'setMap' && later.type === 'setMap') ||
+    (op.type === 'setBox' && later.type === 'setBox' && later.sectionId === op.sectionId)
+  );
+}
+
+/** The newest ones, each said once: a box moved cell by cell is many ops, refused for the same reason. */
+function mergeRefused(all: readonly RefusedChange[]): readonly RefusedChange[] {
+  const same = (a: RefusedChange, b: RefusedChange): boolean => a.type === b.type && a.name === b.name && a.reason === b.reason;
+  return all.filter((change, i) => !all.slice(i + 1).some((later) => same(change, later))).slice(-maxRefused);
 }
 
 /**
@@ -309,9 +328,13 @@ export class SyncedStores {
     if (!read.ok && read.status !== 404) {
       return this.failed(db, id, read);
     }
-    const refused = this.outbox
-      .filter((record) => reasons.has(record.opId))
-      .map((record) => refusedChange(record.op, reasons.get(record.opId)))
+    const before = this.entries.get(id);
+    const sections = before === undefined ? [] : this.current(before).sections;
+    const answered = this.outbox.filter((record) => sent.confirmed.has(record.opId));
+    const refused = answered
+      .filter(({ opId }) => reasons.has(opId))
+      .filter(({ op, seq }) => !answered.some((later) => later.seq > seq && !reasons.has(later.opId) && replaces(later.op, op)))
+      .map(({ op }) => refusedChange(op, reasons.get(op.opId), sections))
       .filter((change) => change !== null);
     await this.update(
       db,
@@ -348,7 +371,7 @@ export class SyncedStores {
     if (confirmed.size === 0 && keys.every((key) => part[key] === entry[key])) {
       return true; // nothing new: most reads
     }
-    const next: Entry = { ...entry, ...part, refused: [...entry.refused, ...refused].slice(-maxRefused) };
+    const next: Entry = { ...entry, ...part, refused: mergeRefused([...entry.refused, ...refused]) };
     this.entries.set(id, next);
     this.outbox = this.outbox.filter((record) => !confirmed.has(record.opId));
     this.publish();

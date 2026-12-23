@@ -5,7 +5,8 @@ import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-082: stores against the real API: shared by link, edited offline, sections dragged with mouse and finger, and the
-// screens at 360 px in every language. CM-083: a list grouped by the sections of the store the user is in.
+// screens at 360 px in every language. CM-083: a list grouped by the sections of the store the user is in. CM-084: the
+// map drawn with a finger, the mouse and the keyboard, also offline.
 
 test.skip(!loadBrand(brandNameFromEnv()).features.stores, 'this brand has the stores switched off');
 
@@ -242,18 +243,168 @@ test('one browser places an item, the other one sees it grouped, also offline', 
   expect(errors).toEqual([]);
 });
 
+interface StoreOnServer {
+  readonly sections: { readonly id: string; readonly name: string; readonly box?: object }[];
+  readonly map?: object;
+}
+
+test.describe('the map, on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 740 } });
+
+  test('is drawn with a finger, also offline, and says what the server refuses', async ({ page, request }) => {
+    const storeId = await newStore(page, 'Corner shop');
+    await page.getByRole('button', { name: 'Add these sections' }).tap();
+    await expect(rows(page)).toHaveCount(12);
+    await page.getByRole('link', { name: 'Store map' }).tap();
+    await page.getByRole('button', { name: 'Draw a map' }).tap();
+    await page.getByRole('dialog').getByRole('button', { name: 'Draw a map' }).tap();
+    const grid = page.getByRole('group', { name: 'Map with 10 columns and 12 rows' });
+    await expect(grid).toBeVisible();
+    const cell = ((await grid.boundingBox())?.width ?? 0) / 10;
+    expect(cell).toBeGreaterThan(30);
+    const onServer = async (): Promise<StoreOnServer> => (await (await request.get(`/api/v2/stores/${storeId}`)).json()) as StoreOnServer;
+    const boxOnServer = async (name: string) => (await onServer()).sections.find((x) => x.name === name)?.box;
+    const box = (name: string) => grid.getByRole('button', { name: new RegExp(`^\\d+ ${name}: `) });
+
+    const client = await page.context().newCDPSession(page);
+    const swipe = async (from: { x: number; y: number }, right: number, down: number) => {
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', part: number) =>
+        client.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchEnd' ? [] : [{ x: from.x + right * part, y: from.y + down * part }],
+        });
+      await touch('touchStart', 0);
+      for (let step = 1; step <= 10; step++) {
+        await touch('touchMove', step / 10);
+      }
+      await touch('touchEnd', 1);
+    };
+
+    // Every section gets a free spot by a tap, and is on screen then.
+    const starter = (await onServer()).sections.map((x) => x.name);
+    for (const name of starter) {
+      await page.getByRole('button', { name: `Put on the map: ${name}` }).tap();
+      await expect(box(name)).toBeInViewport({ ratio: 1 });
+    }
+    await expect(page.getByText('Not on the map yet')).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect.poll(() => boxOnServer('Bread and pastries')).toEqual({ x: 3, y: 0, width: 3, height: 2 });
+
+    // The last one is selected: dragged down, then made larger by its corner. The page stays where it is.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await swipe(await middle(box('Personal care')), 6 * cell, 3 * cell);
+    await expect.poll(() => boxOnServer('Personal care')).toEqual({ x: 7, y: 9, width: 3, height: 2 });
+    await swipe(await middle(page.getByTestId('resize-handle')), -cell, cell);
+    await expect.poll(() => boxOnServer('Personal care')).toEqual({ x: 7, y: 9, width: 2, height: 3 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    // A finger on another one scrolls the page and moves nothing.
+    const before = (await onServer()).sections;
+    await swipe(await middle(box('Drinks')), 0, -200);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(50);
+    expect((await onServer()).sections).toEqual(before);
+    if (shots !== undefined) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: join(shots, 'map-touch.png'), fullPage: true });
+    }
+
+    await client.detach(); // with it open, the page would be online again after the reload
+    // Offline: over another one, with a warning, and the entrance; it is still there after a restart.
+    await page.evaluate(async () => void (await navigator.serviceWorker.ready));
+    await page.reload(); // from now on the service worker serves the page
+    await expect(grid).toBeVisible();
+    await page.context().setOffline(true);
+    await box('Drinks').tap();
+    await page.getByRole('button', { name: 'Move up' }).tap();
+    await expect(page.getByRole('alert')).toContainText('These sections lie over each other: Pasta, rice and tins and Drinks.');
+    await page.getByRole('button', { name: 'Mark the entrance' }).tap();
+    await expect(page.getByRole('status').filter({ hasText: 'Entrance' })).toContainText('column 6, row 12');
+    await page.reload();
+    await expect(grid.getByRole('button', { name: 'Entrance: column 6, row 12' })).toBeVisible();
+    await expect(box('Drinks')).toHaveAccessibleName(/row 4/);
+    expect((await onServer()).sections).toEqual(before);
+
+    // Meanwhile another device takes the lowest section off and makes the map smaller.
+    const care = before.find((x) => x.name === 'Personal care')?.id;
+    const ops = [
+      { opId: crypto.randomUUID(), type: 'setBox', sectionId: care },
+      { opId: crypto.randomUUID(), type: 'setMap', map: { columns: 10, rows: 10 } },
+    ];
+    // Moved here to where the map has ended by then.
+    await box('Cleaning products').tap();
+    for (let i = 0; i < 4; i++) {
+      await page.getByRole('button', { name: 'Move down' }).tap();
+    }
+    const answer = (await (await request.post(`/api/v2/stores/${storeId}/ops`, { data: { ops } })).json()) as { results: { status: string }[] };
+    expect(answer.results.map((x) => x.status)).toEqual(['applied', 'applied']);
+    await page.context().setOffline(false);
+    // The entrance came with the size this device knew, so the map has 12 rows again; the box was sent after it and fits.
+    await expect.poll(() => boxOnServer('Cleaning products')).toMatchObject({ y: 10 });
+    expect((await onServer()).map).toEqual({ columns: 10, rows: 12, entrance: { x: 5, y: 11 } });
+
+    // This time only a box is moved offline.
+    await page.context().setOffline(true);
+    await box('Cleaning products').tap();
+    await page.getByRole('button', { name: 'Move left' }).tap();
+    await page.getByRole('button', { name: 'Move left' }).tap();
+    const cleaning = before.find((x) => x.name === 'Cleaning products')?.id;
+    await request.post(`/api/v2/stores/${storeId}/ops`, {
+      data: {
+        ops: [
+          { opId: crypto.randomUUID(), type: 'setBox', sectionId: cleaning },
+          { opId: crypto.randomUUID(), type: 'setMap', map: { columns: 10, rows: 9 } },
+        ],
+      },
+    });
+    await page.context().setOffline(false);
+    const refused = 'The place of “Cleaning products” on the map was not saved: the map was made smaller on another device.';
+    await expect(page.getByText(refused)).toHaveCount(1);
+    await expect(page.getByRole('group', { name: 'Map with 10 columns and 9 rows' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Put on the map: Cleaning products' })).toBeVisible();
+  });
+});
+
+test('the map is drawn with the mouse and with the keyboard', async ({ page, request }) => {
+  const storeId = await newStore(page, 'Corner shop');
+  await addSection(page, 'Bakery');
+  await addSection(page, 'Dairy');
+  await page.getByRole('link', { name: 'Store map' }).click();
+  await page.getByRole('button', { name: 'Draw a map' }).click();
+  await page.keyboard.press('Enter'); // the size as it is
+  await page.getByRole('button', { name: 'Put on the map: Bakery' }).press('Enter');
+  await expect(page.getByRole('button', { name: '1 Bakery: column 1, row 1, 3 wide, 2 high' })).toBeFocused();
+  for (const key of ['ArrowRight', 'ArrowDown', 'ArrowDown', 'Shift+ArrowRight', 'Shift+ArrowUp']) {
+    await page.keyboard.press(key);
+  }
+  await expect(page.getByRole('button', { name: '1 Bakery: column 2, row 3, 4 wide, 1 high' })).toBeFocused();
+  await page.getByRole('button', { name: 'Put on the map: Dairy' }).click();
+  const dairy = page.getByRole('button', { name: /^2 Dairy: column 1, row 1/ });
+  const from = await middle(dairy);
+  await page.getByRole('button', { name: /^1 Bakery/ }).focus(); // the mouse drags a box that is not selected too
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 2 * 40, from.y + 5 * 40, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => ((await (await request.get(`/api/v2/stores/${storeId}`)).json()) as StoreOnServer).sections.map((x) => x.box))
+    .toEqual([
+      { x: 1, y: 2, width: 4, height: 1 },
+      { x: 2, y: 5, width: 3, height: 2 },
+    ]);
+});
+
 const languages = [
   {
     code: 'en',
-    labels: { stores: 'Stores', create: 'New store', submit: 'Create store', name: 'Name', starter: 'Add these sections', field: 'New section', edit: 'Edit', remove: 'Remove section', cancel: 'Cancel', share: 'Share store', close: 'Close', more: 'More', forget: 'Forget store', back: 'Back to the stores', link: 'Open by link', at: 'Store you are in', add: 'Add or search', choose: 'Choose a section for', leave: 'Back to the shopping list' },
+    labels: { stores: 'Stores', create: 'New store', submit: 'Create store', name: 'Name', starter: 'Add these sections', field: 'New section', edit: 'Edit', remove: 'Remove section', cancel: 'Cancel', share: 'Share store', close: 'Close', more: 'More', forget: 'Forget store', back: 'Back to the stores', link: 'Open by link', at: 'Store you are in', add: 'Add or search', choose: 'Choose a section for', leave: 'Back to the shopping list', map: 'Store map', draw: 'Draw a map', put: 'Put on the map:', entrance: 'Mark the entrance', size: 'Change size', columns: 'Columns', rows: 'Rows', save: 'Save', removeMap: 'Remove map' },
   },
   {
     code: 'bg',
-    labels: { stores: 'Магазини', create: 'Нов магазин', submit: 'Създай магазин', name: 'Име', starter: 'Добави тези секции', field: 'Нова секция', edit: 'Редактирай', remove: 'Премахни секцията', cancel: 'Отказ', share: 'Сподели магазина', close: 'Затвори', more: 'Още', forget: 'Забрави магазина', back: 'Назад към магазините', link: 'Отвори по връзка', at: 'Магазинът, в който си', add: 'Добави/търси', choose: 'Избери секция:', leave: 'Назад към списъка за пазаруване' },
+    labels: { stores: 'Магазини', create: 'Нов магазин', submit: 'Създай магазин', name: 'Име', starter: 'Добави тези секции', field: 'Нова секция', edit: 'Редактирай', remove: 'Премахни секцията', cancel: 'Отказ', share: 'Сподели магазина', close: 'Затвори', more: 'Още', forget: 'Забрави магазина', back: 'Назад към магазините', link: 'Отвори по връзка', at: 'Магазинът, в който си', add: 'Добави/търси', choose: 'Избери секция:', leave: 'Назад към списъка за пазаруване', map: 'Карта на магазина', draw: 'Начертай карта', put: 'Сложи на картата:', entrance: 'Отбележи входа', size: 'Промени размера', columns: 'Колони', rows: 'Редове', save: 'Запази', removeMap: 'Премахни картата' },
   },
   {
     code: 'es',
-    labels: { stores: 'Tiendas', create: 'Tienda nueva', submit: 'Crear tienda', name: 'Nombre', starter: 'Añadir estas secciones', field: 'Sección nueva', edit: 'Editar', remove: 'Quitar sección', cancel: 'Cancelar', share: 'Compartir tienda', close: 'Cerrar', more: 'Más', forget: 'Olvidar tienda', back: 'Volver a las tiendas', link: 'Abrir con enlace', at: 'Tienda en la que estás', add: 'Añadir o buscar', choose: 'Elegir sección:', leave: 'Volver a la lista de la compra' },
+    labels: { stores: 'Tiendas', create: 'Tienda nueva', submit: 'Crear tienda', name: 'Nombre', starter: 'Añadir estas secciones', field: 'Sección nueva', edit: 'Editar', remove: 'Quitar sección', cancel: 'Cancelar', share: 'Compartir tienda', close: 'Cerrar', more: 'Más', forget: 'Olvidar tienda', back: 'Volver a las tiendas', link: 'Abrir con enlace', at: 'Tienda en la que estás', add: 'Añadir o buscar', choose: 'Elegir sección:', leave: 'Volver a la lista de la compra', map: 'Plano de la tienda', draw: 'Dibujar un plano', put: 'Poner en el plano:', entrance: 'Marcar la entrada', size: 'Cambiar el tamaño', columns: 'Columnas', rows: 'Filas', save: 'Guardar', removeMap: 'Quitar el plano' },
   },
 ];
 
@@ -313,6 +464,40 @@ for (const { code, labels } of languages) {
     await button(labels.back).click();
     await expect(page.getByRole('link')).toBeVisible();
     await check();
+
+    // Its map.
+    await page.getByRole('link').click();
+    await page.getByRole('link', { name: labels.map }).click();
+    await check();
+    await button(labels.draw).click();
+    await check();
+    await page.getByRole('dialog').getByRole('button', { name: labels.draw }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await check();
+    for (let left = 13; left > 0; left--) {
+      const unplaced = page.getByRole('button', { name: new RegExp(`^${labels.put} `) });
+      await expect(unplaced).toHaveCount(left);
+      await (left === 2 ? unplaced.last() : unplaced.first()).click();
+    }
+    await button(labels.entrance).click();
+    await page.getByTestId('map-grid').getByRole('button').nth(4).press('ArrowUp');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await picture();
+    // One box is over another one here, so their texts are too.
+    expect((await textProblems(page)).filter((problem) => !problem.startsWith('over each other'))).toEqual([]);
+    await button(labels.size).click();
+    await page.getByRole('textbox', { name: labels.columns }).fill('40');
+    await page.getByRole('textbox', { name: labels.rows }).fill('4');
+    await page.getByRole('dialog').getByRole('button', { name: labels.save }).click();
+    await expect(page.getByRole('dialog').getByRole('alert')).not.toBeEmpty();
+    await check();
+    await button(labels.cancel).click();
+    await button(labels.removeMap).click();
+    await check();
+    await button(labels.cancel).click();
+    await page.goBack();
+    await page.goBack();
+    await expect(button(labels.link)).toBeVisible();
 
     // The list in this store.
     await button(labels.leave).click();

@@ -1,11 +1,14 @@
 import { useState } from 'react';
+import Alert from '@mui/material/Alert';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Container from '@mui/material/Container';
 import IconButton from '@mui/material/IconButton';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import Stack from '@mui/material/Stack';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
@@ -14,7 +17,8 @@ import ShareRounded from '@mui/icons-material/ShareRounded';
 import { useTexts } from '../i18n/context';
 import { ConfirmDialog } from './ConfirmDialog';
 import { NameDialog } from './NameDialog';
-import { storesHash, type StoresPage } from './route';
+import { MapScreen } from './MapScreen';
+import { storeHash, storesHash, type StoresPage } from './route';
 import { ShareStoreDialog } from './ShareStoreDialog';
 import { StoreScreen } from './StoreScreen';
 import { StoresOverview } from './StoresOverview';
@@ -87,6 +91,26 @@ function StoreActions({ stores, store }: { readonly stores: SyncedStores; readon
   );
 }
 
+function Opening() {
+  const { t } = useTexts();
+  return (
+    <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+      <CircularProgress aria-label={t('stores.opening')} />
+    </Box>
+  );
+}
+
+/** Instead of a store that has no content on this device yet, and may never get any. */
+function NotOpened({ stores, store }: { readonly stores: SyncedStores; readonly store: StoreView }) {
+  const { t } = useTexts();
+  return (
+    <Stack spacing={2} sx={{ p: 2, alignItems: 'flex-start' }}>
+      <Alert severity="warning">{t(store.state === 'unknown' ? 'stores.unknown' : 'stores.unreachable')}</Alert>
+      <Button onClick={() => void stores.refresh()}>{t('stores.tryAgain')}</Button>
+    </Stack>
+  );
+}
+
 interface StoresSectionProps {
   readonly page: StoresPage;
   readonly stores: SyncedStores;
@@ -94,13 +118,19 @@ interface StoresSectionProps {
   readonly onLeave: () => void;
 }
 
-/** The stores (PLAN.md D16): the ones this device knows, and one store with its sections. */
+/** The stores (PLAN.md D16): the ones this device knows, one store with its sections, and its map. */
 export function StoresSection({ page, stores, onLeave }: StoresSectionProps) {
   const { t } = useTexts();
-  const storeId = page.kind === 'store' ? page.id : null;
+  const storeId = page.kind === 'overview' ? null : page.id;
   useShown(stores, storeId ?? 'all');
   const views = useStoreViews(stores);
   const store = views?.find((view) => view.id === storeId);
+  const name = store?.state === 'ready' ? store.name : null;
+  const back = {
+    overview: { label: t('stores.leave'), go: onLeave },
+    store: { label: t('stores.back'), go: () => (window.location.hash = storesHash) },
+    map: { label: t('stores.map.back'), go: () => (window.location.hash = storeHash(storeId ?? '')) },
+  }[page.kind];
 
   return (
     <>
@@ -109,27 +139,29 @@ export function StoresSection({ page, stores, onLeave }: StoresSectionProps) {
           <IconButton
             color="inherit"
             edge="start"
-            aria-label={t(storeId === null ? 'stores.leave' : 'stores.back')}
-            onClick={storeId === null ? onLeave : () => (window.location.hash = storesHash)}
+            aria-label={back.label}
+            onClick={() => back.go()}
             sx={{ mr: 1 }}
           >
             <ArrowBackRounded />
           </IconButton>
           <Typography variant="h6" component="h1" sx={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-            {store?.state === 'ready' ? store.name : t('stores.open')}
+            {name === null ? t('stores.open') : page.kind === 'map' ? t('stores.map.title', { name }) : name}
           </Typography>
-          {store?.state === 'ready' && <StoreActions key={store.id} stores={stores} store={store} />}
+          {store?.state === 'ready' && page.kind === 'store' && <StoreActions key={store.id} stores={stores} store={store} />}
         </Toolbar>
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
         {views !== null && storeId === null ? (
           <StoresOverview stores={stores} views={views} />
-        ) : store !== undefined ? (
-          <StoreScreen key={store.id} stores={stores} store={store} />
+        ) : store === undefined || store.state === 'loading' ? (
+          <Opening />
+        ) : store.state !== 'ready' ? (
+          <NotOpened stores={stores} store={store} />
+        ) : page.kind === 'map' ? (
+          <MapScreen key={store.id} stores={stores} store={store} />
         ) : (
-          <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-            <CircularProgress aria-label={t('stores.opening')} />
-          </Box>
+          <StoreScreen key={store.id} stores={stores} store={store} />
         )}
       </Container>
     </>

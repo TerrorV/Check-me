@@ -1,10 +1,11 @@
 // Client-side model of a store: a shop with its sections in walking order (docs/stores-v2.md in Checkme.API).
 // Not to be confused with src/store/, which keeps the lists.
 import type { components } from '../api/schema';
+import type { MapBox, StoreMap } from './storeMap';
 
 type Schemas = components['schemas'];
 
-/** `box` is the section's place on the store's map; kept as the server sent it. */
+/** `box` is the section's place on the store's map; without it the section is not drawn. */
 export type Section = Readonly<Schemas['SectionDto']>;
 export type Placement = Readonly<Schemas['PlacementDto']>;
 
@@ -13,7 +14,7 @@ export interface StoreContent {
   readonly name: string;
   readonly sections: readonly Section[];
   readonly placements: readonly Placement[];
-  readonly map?: Readonly<Schemas['MapDto']>;
+  readonly map?: StoreMap;
 }
 
 /** One change to a store; an op is a change with an `opId`. */
@@ -27,11 +28,15 @@ export type StoreChange =
   /** Its placements go too. */
   | { readonly type: 'removeSection'; readonly sectionId: string }
   /** Remembers the section of the item with this name, in place of an earlier one. Without `barcode` it keeps the one it has. */
-  | { readonly type: 'place'; readonly name: string; readonly barcode?: string; readonly sectionId: string };
+  | { readonly type: 'place'; readonly name: string; readonly barcode?: string; readonly sectionId: string }
+  /** Replaces the whole map, entrance included; the boxes stay. Without `map` it goes, with every box. */
+  | { readonly type: 'setMap'; readonly map?: StoreMap }
+  /** Without `box` the section is taken off the map. */
+  | { readonly type: 'setBox'; readonly sectionId: string; readonly box?: MapBox };
 
 export type StoreOp = StoreChange & { readonly opId: string };
 
-export type StoreRejectReason = 'invalid_name' | 'name_taken' | 'not_found' | 'store_full';
+export type StoreRejectReason = 'invalid_name' | 'name_taken' | 'not_found' | 'store_full' | 'no_map' | 'out_of_bounds';
 
 /** What a change does here; the server has the last word when it gets the op. */
 export type StoreChangeResult =
@@ -42,7 +47,7 @@ export type StoreChangeResult =
 export interface RefusedChange {
   readonly opId: string;
   readonly type: StoreChange['type'];
-  /** The name the change was to give, if any. */
+  /** The name the change was to give, or that of the section whose place on the map it was to change. */
   readonly name?: string;
   /** From the server; absent when it called the change malformed. */
   readonly reason?: string;

@@ -18,6 +18,10 @@ function refusedText({ t }: Texts, { type, name = '', reason }: RefusedChange): 
       return type === 'place'
         ? t('stores.refused.placesFull', { name, max: maxPlacements })
         : t('stores.refused.full', { name, max: maxSections });
+    case 'no_map':
+      return t('stores.refused.noMap', { name });
+    case 'out_of_bounds':
+      return type === 'setMap' ? t('stores.refused.mapTooSmall') : t('stores.refused.boxOutside', { name });
     default:
       return t('stores.refused.other');
   }

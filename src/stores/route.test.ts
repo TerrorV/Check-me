@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { listIdFromHash } from '../routing/shareLink';
-import { parseStoreRef, storeLink, storesPageFromHash } from './route';
+import { parseStoreRef, storeLink, storeMapHash, storesPageFromHash } from './route';
 
 const id = '254aff23-20dd-4438-a07c-1569d28eb70e';
 
@@ -16,6 +16,7 @@ describe('store links', () => {
   it.each([
     [` ${id.toUpperCase()} `, id],
     [`#/s/${id}/`, id],
+    [`https://checkme.example/#/s/${id}/map`, id],
     [`https://checkme.example/#/l/${id}`, null],
     ['#/s/not-a-guid', null],
     ['', null],
@@ -26,7 +27,9 @@ describe('store links', () => {
   it('knows its pages', () => {
     expect(storesPageFromHash('#/stores')).toEqual({ kind: 'overview' });
     expect(storesPageFromHash('#/stores/')).toEqual({ kind: 'overview' });
+    expect(storesPageFromHash(storeMapHash(id))).toEqual({ kind: 'map', id });
     expect(storesPageFromHash('#/s/nope')).toBeNull();
+    expect(storesPageFromHash(`#/s/${id}/other`)).toBeNull();
     expect(storesPageFromHash(`#/l/${id}`)).toBeNull();
   });
 });

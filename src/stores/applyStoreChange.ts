@@ -1,5 +1,6 @@
 import { normalizeName, sameName } from '../store/applyOp';
 import { maxNameLength } from '../store/types';
+import { cellBox, isOnMap, sameBox, sameMap } from './storeMap';
 import {
   maxPlacements,
   maxSectionNameLength,
@@ -19,7 +20,7 @@ interface Applied {
   readonly result: StoreChangeResult;
 }
 
-/** Applies one change the way the server does (stores-v2.md rules 2, 3, 4 and 8), so the screen shows what the server will end up with. */
+/** Applies one change the way the server does (stores-v2.md rules 2, 3, 4, 7 and 8), so the screen shows what the server will end up with. */
 export function applyStoreChange(store: StoreContent, change: StoreChange): Applied {
   const applied = (part: Partial<StoreContent>): Applied => ({ store: { ...store, ...part }, result: { status: 'applied' } });
   const noop: Applied = { store, result: { status: 'noop' } };
@@ -34,6 +35,21 @@ export function applyStoreChange(store: StoreContent, change: StoreChange): Appl
       return rejected('invalid_name');
     }
     return name === store.name ? noop : applied({ name });
+  }
+
+  if (change.type === 'setMap') {
+    const { map } = change;
+    if (map === undefined) {
+      // Only a store with a map has boxes.
+      return store.map === undefined
+        ? noop
+        : applied({ map, sections: sections.map(({ id, name }): Section => ({ id, name })) });
+    }
+    const drawn = [...sections.map((x) => x.box), map.entrance && cellBox(map.entrance)];
+    if (drawn.some((box) => box !== undefined && !isOnMap(map, box))) {
+      return rejected('out_of_bounds');
+    }
+    return sameMap(store.map, map) ? noop : applied({ map });
   }
 
   const from = sections.findIndex((section) => section.id === change.sectionId);
@@ -104,6 +120,17 @@ export function applyStoreChange(store: StoreContent, change: StoreChange): Appl
         // A barcode belongs to one placement at most; the other one stays where it is.
         .map((x): Placement => (barcode !== undefined && x.barcode === barcode ? { name: x.name, sectionId: x.sectionId } : x));
       return applied({ placements: [...rest, placement] });
+    }
+    case 'setBox': {
+      const { box } = change;
+      if (box !== undefined && store.map === undefined) {
+        return rejected('no_map');
+      }
+      if (box !== undefined && store.map !== undefined && !isOnMap(store.map, box)) {
+        return rejected('out_of_bounds');
+      }
+      const drawn: Section = { id: section.id, name: section.name, ...(box !== undefined && { box }) };
+      return sameBox(section.box, box) ? noop : applied({ sections: sections.map((x) => (x === section ? drawn : x)) });
     }
   }
 }
