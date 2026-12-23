@@ -1,17 +1,10 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
-import ListItem from '@mui/material/ListItem';
-import ListItemButton from '@mui/material/ListItemButton';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import CheckBoxOutlineBlankRounded from '@mui/icons-material/CheckBoxOutlineBlankRounded';
-import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded';
-import EditRounded from '@mui/icons-material/EditRounded';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
@@ -23,9 +16,11 @@ import { useRecognition } from '../photo/useRecognition';
 import { ScanToTick } from '../scan/ScanToTick';
 import { useListStore } from '../store/StoreContext';
 import type { Item, ListView } from '../store/types';
+import { ShoppingItems } from '../stores/ShoppingItems';
+import type { SyncedStores } from '../stores/SyncedStores';
 import { AddField } from './AddField';
-import { formatAmount } from './amount';
 import { EditItemDialog } from './EditItemDialog';
+import { ItemRow } from './ItemRow';
 
 // Its own chunk: most lists are used without photos.
 const PhotoDialog = __FEATURE_RECOGNITION__
@@ -36,54 +31,12 @@ function newestFirst(a: Item, b: Item): number {
   return b.updatedAt.localeCompare(a.updatedAt);
 }
 
-interface ItemRowProps {
-  readonly item: Item;
-  readonly onToggle: (item: Item) => void;
-  readonly onEdit: (item: Item) => void;
-}
-
-function ItemRow({ item, onToggle, onEdit }: ItemRowProps) {
-  const texts = useTexts();
-  const done = item.state === 'done';
-  const amount = formatAmount(item, texts);
-  return (
-    <ListItem
-      disablePadding
-      secondaryAction={
-        <IconButton edge="end" aria-label={texts.t('list.edit', { name: item.name })} onClick={() => onEdit(item)}>
-          <EditRounded />
-        </IconButton>
-      }
-    >
-      <ListItemButton role="checkbox" aria-checked={done} onClick={() => onToggle(item)}>
-        <ListItemIcon>{done ? <CheckBoxRounded /> : <CheckBoxOutlineBlankRounded />}</ListItemIcon>
-        <ListItemText
-          primary={
-            amount === null ? (
-              item.name
-            ) : (
-              <>
-                {item.name}{' '}
-                <Typography component="span" variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                  {amount}
-                </Typography>
-              </>
-            )
-          }
-          sx={{ overflowWrap: 'anywhere' }}
-          slotProps={{
-            primary: done ? { sx: { textDecoration: 'line-through', color: 'text.secondary' } } : undefined,
-          }}
-        />
-      </ListItemButton>
-    </ListItem>
-  );
-}
-
 interface ListScreenProps {
   readonly list: ListView;
   /** Makes the InventoryService client from the saved settings, for scanned barcodes and photos. */
   readonly inventoryApi: (settings: InventorySettings) => InventoryApi;
+  /** The stores this device knows, to shop by section; undefined without the feature. */
+  readonly stores: SyncedStores | undefined;
 }
 
 /** What the scanner was opened with; `inventory` is null when the inventory section is not configured. */
@@ -91,7 +44,7 @@ interface ScanSession {
   readonly inventory: InventoryApi | null;
 }
 
-export function ListScreen({ list, inventoryApi }: ListScreenProps) {
+export function ListScreen({ list, inventoryApi, stores }: ListScreenProps) {
   const { t } = useTexts();
   const store = useListStore();
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -102,7 +55,7 @@ export function ListScreen({ list, inventoryApi }: ListScreenProps) {
   const [photoWith, setPhotoWith] = useState<InventoryApi | null>(null);
   const [searching, setSearching] = useState(false);
 
-  const outstanding = list.items.filter((item) => item.state === 'outstanding');
+  const outstanding = useMemo(() => list.items.filter((item) => item.state === 'outstanding'), [list.items]);
   const done = list.items.filter((item) => item.state === 'done').sort(newestFirst);
   const editing = editingId === null ? undefined : list.items.find((item) => item.id === editingId);
 
@@ -116,16 +69,25 @@ export function ListScreen({ list, inventoryApi }: ListScreenProps) {
   };
   const edit = (item: Item): void => setEditingId(item.id);
 
+  const plainItems =
+    outstanding.length === 0 ? (
+      <Typography color="text.secondary">{t('list.empty')}</Typography>
+    ) : (
+      <List aria-label={t('list.outstanding')}>
+        {outstanding.map((item) => (
+          <ItemRow key={item.id} item={item} onToggle={toggle} onEdit={edit} />
+        ))}
+      </List>
+    );
+
   return (
     <Stack spacing={1} sx={{ p: 2 }}>
-      {outstanding.length === 0 ? (
-        <Typography color="text.secondary">{t('list.empty')}</Typography>
+      {__FEATURE_STORES__ && stores !== undefined ? (
+        <ShoppingItems stores={stores} listId={list.id} items={outstanding} onToggle={toggle} onEdit={edit}>
+          {plainItems}
+        </ShoppingItems>
       ) : (
-        <List aria-label={t('list.outstanding')}>
-          {outstanding.map((item) => (
-            <ItemRow key={item.id} item={item} onToggle={toggle} onEdit={edit} />
-          ))}
-        </List>
+        plainItems
       )}
 
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>

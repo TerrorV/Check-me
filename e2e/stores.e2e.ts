@@ -5,7 +5,7 @@ import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-082: stores against the real API: shared by link, edited offline, sections dragged with mouse and finger, and the
-// screens at 360 px in every language.
+// screens at 360 px in every language. CM-083: a list grouped by the sections of the store the user is in.
 
 test.skip(!loadBrand(brandNameFromEnv()).features.stores, 'this brand has the stores switched off');
 
@@ -158,18 +158,102 @@ test.describe('with a finger', () => {
   });
 });
 
+/** The outstanding items as "Section: item, item", from top to bottom. */
+async function groups(page: Page): Promise<string[]> {
+  const lists = page.getByRole('region', { name: 'Outstanding' }).getByRole('list');
+  return lists.evaluateAll((all) =>
+    all.map((list) => {
+      const heading = document.getElementById(list.getAttribute('aria-labelledby') ?? '')?.textContent;
+      return `${heading}: ${[...list.querySelectorAll('[role="checkbox"]')].map((x) => x.textContent).join(', ')}`;
+    }),
+  );
+}
+
+async function pickStore(page: Page, label: string, name: string): Promise<void> {
+  await page.getByRole('combobox', { name: label }).click();
+  await page.getByRole('option', { name }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
+async function addItem(page: Page, name: string, label = 'Add or search'): Promise<void> {
+  const field = page.getByLabel(label);
+  await field.fill(name);
+  await field.press('Enter');
+  await expect(field).toHaveValue('');
+}
+
+test('one browser places an item, the other one sees it grouped, also offline', async ({ browser, request }) => {
+  const errors: string[] = [];
+  const a = await openBrowser(browser, errors);
+  const storeId = await newStore(a, 'Corner shop');
+  for (const name of ['Bakery', 'Dairy', 'Drinks']) {
+    await addSection(a, name);
+  }
+  await expect.poll(() => sectionsOnServer(request, storeId)).toEqual(['Bakery', 'Dairy', 'Drinks']);
+  await a.getByRole('button', { name: 'Back to the stores' }).click();
+  await a.getByRole('button', { name: 'Back to the shopping list' }).click();
+  await expect(a).toHaveURL(/#\/l\/[0-9a-f-]{36}$/);
+  const listHash = new URL(a.url()).hash;
+  for (const name of ['tea', 'milk', 'bread']) {
+    await addItem(a, name);
+  }
+  await pickStore(a, 'Store you are in', 'Corner shop');
+  await expect.poll(() => groups(a)).toEqual(['Unsorted: tea, milk, bread']);
+
+  // The other browser gets the store by its link and is on the same list.
+  const b = await openBrowser(browser, errors);
+  await b.goto(`/#/s/${storeId}`);
+  await expect(b.getByRole('heading', { name: 'Corner shop' })).toBeVisible();
+  await b.goto(`/${listHash}`);
+  await pickStore(b, 'Store you are in', 'Corner shop');
+  await expect.poll(() => groups(b)).toEqual(['Unsorted: tea, milk, bread']);
+
+  const place = async (page: Page, item: string, section: string): Promise<void> => {
+    await page.getByRole('button', { name: `Choose a section for ${item}` }).click();
+    await page.getByRole('dialog').getByRole('button', { name: section }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  const placedOnServer = async (): Promise<string[]> => {
+    const store = (await (await request.get(`/api/v2/stores/${storeId}`)).json()) as { placements: { name: string }[] };
+    return store.placements.map((x) => x.name).sort();
+  };
+  await place(a, 'milk', 'Dairy');
+  await place(a, 'bread', 'Bakery');
+  await expect.poll(() => groups(a)).toEqual(['Bakery: bread', 'Dairy: milk', 'Unsorted: tea']);
+  await expect.poll(placedOnServer).toEqual(['bread', 'milk']);
+  await b.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => groups(b)).toEqual(['Bakery: bread', 'Dairy: milk', 'Unsorted: tea']);
+
+  // In the shop without a connection: still grouped after a restart, and items can be placed and ticked off.
+  await b.evaluate(async () => void (await navigator.serviceWorker.ready));
+  await b.reload(); // from now on the service worker serves the page
+  await b.context().setOffline(true);
+  await b.reload();
+  await expect.poll(() => groups(b)).toEqual(['Bakery: bread', 'Dairy: milk', 'Unsorted: tea']);
+  await place(b, 'tea', 'Drinks');
+  await b.getByRole('checkbox', { name: 'bread' }).click();
+  await expect.poll(() => groups(b)).toEqual(['Dairy: milk', 'Drinks: tea']);
+  expect(await placedOnServer()).toEqual(['bread', 'milk']);
+
+  await b.context().setOffline(false);
+  await expect.poll(placedOnServer).toEqual(['bread', 'milk', 'tea']);
+  await a.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => groups(a)).toEqual(['Dairy: milk', 'Drinks: tea']);
+  expect(errors).toEqual([]);
+});
+
 const languages = [
   {
     code: 'en',
-    labels: { stores: 'Stores', create: 'New store', submit: 'Create store', name: 'Name', starter: 'Add these sections', field: 'New section', edit: 'Edit', remove: 'Remove section', cancel: 'Cancel', share: 'Share store', close: 'Close', more: 'More', forget: 'Forget store', back: 'Back to the stores', link: 'Open by link' },
+    labels: { stores: 'Stores', create: 'New store', submit: 'Create store', name: 'Name', starter: 'Add these sections', field: 'New section', edit: 'Edit', remove: 'Remove section', cancel: 'Cancel', share: 'Share store', close: 'Close', more: 'More', forget: 'Forget store', back: 'Back to the stores', link: 'Open by link', at: 'Store you are in', add: 'Add or search', choose: 'Choose a section for', leave: 'Back to the shopping list' },
   },
   {
     code: 'bg',
-    labels: { stores: 'Магазини', create: 'Нов магазин', submit: 'Създай магазин', name: 'Име', starter: 'Добави тези секции', field: 'Нова секция', edit: 'Редактирай', remove: 'Премахни секцията', cancel: 'Отказ', share: 'Сподели магазина', close: 'Затвори', more: 'Още', forget: 'Забрави магазина', back: 'Назад към магазините', link: 'Отвори по връзка' },
+    labels: { stores: 'Магазини', create: 'Нов магазин', submit: 'Създай магазин', name: 'Име', starter: 'Добави тези секции', field: 'Нова секция', edit: 'Редактирай', remove: 'Премахни секцията', cancel: 'Отказ', share: 'Сподели магазина', close: 'Затвори', more: 'Още', forget: 'Забрави магазина', back: 'Назад към магазините', link: 'Отвори по връзка', at: 'Магазинът, в който си', add: 'Добави/търси', choose: 'Избери секция:', leave: 'Назад към списъка за пазаруване' },
   },
   {
     code: 'es',
-    labels: { stores: 'Tiendas', create: 'Tienda nueva', submit: 'Crear tienda', name: 'Nombre', starter: 'Añadir estas secciones', field: 'Sección nueva', edit: 'Editar', remove: 'Quitar sección', cancel: 'Cancelar', share: 'Compartir tienda', close: 'Cerrar', more: 'Más', forget: 'Olvidar tienda', back: 'Volver a las tiendas', link: 'Abrir con enlace' },
+    labels: { stores: 'Tiendas', create: 'Tienda nueva', submit: 'Crear tienda', name: 'Nombre', starter: 'Añadir estas secciones', field: 'Sección nueva', edit: 'Editar', remove: 'Quitar sección', cancel: 'Cancelar', share: 'Compartir tienda', close: 'Cerrar', more: 'Más', forget: 'Olvidar tienda', back: 'Volver a las tiendas', link: 'Abrir con enlace', at: 'Tienda en la que estás', add: 'Añadir o buscar', choose: 'Elegir sección:', leave: 'Volver a la lista de la compra' },
   },
 ];
 
@@ -178,12 +262,15 @@ for (const { code, labels } of languages) {
     // High enough that nothing scrolls: what is under the app bar would count as text over text.
     await page.setViewportSize({ width: 360, height: 1600 });
     let shot = 0;
-    const check = async (): Promise<void> => {
+    const picture = async (): Promise<void> => {
       await page.waitForTimeout(300); // dialogs and menus fade in
       if (shots !== undefined) {
         shot += 1;
         await page.screenshot({ path: join(shots, `stores-${code}-${shot}.png`), fullPage: true });
       }
+    };
+    const check = async (): Promise<void> => {
+      await picture();
       expect(await textProblems(page)).toEqual([]);
     };
     const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -225,6 +312,25 @@ for (const { code, labels } of languages) {
     await button(labels.cancel).click();
     await button(labels.back).click();
     await expect(page.getByRole('link')).toBeVisible();
+    await check();
+
+    // The list in this store.
+    await button(labels.leave).click();
+    const store = page.getByRole('combobox', { name: labels.at });
+    await expect(store).toBeVisible();
+    for (const name of ['Прясно мляко', 'Strawberryraspberryblackcurrantjam']) {
+      await addItem(page, name, labels.add);
+    }
+    await check();
+    await store.click();
+    await picture(); // an open menu covers the list, which would count as text over text
+    await page.getByRole('option').last().click();
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await check();
+    await page.getByRole('button', { name: new RegExp(`^${labels.choose} Straw`) }).click();
+    await check();
+    await page.getByRole('dialog').getByRole('listitem').last().getByRole('button').click();
+    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(2);
     await check();
   });
 }

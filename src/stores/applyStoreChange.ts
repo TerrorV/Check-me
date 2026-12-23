@@ -1,8 +1,11 @@
 import { normalizeName, sameName } from '../store/applyOp';
+import { maxNameLength } from '../store/types';
 import {
+  maxPlacements,
   maxSectionNameLength,
   maxSections,
   maxStoreNameLength,
+  type Placement,
   type Section,
   type StoreChange,
   type StoreChangeResult,
@@ -16,7 +19,7 @@ interface Applied {
   readonly result: StoreChangeResult;
 }
 
-/** Applies one change the way the server does (stores-v2.md rules 2, 3 and 8), so the screen shows what the server will end up with. */
+/** Applies one change the way the server does (stores-v2.md rules 2, 3, 4 and 8), so the screen shows what the server will end up with. */
 export function applyStoreChange(store: StoreContent, change: StoreChange): Applied {
   const applied = (part: Partial<StoreContent>): Applied => ({ store: { ...store, ...part }, result: { status: 'applied' } });
   const noop: Applied = { store, result: { status: 'noop' } };
@@ -81,5 +84,26 @@ export function applyStoreChange(store: StoreContent, change: StoreChange): Appl
     }
     case 'removeSection':
       return applied({ sections: others, placements: store.placements.filter((x) => x.sectionId !== section.id) });
+    case 'place': {
+      const name = normalizeName(change.name);
+      if (name === '' || name.length > maxNameLength) {
+        return rejected('invalid_name');
+      }
+      const { placements } = store;
+      const existing = placements.find((x) => sameName(x.name, name));
+      if (existing === undefined && placements.length >= maxPlacements) {
+        return rejected('store_full');
+      }
+      const barcode = change.barcode ?? existing?.barcode;
+      if (existing?.name === name && existing.barcode === barcode && existing.sectionId === section.id) {
+        return noop;
+      }
+      const placement: Placement = { name, ...(barcode !== undefined && { barcode }), sectionId: section.id };
+      const rest = placements
+        .filter((x) => x !== existing)
+        // A barcode belongs to one placement at most; the other one stays where it is.
+        .map((x): Placement => (barcode !== undefined && x.barcode === barcode ? { name: x.name, sectionId: x.sectionId } : x));
+      return applied({ placements: [...rest, placement] });
+    }
   }
 }

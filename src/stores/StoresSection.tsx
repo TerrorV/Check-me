@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -20,26 +20,7 @@ import { StoreScreen } from './StoreScreen';
 import { StoresOverview } from './StoresOverview';
 import type { SyncedStores } from './SyncedStores';
 import { maxStoreNameLength, type StoreView } from './types';
-
-/** Tells `stores` what is on screen, and reads it again when the page gets the focus back. */
-function useShown(stores: SyncedStores, storeId: string | null): void {
-  useEffect(() => {
-    void stores.show(storeId === null ? 'all' : { id: storeId });
-    const refresh = (): void => {
-      if (document.visibilityState === 'visible') {
-        void stores.refresh();
-      }
-    };
-    window.addEventListener('focus', refresh);
-    // An installed app that comes back from the background may only get this one.
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-      void stores.show(null);
-    };
-  }, [stores, storeId]);
-}
+import { useShown, useStoreViews } from './useStores';
 
 /** Share, rename and forget: the app bar buttons of a store. */
 function StoreActions({ stores, store }: { readonly stores: SyncedStores; readonly store: StoreView }) {
@@ -117,11 +98,8 @@ interface StoresSectionProps {
 export function StoresSection({ page, stores, onLeave }: StoresSectionProps) {
   const { t } = useTexts();
   const storeId = page.kind === 'store' ? page.id : null;
-  useShown(stores, storeId);
-  const views = useSyncExternalStore(
-    (listener) => stores.subscribe(listener),
-    () => stores.getStores(),
-  );
+  useShown(stores, storeId ?? 'all');
+  const views = useStoreViews(stores);
   const store = views?.find((view) => view.id === storeId);
 
   return (

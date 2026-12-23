@@ -25,7 +25,9 @@ export type StoreChange =
   /** Without `beforeSectionId`: to the end. */
   | { readonly type: 'moveSection'; readonly sectionId: string; readonly beforeSectionId?: string }
   /** Its placements go too. */
-  | { readonly type: 'removeSection'; readonly sectionId: string };
+  | { readonly type: 'removeSection'; readonly sectionId: string }
+  /** Remembers the section of the item with this name, in place of an earlier one. Without `barcode` it keeps the one it has. */
+  | { readonly type: 'place'; readonly name: string; readonly barcode?: string; readonly sectionId: string };
 
 export type StoreOp = StoreChange & { readonly opId: string };
 
@@ -66,3 +68,4 @@ export interface StoreView extends StoreContent {
 export const maxStoreNameLength = 100;
 export const maxSectionNameLength = 60;
 export const maxSections = 100;
+export const maxPlacements = 2000;

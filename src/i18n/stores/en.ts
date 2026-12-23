@@ -74,10 +74,20 @@ export const texts = {
   'stores.starter.cleaning': 'Cleaning products',
   'stores.starter.care': 'Personal care',
 
+  'stores.shopping.store': 'Store you are in',
+  'stores.shopping.none': 'No store',
+  'stores.shopping.unsorted': 'Unsorted',
+  'stores.place.choose': 'Choose a section for {name}',
+  'stores.place.move': 'Move {name} to another section',
+  'stores.place.title': 'Where is “{name}”?',
+  'stores.place.addSections': 'Add sections',
+
   'stores.refused.title': 'Not everything could be saved',
   'stores.refused.nameTaken': '“{name}” was not saved: the store has another section with that name.',
   'stores.refused.sectionGone': '“{name}” was not saved: that section was removed on another device.',
   'stores.refused.move': 'A section was not moved: the sections were changed on another device.',
   'stores.refused.full': '“{name}” was not added: a store can have {max} sections at most.',
+  'stores.refused.place': 'The place of “{name}” was not saved: that section was removed on another device.',
+  'stores.refused.placesFull': 'The place of “{name}” was not saved: a store can remember the places of {max} items at most.',
   'stores.refused.other': 'The server did not accept a change.',
 } as const;

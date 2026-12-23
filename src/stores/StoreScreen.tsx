@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import Alert from '@mui/material/Alert';
-import AlertTitle from '@mui/material/AlertTitle';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -15,26 +14,11 @@ import { useTexts } from '../i18n/context';
 import type { Texts } from '../i18n/messages';
 import { ConfirmDialog } from './ConfirmDialog';
 import { NameDialog } from './NameDialog';
+import { RefusedChanges } from './RefusedChanges';
 import { SectionList } from './SectionList';
 import { starterSections } from './starterSections';
 import type { SyncedStores } from './SyncedStores';
-import { maxSectionNameLength, maxSections, type RefusedChange, type Section, type StoreRejectReason, type StoreView } from './types';
-
-function refusedText({ t }: Texts, { type, name = '', reason }: RefusedChange): string {
-  if (type === 'moveSection' && reason === 'not_found') {
-    return t('stores.refused.move');
-  }
-  switch (reason) {
-    case 'name_taken':
-      return t('stores.refused.nameTaken', { name });
-    case 'not_found':
-      return t('stores.refused.sectionGone', { name });
-    case 'store_full':
-      return t('stores.refused.full', { name, max: maxSections });
-    default:
-      return t('stores.refused.other');
-  }
-}
+import { maxSectionNameLength, maxSections, type Section, type StoreRejectReason, type StoreView } from './types';
 
 /** Why a section cannot have this name here and now. */
 function sectionProblem({ t }: Texts, reason: StoreRejectReason, name: string): string {
@@ -165,14 +149,7 @@ export function StoreScreen({ stores, store }: StoreScreenProps) {
   return (
     <Stack spacing={2} sx={{ p: 2 }}>
       {store.gone && <Alert severity="warning">{t('stores.gone')}</Alert>}
-      {store.refused.length > 0 && (
-        <Alert severity="warning" onClose={() => void stores.dismissRefused(store.id)}>
-          <AlertTitle>{t('stores.refused.title')}</AlertTitle>
-          {store.refused.map((change) => (
-            <div key={change.opId}>{refusedText(texts, change)}</div>
-          ))}
-        </Alert>
-      )}
+      <RefusedChanges stores={stores} store={store} />
       {store.sections.length === 0 ? (
         <>
           <Typography color="text.secondary">{t('stores.sections.none')}</Typography>

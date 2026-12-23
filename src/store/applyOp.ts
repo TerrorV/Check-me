@@ -36,9 +36,14 @@ function amountOf(source: { readonly quantity?: number; readonly unit?: Amount['
   return source.quantity === undefined ? undefined : { quantity: source.quantity, unit: source.unit };
 }
 
+/** Equal for names that count as the same (see `sameName`). */
+export function nameKey(name: string): string {
+  return normalizeName(name).toLowerCase();
+}
+
 /** The rule by which two items of a list have the same name (api-v2.md rule 4). */
 export function sameName(a: string, b: string): boolean {
-  return normalizeName(a).toLowerCase() === normalizeName(b).toLowerCase();
+  return nameKey(a) === nameKey(b);
 }
 
 /**

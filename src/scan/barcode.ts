@@ -53,9 +53,14 @@ export function barcodeFromScan(rawValue: string, format: string): string | null
   return toCanonical(rawValue);
 }
 
+/** The product number as a GTIN-14, the longest way to write it. */
+export function gtin14(barcode: string): string {
+  return barcode.padStart(14, '0');
+}
+
 /** The same product number, however many leading zeros it was stored with (a UPC-A, its EAN-13 or its GTIN-14). */
 export function sameBarcode(a: string, b: string): boolean {
-  return a.padStart(14, '0') === b.padStart(14, '0');
+  return gtin14(a) === gtin14(b);
 }
 
 /** What is wrong with a typed number: the key of the text that says so. */

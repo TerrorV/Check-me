@@ -75,10 +75,20 @@ export const texts = {
   'stores.starter.cleaning': 'Productos de limpieza',
   'stores.starter.care': 'Higiene personal',
 
+  'stores.shopping.store': 'Tienda en la que estás',
+  'stores.shopping.none': 'Sin tienda',
+  'stores.shopping.unsorted': 'Sin sección',
+  'stores.place.choose': 'Elegir sección: {name}',
+  'stores.place.move': 'Cambiar de sección: {name}',
+  'stores.place.title': '¿Dónde está «{name}»?',
+  'stores.place.addSections': 'Añadir secciones',
+
   'stores.refused.title': 'No se ha podido guardar todo',
   'stores.refused.nameTaken': '«{name}» no se ha guardado: la tienda tiene otra sección con ese nombre.',
   'stores.refused.sectionGone': '«{name}» no se ha guardado: esa sección se quitó en otro dispositivo.',
   'stores.refused.move': 'Una sección no se ha movido: las secciones se cambiaron en otro dispositivo.',
   'stores.refused.full': '«{name}» no se ha añadido: una tienda puede tener {max} secciones como máximo.',
+  'stores.refused.place': 'El sitio de «{name}» no se ha guardado: esa sección se quitó en otro dispositivo.',
+  'stores.refused.placesFull': 'El sitio de «{name}» no se ha guardado: una tienda puede recordar el sitio de {max} productos como máximo.',
   'stores.refused.other': 'El servidor no ha aceptado un cambio.',
 } as const satisfies Translation<typeof english>;

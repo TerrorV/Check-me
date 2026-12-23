@@ -182,7 +182,7 @@ function Shell({ inventoryApi, stores }: ShellProps) {
         {list === null ? (
           <Loading label={t('app.openingList')} />
         ) : (
-          <ListScreen key={list.id} list={list} inventoryApi={inventoryApi} />
+          <ListScreen key={list.id} list={list} inventoryApi={inventoryApi} stores={stores} />
         )}
       </Container>
       {openDialog && (

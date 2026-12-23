@@ -75,10 +75,20 @@ export const texts = {
   'stores.starter.cleaning': 'Почистващи препарати',
   'stores.starter.care': 'Лична хигиена',
 
+  'stores.shopping.store': 'Магазинът, в който си',
+  'stores.shopping.none': 'Без магазин',
+  'stores.shopping.unsorted': 'Без секция',
+  'stores.place.choose': 'Избери секция: {name}',
+  'stores.place.move': 'Премести в друга секция: {name}',
+  'stores.place.title': 'Къде е „{name}“?',
+  'stores.place.addSections': 'Добави секции',
+
   'stores.refused.title': 'Не всичко беше запазено',
   'stores.refused.nameTaken': '„{name}“ не е запазено: в магазина има друга секция с това име.',
   'stores.refused.sectionGone': '„{name}“ не е запазено: секцията е премахната на друго устройство.',
   'stores.refused.move': 'Една секция не е преместена: секциите са променени на друго устройство.',
   'stores.refused.full': '„{name}“ не е добавено: един магазин може да има най-много {max} секции.',
+  'stores.refused.place': 'Мястото на „{name}“ не е запазено: секцията е премахната на друго устройство.',
+  'stores.refused.placesFull': 'Мястото на „{name}“ не е запазено: един магазин може да помни местата на най-много {max} продукта.',
   'stores.refused.other': 'Сървърът не прие една промяна.',
 } as const satisfies Translation<typeof english>;
