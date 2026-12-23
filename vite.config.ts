@@ -44,5 +44,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // They only end a test that hangs. On a busy machine the longest tests came close to the default 5 s.
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
   },
 });

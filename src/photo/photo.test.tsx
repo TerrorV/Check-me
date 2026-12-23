@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
@@ -93,6 +93,9 @@ const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBe
 
 const summary = (store: MemoryListStore) =>
   (store.getList()?.items ?? []).map((x) => [x.name, x.state, x.quantity, x.unit, x.barcode].filter((part) => part !== undefined).join(' '));
+
+// Loaded on first use by the app; here already, so that no test waits for it on a busy machine.
+beforeAll(() => import('./PhotoDialog'));
 
 beforeEach(() => {
   vi.mocked(preparePhoto).mockReset().mockResolvedValue(smaller);

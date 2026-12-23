@@ -1,9 +1,10 @@
 // The stores screens (CM-082), with the real SyncedStores against the fake server.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { languageKey, type Language } from '../i18n/languages';
+import { loadLanguage } from '../i18n/load';
 import { MemoryListStore } from '../store/MemoryListStore';
 import { FakeCheckmeServer, sectionId } from '../test/fakeServer';
 import { device } from '../test/storesSetup';
@@ -31,6 +32,11 @@ const sectionNames = (label = 'Sections') =>
 const findSection = (name: string) => screen.findByRole('button', { name: `Edit ${name}` });
 const onServer = (id = storeId) => server.storeContent(id)?.sections.map((x) => x.name);
 const shownStoreId = () => window.location.hash.replace('#/s/', '');
+
+// Loaded on first use by the app; here already, so that no test waits for it on a busy machine.
+beforeAll(async () => {
+  await Promise.all([import('./StoresSection'), loadLanguage('bg'), loadLanguage('es')]);
+});
 
 beforeEach(() => {
   server = new FakeCheckmeServer();

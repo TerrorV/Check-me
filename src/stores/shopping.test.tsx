@@ -1,9 +1,10 @@
 // Shopping by section on the list screen (CM-083), with the real SyncedStores against the fake server.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { languageKey, type Language } from '../i18n/languages';
+import { loadLanguage } from '../i18n/load';
 import { MemoryListStore } from '../store/MemoryListStore';
 import type { Item } from '../store/types';
 import { FakeCheckmeServer, sectionId } from '../test/fakeServer';
@@ -85,6 +86,11 @@ const placementsOnServer = () => server.storeContent(storeId)?.placements;
 function seed(placements: readonly Placement[] = []): void {
   server.seedStore(storeId, 'Lidl', ['Bakery', 'Dairy', 'Drinks', 'Frozen'], placements);
 }
+
+// Loaded on first use by the app; here already, so that no test waits for it on a busy machine.
+beforeAll(async () => {
+  await Promise.all([loadLanguage('bg'), loadLanguage('es')]);
+});
 
 beforeEach(() => {
   server = new FakeCheckmeServer();
