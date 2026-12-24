@@ -74,6 +74,14 @@ describe('feature switches', () => {
     expect(window.location.hash).toBe(`#/l/${listId}`);
   });
 
+  it('without photo recognition, its settings open the last list and the inventory settings have no button for them', async () => {
+    await renderApp({ recognition: false }, '#/inventory/recognition');
+    expect(window.location.hash).toBe(`#/l/${listId}`);
+    window.location.hash = '#/inventory/settings';
+    expect(await screen.findByLabelText('InventoryService address')).toBeInTheDocument();
+    expect(button('Photo recognition settings')).not.toBeInTheDocument();
+  });
+
   it('switches recognition off without asking InventoryService', async () => {
     const { inventoryApi } = await renderApp({ recognition: false });
     expect(button('Tick off from a photo')).not.toBeInTheDocument();

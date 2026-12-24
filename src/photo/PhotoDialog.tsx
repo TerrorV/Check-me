@@ -15,40 +15,18 @@ import Typography from '@mui/material/Typography';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import PhotoLibraryRounded from '@mui/icons-material/PhotoLibraryRounded';
 import { useTexts } from '../i18n/context';
-import type { Texts } from '../i18n/messages';
-import type { InventoryApi, InventoryFailure, RecognitionMode } from '../inventory/client';
-import { describeFailure, type Problem } from '../inventory/failures';
+import type { InventoryApi, RecognitionMode } from '../inventory/client';
+import type { Problem } from '../inventory/failures';
 import { ProblemAlert } from '../inventory/ProblemAlert';
 import { useListStore, useOpenList } from '../store/StoreContext';
 import { ConfirmPhoto } from './ConfirmPhoto';
+import { describePhotoFailure } from './failures';
+import { photoModes } from './modes';
 import { applyLines, toLines, type PhotoLine, type ReadyLine } from './photoLines';
 import { preparePhoto } from './preparePhoto';
 
-const modes: readonly RecognitionMode[] = ['item', 'receipt', 'cart'];
-
 /** InventoryService accepts no more names than this. */
 const maxCandidates = 500;
-
-/** The problem of a failed recognition, and whether sending the same photo again can help. */
-function describeRecognitionFailure(failure: InventoryFailure, texts: Texts): { readonly problem: Problem; readonly again: boolean } {
-  const { t } = texts;
-  switch (failure.status) {
-    case 413:
-      return { problem: { text: t('recognition.failure.tooLarge') }, again: false };
-    case 415:
-      return { problem: { text: t('recognition.failure.unreadable') }, again: false };
-    case 429:
-      return { problem: { text: t('recognition.failure.tooMany') }, again: true };
-    case 501:
-      return { problem: { text: t('recognition.failure.off') }, again: false };
-    case 502:
-      return { problem: { text: t('recognition.failure.noAnswer') }, again: true };
-    case 504:
-      return { problem: { text: t('recognition.failure.tooSlow') }, again: true };
-    default:
-      return { problem: describeFailure(failure, texts), again: failure.status === 0 || failure.status >= 500 };
-  }
-}
 
 type Step =
   | { readonly kind: 'choose'; readonly error?: Problem; readonly again?: boolean }
@@ -95,7 +73,7 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
       return;
     }
     if (!result.ok) {
-      const { problem, again } = describeRecognitionFailure(result, texts);
+      const { problem, again } = describePhotoFailure(result, texts);
       photo.current = again ? toSend : null;
       setStep({ kind: 'choose', error: problem, again });
       return;
@@ -176,7 +154,7 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
                       }
                     }}
                   >
-                    {modes.map((x) => (
+                    {photoModes.map((x) => (
                       <ToggleButton key={x} value={x} sx={{ textTransform: 'none' }}>
                         {t(`recognition.mode.${x}`)}
                       </ToggleButton>

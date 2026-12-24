@@ -15,7 +15,7 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import ShareRounded from '@mui/icons-material/ShareRounded';
 import { useTexts } from '../i18n/context';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '../screens/ConfirmDialog';
 import { NameDialog } from './NameDialog';
 import { MapScreen } from './MapScreen';
 import { storeHash, storesHash, type StoresPage } from './route';

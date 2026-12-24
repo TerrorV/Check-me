@@ -121,6 +121,78 @@ export interface RecognizedItem {
   readonly confidence: number;
 }
 
+/** What is known of an engine's key; the key itself is never answered. */
+export interface RecognitionEngineKey {
+  /** Null for a key that is too short to show any of it. */
+  readonly last4: string | null;
+  readonly setAt: string | null;
+  /** From RecognitionService's own configuration: it cannot be removed here, only replaced. */
+  readonly isConfigured: boolean;
+}
+
+/** An engine RecognitionService can send photos to. */
+export interface RecognitionEngine {
+  readonly name: string;
+  readonly models: readonly string[];
+  readonly needsKey: boolean;
+  readonly key: RecognitionEngineKey | null;
+}
+
+export interface RecognitionChoice {
+  readonly engine: string;
+  readonly model: string;
+}
+
+/** What the admin of photo recognition chooses. */
+export interface RecognitionChoices {
+  /** Null: photos of this kind are not recognised. */
+  readonly modes: Readonly<Record<RecognitionMode, RecognitionChoice | null>>;
+  /** Null: no limit. */
+  readonly monthlyPhotoLimit: number | null;
+  /** Null: no limit. In the currency of the usage. */
+  readonly monthlyCostLimit: number | null;
+}
+
+export interface RecognitionSettings extends RecognitionChoices {
+  readonly engines: readonly RecognitionEngine[];
+}
+
+/** What was sent to engines in one month. */
+export interface RecognitionUsage {
+  /** YYYY-MM, in UTC. */
+  readonly month: string;
+  readonly photos: number;
+  /** Of the photos whose cost is known. */
+  readonly estimatedCost: number;
+  readonly photosWithoutCost: number;
+  /** Such as USD. */
+  readonly currency: string;
+}
+
+export interface RecognitionTest {
+  readonly ok: boolean;
+  /** Why not, such as `key_refused`. */
+  readonly code: string | null;
+}
+
+/**
+ * Settings and usage of photo recognition (InventoryService INV-092, which passes them on to RecognitionService). A 401
+ * with the code `unauthorized` is about the admin key; one without a code is about InventoryService's own key.
+ */
+export interface RecognitionAdmin {
+  getSettings(): Promise<InventoryResult<RecognitionSettings>>;
+  /** Replaces modes and limits; the keys stay. */
+  saveChoices(choices: RecognitionChoices): Promise<InventoryResult<void>>;
+  /** Sets or replaces the key, without trying it out. */
+  setKey(engine: string, key: string): Promise<InventoryResult<void>>;
+  /** Removes the key set here; one from the service's configuration counts again. */
+  removeKey(engine: string): Promise<InventoryResult<void>>;
+  /** A small real call to the provider. */
+  test(engine: string): Promise<InventoryResult<RecognitionTest>>;
+  /** The current month. */
+  getUsage(): Promise<InventoryResult<RecognitionUsage>>;
+}
+
 export interface StockLocation {
   readonly id: number;
   readonly name: string;
@@ -179,7 +251,10 @@ export interface InventoryFailure {
   readonly allowedUnits?: readonly Unit[];
   /** 409: the entry's status on the server. */
   readonly entryStatus?: IntakeStatus;
-  /** 409: which conflict it is, such as `insufficient-stock`, `idempotency-key-conflict` or `barcode-taken`. */
+  /**
+   * 409: which conflict it is, such as `insufficient-stock`, `idempotency-key-conflict` or `barcode-taken`. Photo
+   * recognition: a code of RecognitionService's contract, such as `limit_reached` (worded in src/photo/failures.ts).
+   */
   readonly code?: string;
   /** 409 insufficient-stock: stock on hand and what the movement takes, in `baseUnit`. */
   readonly available?: number;
@@ -211,8 +286,8 @@ export interface InventoryApi {
   getProduct(barcode: string): Promise<InventoryResult<Product>>;
   /**
    * What a photo (JPEG, PNG or WebP) shows; nothing is changed or stored. `candidates`: names to prefer, at most 500.
-   * 413 photo too large, 415 not such a file, 429 too many requests, 501 no engine, 502 the engine failed, 504 it took
-   * too long. The engine may need a minute; an aborted call answers status 0.
+   * 413 photo too large, 415 not such a file, 429 too many requests or the month's limit, 501 not set up, 502 the engine
+   * failed, 504 it took too long; `code` says more. The engine may need a minute; an aborted call answers status 0.
    */
   recognize(
     photo: Blob,
@@ -220,6 +295,8 @@ export interface InventoryApi {
     candidates: readonly string[],
     signal?: AbortSignal,
   ): Promise<InventoryResult<RecognizedItem[]>>;
+  /** Settings and usage of photo recognition. The admin key goes along with each call and is kept nowhere else. */
+  recognitionAdmin(adminKey: string): RecognitionAdmin;
   getLocations(): Promise<InventoryResult<StockLocation[]>>;
   assignIntake(entryId: number, request: AssignIntakeRequest): Promise<InventoryResult<{ readonly itemId: number }>>;
   dismissIntake(entryId: number): Promise<InventoryResult<void>>;
@@ -298,6 +375,43 @@ function toRecognizedItem(item: Schemas['RecognitionItem']): RecognizedItem {
     unit: quantity !== null && isUnit(item.unit) ? item.unit : null,
     barcode: text(item.barcode) ?? null,
     confidence: item.confidence ?? 0,
+  };
+}
+
+function toChoice(choice: Schemas['RecognitionModeEngine'] | null | undefined): RecognitionChoice | null {
+  const engine = text(choice?.engine);
+  const model = text(choice?.model);
+  return engine === undefined || model === undefined ? null : { engine, model };
+}
+
+function toEngine({ name, models, needsKey, key }: Schemas['RecognitionEngine']): RecognitionEngine {
+  return {
+    name: name ?? '',
+    models: models ?? [],
+    needsKey,
+    key: key == null ? null : { last4: text(key.last4) ?? null, setAt: text(key.setAt) ?? null, isConfigured: key.source === 'configuration' },
+  };
+}
+
+function toRecognitionSettings({ engines, modes, ...limits }: Schemas['RecognitionSettings']): RecognitionSettings {
+  return {
+    engines: (engines ?? []).map(toEngine),
+    modes: { item: toChoice(modes.item), receipt: toChoice(modes.receipt), cart: toChoice(modes.cart) },
+    monthlyPhotoLimit: limits.monthlyPhotoLimit ?? null,
+    monthlyCostLimit: limits.monthlyCostLimit ?? null,
+  };
+}
+
+/** The body of PUT /api/recognition/settings: what is off or has no limit is left out. */
+function fromChoices({ modes, monthlyPhotoLimit, monthlyCostLimit }: RecognitionChoices): Schemas['RecognitionSettingsUpdate'] {
+  return {
+    modes: {
+      ...(modes.item !== null && { item: modes.item }),
+      ...(modes.receipt !== null && { receipt: modes.receipt }),
+      ...(modes.cart !== null && { cart: modes.cart }),
+    },
+    ...(monthlyPhotoLimit !== null && { monthlyPhotoLimit }),
+    ...(monthlyCostLimit !== null && { monthlyCostLimit }),
   };
 }
 
@@ -461,6 +575,16 @@ async function call<T, R>(
   return failureFrom(result.response.status, result.error);
 }
 
+/** A call that answers 204, without a body. */
+async function callEmpty(request: () => Promise<{ error?: unknown; response: Response }>): Promise<InventoryResult<void>> {
+  try {
+    const { error, response } = await request();
+    return response.ok ? { ok: true, value: undefined } : failureFrom(response.status, error);
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
 /** The server's address without trailing slashes. */
 export function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
@@ -516,6 +640,34 @@ export function createInventoryApi(
           }),
         (result) => (result.items ?? []).map(toRecognizedItem),
       ),
+    recognitionAdmin: (adminKey) => {
+      if (!__FEATURE_RECOGNITION__) {
+        throw new Error('This build has no photo recognition');
+      }
+      const headers = { 'X-Admin-Key': adminKey };
+      const of = (engine: string) => ({ headers, params: { path: { engine } } });
+      return {
+        getSettings: () => call(() => client.GET('/api/recognition/settings', { headers }), toRecognitionSettings),
+        saveChoices: (choices) =>
+          callEmpty(() => client.PUT('/api/recognition/settings', { headers, body: fromChoices(choices) })),
+        setKey: (engine, key) =>
+          callEmpty(() => client.PUT('/api/recognition/settings/engines/{engine}/key', { ...of(engine), body: { key } })),
+        removeKey: (engine) => callEmpty(() => client.DELETE('/api/recognition/settings/engines/{engine}/key', of(engine))),
+        test: (engine) =>
+          call(
+            () => client.POST('/api/recognition/settings/engines/{engine}/test', of(engine)),
+            ({ ok, code }) => ({ ok, code: text(code) ?? null }),
+          ),
+        getUsage: () =>
+          call(
+            () => client.GET('/api/recognition/usage', { headers }),
+            ({ month, photos, estimatedCost, photosWithoutCost, currency }) => ({
+              ...{ month: month ?? '', photos, estimatedCost, photosWithoutCost },
+              currency: currency ?? '',
+            }),
+          ),
+      };
+    },
     getLocations: () =>
       call(
         () => client.GET('/api/Locations'),

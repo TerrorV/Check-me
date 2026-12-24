@@ -11,7 +11,8 @@ export interface Problem {
   readonly details?: string;
 }
 
-function general(text: string, { detail, title }: InventoryFailure): Problem {
+/** A sentence with InventoryService's own explanation behind "Details". */
+export function general(text: string, { detail, title }: InventoryFailure): Problem {
   const details = detail ?? title;
   return { text, ...(details !== undefined && { details }) };
 }

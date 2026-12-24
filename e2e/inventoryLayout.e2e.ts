@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
 import { textProblems } from './textProblems.ts';
 
-// CM-077: the inventory screens and the photo dialog at the width of a small phone, in every language, with the longest
+// CM-077, CM-087: the inventory screens, the photo dialog and the settings of photo recognition at the width of a small phone, in every language, with the longest
 // texts open. InventoryService is not running here: the browser answers its calls from the data below.
 // CHECKME_E2E_SHOTS=<folder> keeps a picture of every state that is measured.
 
@@ -26,6 +26,17 @@ const languages = {
     threshold: 'Threshold',
     dismiss: 'Dismiss',
     photo: 'Tick off from a photo',
+    recognition: 'Photo recognition settings',
+    adminKey: 'Admin key',
+    next: 'Continue',
+    replace: 'Replace key',
+    newKey: 'New API key',
+    saveKey: 'Save key',
+    test: 'Test',
+    remove: 'Remove key',
+    photos: 'Photos',
+    cost: 'Estimated cost',
+    saveChoices: 'Save choices',
     device: 'Photo from this device',
     edit: 'Edit ',
     tryAgain: 'Try again',
@@ -43,6 +54,17 @@ const languages = {
     threshold: 'Минимум',
     dismiss: 'Пропусни',
     photo: 'Отметни от снимка',
+    recognition: 'Настройки за разпознаване',
+    adminKey: 'Администраторски ключ',
+    next: 'Продължи',
+    replace: 'Смени ключа',
+    newKey: 'Нов API ключ',
+    saveKey: 'Запази ключа',
+    test: 'Провери',
+    remove: 'Премахни ключа',
+    photos: 'Снимки',
+    cost: 'Приблизителен разход',
+    saveChoices: 'Запази избора',
     device: 'Снимка от това устройство',
     edit: 'Редактирай ',
     tryAgain: 'Опитай пак',
@@ -60,6 +82,17 @@ const languages = {
     threshold: 'Mínimo',
     dismiss: 'Descartar',
     photo: 'Tachar con una foto',
+    recognition: 'Ajustes del reconocimiento',
+    adminKey: 'Clave de administrador',
+    next: 'Continuar',
+    replace: 'Cambiar clave',
+    newKey: 'Nueva clave API',
+    saveKey: 'Guardar clave',
+    test: 'Probar',
+    remove: 'Quitar clave',
+    photos: 'Fotos',
+    cost: 'Coste estimado',
+    saveChoices: 'Guardar selección',
     device: 'Foto de este dispositivo',
     edit: 'Editar ',
     tryAgain: 'Reintentar',
@@ -87,6 +120,7 @@ async function fakeInventory(page: Page, { products: [bread, milk, eggs], places
     ...{ id, itemId: 2, reason, enteredQuantity, enteredUnit: 'ml', amountAfter: 1234.5, createdAt: at },
     ...extra,
   });
+  const engine = (name: string, models: string[], key: object) => ({ name, kind: 'anthropic', models, needsKey: true, key });
   const answers: Record<string, unknown> = {
     'GET /api/Locations': locations,
     'GET /api/Items': [
@@ -117,6 +151,24 @@ async function fakeInventory(page: Page, { products: [bread, milk, eggs], places
       suggestion(2, milk, 'queued', { lastPushError: 'list_not_found' }),
       suggestion(3, eggs, 'pushed'),
     ],
+    'GET /api/recognition/settings': {
+      engines: [
+        engine('claude', ['claude-haiku-5-5', 'claude-sonnet-5-6'], { last4: 'WXYZ', setAt: at, source: 'settings' }),
+        engine('openai-compatible-server', ['a-model-with-a-long-name:32b-instruct-q4_K_M'], { last4: 'ABCD', source: 'configuration' }),
+      ],
+      modes: {
+        item: { engine: 'claude', model: 'claude-haiku-5-5' },
+        receipt: { engine: 'openai-compatible-server', model: 'a-model-with-a-long-name:32b-instruct-q4_K_M' },
+      },
+      ...{ monthlyPhotoLimit: 1000, monthlyCostLimit: 12.5 },
+    },
+    'GET /api/recognition/usage': {
+      ...{ month: '2026-12', photos: 1234, inputTokens: 1, outputTokens: 1, estimatedCost: 12.3456, photosWithoutCost: 12 },
+      ...{ currency: 'USD', byCaller: [], byModel: [] },
+    },
+    'POST /api/recognition/settings/engines/claude/test': { ok: false, code: 'model_unavailable' },
+    'PUT /api/recognition/settings/engines/claude/key': { title: 'Recognition failed.', status: 502, code: 'unreachable', detail },
+    'PUT /api/recognition/settings': { title: 'Invalid settings.', status: 400, code: 'bad_request', detail },
     'GET /api/capabilities': { recognition: true, productLookup: false },
     'POST /api/consumption/proposals/1/confirm': {
       ...{ title: 'Not enough stock.', status: 409, code: 'insufficient-stock', proposalStatus: 'proposed' },
@@ -245,6 +297,49 @@ for (const [language, words] of Object.entries(languages)) {
       await button(page, words.tryAgain).click();
       await button(page, words.edit + words.products[1]).click();
       await fits(page, 'photo-confirm');
+    });
+
+    test(`the settings of photo recognition fit a 360 px screen in ${language}`, async ({ page }) => {
+      test.skip(!features.recognition, 'this brand has photo recognition switched off');
+      await page.setViewportSize({ width: 360, height: 2400 });
+      await open(page, '#/inventory/settings');
+      await fits(page, 'settings-with-recognition');
+      await button(page, words.recognition).click();
+      await page.getByLabel(words.adminKey).fill('две думи');
+      await button(page, words.next).click();
+      await fits(page, 'recognition-refused');
+      await page.getByLabel(words.adminKey).fill('admin-key');
+      await button(page, words.next).click();
+      const claude = page.getByRole('region', { name: 'claude' });
+      await expect(claude).toBeVisible();
+      await fits(page, 'recognition');
+
+      await button(page, words.test).first().click();
+      await expect(claude.getByRole('alert')).toBeVisible();
+      await page.getByLabel(words.photos, { exact: true }).fill('1,5');
+      await page.getByLabel(words.cost, { exact: true }).fill('1.000');
+      await button(page, words.saveChoices).click();
+      await fits(page, 'recognition-wrong');
+      await page.getByLabel(words.photos, { exact: true }).fill('');
+      await page.getByLabel(words.cost, { exact: true }).fill('0');
+      await button(page, words.saveChoices).click();
+      await button(page, words.replace).first().click();
+      await page.getByLabel(words.newKey).fill('sk-test');
+      await button(page, words.saveKey).click();
+      for (const details of await page.getByText(words.details).all()) {
+        await details.click();
+      }
+      await expect(page.getByText(detail)).toHaveCount(2);
+      await fits(page, 'recognition-failed');
+      await page.getByLabel(words.newKey).fill('две думи');
+      await button(page, words.saveKey).click();
+      await fits(page, 'recognition-key');
+      await page.reload();
+      await page.getByLabel(words.adminKey).fill('admin-key');
+      await button(page, words.next).click();
+      await button(page, words.remove).click();
+      await expect(page.getByRole('alertdialog')).toBeVisible();
+      await fits(page, 'recognition-remove');
     });
   });
 }

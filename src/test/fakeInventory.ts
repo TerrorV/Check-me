@@ -17,6 +17,7 @@ import type {
   MovementRequest,
   Product,
   ProposalLine,
+  RecognitionAdmin,
   RecognitionMode,
   RecognizedItem,
   Recipe,
@@ -28,6 +29,7 @@ import type {
   StockMovement,
 } from '../inventory/client';
 import type { Unit } from '../store/types';
+import type { FakeRecognitionService } from './fakeRecognition';
 
 const dimensions: readonly (readonly Unit[])[] = [['pcs'], ['g', 'kg'], ['ml', 'l']];
 
@@ -115,6 +117,8 @@ export class FakeInventoryApi implements InventoryApi {
   capabilities: Capabilities;
   /** What the product lookup knows, per barcode; others answer 404. */
   products: Readonly<Record<string, Product>>;
+  /** The service behind photo recognition; with one, it says whether photos can be recognised. */
+  readonly recognition: FakeRecognitionService | undefined;
   /** What every photo shows. */
   inPhoto: readonly RecognizedItem[];
   /** Every recognize call, answered or not. */
@@ -156,6 +160,7 @@ export class FakeInventoryApi implements InventoryApi {
       barcodes?: Readonly<Record<string, number>>;
       capabilities?: Partial<Capabilities>;
       products?: Readonly<Record<string, Product>>;
+      recognition?: FakeRecognitionService;
       inPhoto?: readonly RecognizedItem[];
       locations?: StockLocation[];
       movements?: StockMovement[];
@@ -170,6 +175,7 @@ export class FakeInventoryApi implements InventoryApi {
     this.barcodes = init.barcodes ?? {};
     this.capabilities = { productLookup: false, recognition: false, ...init.capabilities };
     this.products = init.products ?? {};
+    this.recognition = init.recognition;
     this.inPhoto = init.inPhoto ?? [];
     this.locations = init.locations ?? [];
     this.movements = init.movements ?? [];
@@ -243,7 +249,16 @@ export class FakeInventoryApi implements InventoryApi {
   }
 
   async getCapabilities(): Promise<InventoryResult<Capabilities>> {
-    return this.injected('getCapabilities') ?? { ok: true, value: this.capabilities };
+    const recognition = this.recognition?.isReady ?? this.capabilities.recognition;
+    return this.injected('getCapabilities') ?? { ok: true, value: { ...this.capabilities, recognition } };
+  }
+
+  recognitionAdmin(adminKey: string): RecognitionAdmin {
+    this.calls.push('recognitionAdmin');
+    if (this.recognition === undefined) {
+      throw new Error('This test has no RecognitionService');
+    }
+    return this.recognition.admin(adminKey);
   }
 
   async getProduct(barcode: string): Promise<InventoryResult<Product>> {

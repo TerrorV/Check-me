@@ -12,7 +12,7 @@ import AddRounded from '@mui/icons-material/AddRounded';
 import MapRounded from '@mui/icons-material/MapRounded';
 import { useTexts } from '../i18n/context';
 import type { Texts } from '../i18n/messages';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '../screens/ConfirmDialog';
 import { NameDialog } from './NameDialog';
 import { RefusedChanges } from './RefusedChanges';
 import { storeMapHash } from './route';

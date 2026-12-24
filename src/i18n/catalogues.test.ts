@@ -107,3 +107,17 @@ describe('t', () => {
     expectTypeOf<Omit<Core, 'list.doneCount'> & { 'list.doneCount': string }>().not.toExtend<Core>();
   });
 });
+
+it.each([
+  ['en', 'December 2026', 'USD 1,234.50', 'USD 0.0312'],
+  ['bg', 'декември 2026 г.', '1234,50 USD', '0,0312 USD'],
+  ['es', 'diciembre de 2026', '1234,50 USD', '0,0312 USD'],
+] as const)('writes months and money the way %s does', async (language, month, amount, small) => {
+  const { formatMonth, formatMoney } = await loadLanguage(language);
+  const plain = (text: string) => text.replace(/\s/g, ' ');
+  expect(plain(formatMonth('2026-12'))).toBe(month);
+  expect(formatMonth('soon')).toBe('soon');
+  expect(plain(formatMoney(1234.5, 'USD'))).toBe(amount);
+  expect(plain(formatMoney(0.0312, 'USD'))).toBe(small);
+  expect(formatMoney(2, '')).toMatch(/^2[.,]00$/);
+});

@@ -1,4 +1,4 @@
-/** Texts of photo recognition (src/photo/); in builds with the feature `recognition` only. */
+/** Texts of photo recognition and its settings (src/photo/); in builds with the feature `recognition` only. */
 export const texts = {
   'recognition.open': 'Tick off from a photo',
   'recognition.close': 'Close',
@@ -31,6 +31,25 @@ export const texts = {
   'recognition.failure.noAnswer': 'The recognition failed: it gave no usable answer. Try again, or take a sharper photo.',
   'recognition.failure.tooSlow': 'The recognition took too long. Try again, or take a photo with less on it.',
 
+  // One per `code` of RecognitionService's contract, for whoever took the photo.
+  'recognition.failure.limitReached':
+    'The monthly limit for photo recognition is reached. It works again next month, or with a higher limit in the photo recognition settings.',
+  'recognition.failure.noEngine':
+    'Recognition is not set up for this kind of photo. An engine is chosen in the photo recognition settings.',
+  'recognition.failure.noKey': 'Photo recognition has no API key. One is entered in the photo recognition settings.',
+  'recognition.failure.keyRefused':
+    'The provider of photo recognition does not accept the API key. Another one is entered in the photo recognition settings.',
+  'recognition.failure.noCredit':
+    'The account that pays for photo recognition has no credit left or has reached its spending limit. Its owner can change that with the provider.',
+  'recognition.failure.refused': 'The provider of photo recognition refused this photo. Try another one.',
+  'recognition.failure.unreachable': 'Photo recognition cannot be reached, or is too busy. Try again later.',
+  'recognition.failure.serviceKey':
+    'RecognitionService does not accept the key InventoryService uses. This has to be corrected in their configuration.',
+  'recognition.failure.internal': 'RecognitionService has a problem at the moment. Try again later.',
+  'recognition.failure.badRequest': 'RecognitionService could not use this request. It may be another version than this app needs.',
+  'recognition.failure.notFound': 'RecognitionService does not know this request. It may be an older version.',
+  'recognition.failure.notAllowed': 'RecognitionService does not allow this request. It may be another version than InventoryService needs.',
+
   'recognition.check': 'Is this right?',
   'recognition.tick': 'Tick these',
   'recognition.add': 'Add as bought',
@@ -43,4 +62,96 @@ export const texts = {
   'recognition.change': 'Change {name}',
   'recognition.addInstead': 'Add as bought',
   'recognition.twice': '“{name}” is ticked twice here.',
+
+  // Settings of photo recognition, for whoever has the admin key (RecognitionSettingsScreen).
+  'recognition.settings.title': 'Photo recognition',
+  'recognition.settings.open': 'Photo recognition settings',
+  'recognition.settings.back': 'Back to the inventory settings',
+  'recognition.settings.adminIntro':
+    'These settings decide where photos go and who pays, so they have a key of their own: the admin key of RecognitionService.',
+  'recognition.settings.adminKey': 'Admin key',
+  'recognition.settings.adminHelp': 'It is not saved. You enter it each time you open this screen.',
+  'recognition.settings.adminMissing': 'Enter the admin key.',
+  'recognition.settings.adminRefused': 'This admin key is not accepted. Enter the right one.',
+  'recognition.settings.continue': 'Continue',
+  'recognition.settings.loading': 'Loading the settings',
+
+  'recognition.settings.about': 'Before you enter a key',
+  'recognition.settings.aboutBill':
+    'Whoever owns the API key pays: the provider, such as Anthropic for Claude, bills them for every photo.',
+  'recognition.settings.aboutLimit':
+    'Set a spending limit with the provider first. Only the provider can really stop the spending; the limits on this screen use an estimate.',
+  'recognition.settings.aboutPhotos':
+    'Every photo goes to that provider, with the names of the items still to get. A receipt can show personal data.',
+  'recognition.settings.aboutLogin': 'It must be an API key. A Claude login or subscription does not work here.',
+
+  'recognition.settings.engines': 'Engines',
+  'recognition.settings.noEngines': 'RecognitionService offers no engine. Engines are added in its configuration.',
+  'recognition.settings.key.none': 'No key yet.',
+  'recognition.settings.key.notNeeded': 'No key. This engine works without one.',
+  'recognition.settings.key.set': 'Key ending in {last4}, set {when}.',
+  'recognition.settings.key.setShort': 'Key set {when}.',
+  'recognition.settings.key.configured': 'Key ending in {last4}, from the configuration of RecognitionService.',
+  'recognition.settings.key.configuredShort': 'Key from the configuration of RecognitionService.',
+  'recognition.settings.key.enter': 'Enter key',
+  'recognition.settings.key.replace': 'Replace key',
+  'recognition.settings.key.field': 'New API key',
+  'recognition.settings.key.help': 'It is sent to RecognitionService and not kept in this browser. Nobody can read it here again.',
+  'recognition.settings.key.missing': 'Enter the API key.',
+  'recognition.settings.key.wrong': 'An API key is one word without spaces, in Latin letters, digits and signs. Copy it again.',
+  'recognition.settings.key.save': 'Save key',
+  'recognition.settings.key.saved': 'Key saved. Test it to see whether it works.',
+  'recognition.settings.key.remove': 'Remove key',
+  'recognition.settings.key.removeTitle': 'Remove the key of {engine}?',
+  'recognition.settings.key.removeEffect': 'Photos that use {engine} are then not recognized until it has a key again.',
+  'recognition.settings.key.removeAtProvider': 'The key itself stays valid. To stop it for good, delete it with the provider.',
+  'recognition.settings.key.removed': 'Key removed.',
+
+  'recognition.settings.test': 'Test',
+  'recognition.settings.test.running': 'Testing. This can take a minute…',
+  'recognition.settings.test.hint': 'A test is a small real call and costs next to nothing.',
+  'recognition.settings.test.ok': 'It works: {engine} answered.',
+  'recognition.settings.test.keyRefused': 'The provider does not accept this key. Check that you copied all of it, and that it still exists.',
+  'recognition.settings.test.noCredit': 'The key is accepted, but its account has no credit left or has reached its spending limit.',
+  'recognition.settings.test.noModel': 'The provider does not know the chosen model, or this key may not use it. Choose another model.',
+  'recognition.settings.test.unreachable': 'The provider could not be reached, or answered with an error. Try again later.',
+  'recognition.settings.test.rateLimited': 'The provider is getting too many requests from this account. Wait a minute and test again.',
+  'recognition.settings.test.noKey': 'There is no key to test. Enter one first.',
+  'recognition.settings.test.other': 'The test failed: {code}.',
+
+  'recognition.settings.choices': 'Engine for each kind of photo',
+  'recognition.settings.off': 'Off',
+  'recognition.settings.allOff': 'With all three off, the list has no photo button.',
+  'recognition.settings.limits': 'Limits per month',
+  'recognition.settings.limitsHelp': 'For everybody together. Leave a field empty for no limit; 0 stops every photo.',
+  'recognition.settings.photoLimit': 'Photos',
+  'recognition.settings.photoLimitWrong': 'Use a whole number, 0 or more.',
+  'recognition.settings.costLimit': 'Estimated cost',
+  'recognition.settings.costLimitWrong': 'Use 0 or more, with up to 2 decimals.',
+  'recognition.settings.save': 'Save choices',
+  'recognition.settings.saved': 'Saved. It counts from the next photo on.',
+
+  'recognition.settings.usage': 'This month ({month})',
+  'recognition.settings.usageOnly': 'This month',
+  'recognition.settings.photos': { one: '{count} photo', other: '{count} photos' },
+  'recognition.settings.cost': 'Estimated cost: {cost}',
+  'recognition.settings.costUnknown': 'Estimated cost: unknown',
+  'recognition.settings.costNote': 'This is an estimate, not an invoice. Only the provider knows the real amount.',
+  'recognition.settings.withoutCost': {
+    one: 'The cost of {count} photo is not known and not included.',
+    other: 'The cost of {count} photos is not known and not included.',
+  },
+  'recognition.settings.limitReached': 'The monthly limit is reached. No photo is recognized until next month or a higher limit.',
+
+  // One per `code` for whoever changes the settings, where it means something else than for a photo.
+  'recognition.settings.failure.notFound': 'RecognitionService no longer has this engine. Refresh the screen.',
+  'recognition.settings.failure.badRequest':
+    'RecognitionService did not accept this. Its engines or models may have changed: refresh the screen and try again.',
+  'recognition.settings.failure.tooLarge': 'What you entered is too long for RecognitionService. Check that you copied only the key.',
+  'recognition.settings.failure.unsupported': 'RecognitionService cannot read what this app sends. It may be another version.',
+  'recognition.settings.failure.noService': 'InventoryService has no RecognitionService set up, so there is nothing to choose here.',
+  'recognition.settings.failure.unreachable': 'InventoryService cannot reach RecognitionService. Check that it is running.',
+  'recognition.settings.failure.badAnswer': 'RecognitionService gave an answer that InventoryService cannot read. It may be another version.',
+  'recognition.settings.failure.timeout': 'RecognitionService did not answer in time. Try again.',
+  'recognition.settings.failure.stale': 'What you see here may be out of date.',
 } as const;

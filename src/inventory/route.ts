@@ -1,6 +1,6 @@
 // Inventory pages live under `#/inventory`; list share links stay `#/l/{id}` (routing/shareLink.ts).
 
-export type InventoryPage = 'putAway' | 'stock' | 'deductions' | 'reorder' | 'settings';
+export type InventoryPage = 'putAway' | 'stock' | 'deductions' | 'reorder' | 'settings' | 'recognition';
 
 const hashes: Record<InventoryPage, string> = {
   putAway: '#/inventory',
@@ -8,6 +8,7 @@ const hashes: Record<InventoryPage, string> = {
   deductions: '#/inventory/deductions',
   reorder: '#/inventory/reorder',
   settings: '#/inventory/settings',
+  recognition: '#/inventory/recognition',
 };
 
 export function inventoryHash(page: InventoryPage): string {
@@ -31,6 +32,10 @@ export function inventoryPageFromHash(hash: string): InventoryPage | null {
   }
   if (path === hashes.settings) {
     return 'settings';
+  }
+  // Settings of photo recognition; without the feature an unknown hash like any other.
+  if (__FEATURE_RECOGNITION__ && path === hashes.recognition) {
+    return 'recognition';
   }
   return null;
 }

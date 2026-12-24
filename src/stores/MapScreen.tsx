@@ -11,7 +11,7 @@ import Typography from '@mui/material/Typography';
 import AddRounded from '@mui/icons-material/AddRounded';
 import MeetingRoomRounded from '@mui/icons-material/MeetingRoomRounded';
 import { useTexts } from '../i18n/context';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '../screens/ConfirmDialog';
 import { MapControls } from './MapControls';
 import { MapGrid, type MapItem } from './MapGrid';
 import { MapSizeDialog } from './MapSizeDialog';

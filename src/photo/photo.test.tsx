@@ -407,6 +407,22 @@ describe('errors', () => {
     expect(writes).toEqual([]);
   });
 
+  it.each([
+    [429, 'limit_reached', /monthly limit for photo recognition is reached/, false],
+    [502, 'key_refused', /does not accept the API key/, false],
+    [502, 'no_credit', /no credit left or has reached its spending limit/, false],
+    [502, 'refused', /refused this photo/, false],
+    [502, 'unreachable', /cannot be reached, or is too busy/, true],
+    [501, 'no_key', /has no API key/, false],
+  ])('%i %s has its own sentence', async (status, code, text, again) => {
+    const api = seeing(recognized('milk'));
+    api.failNext.set('recognize', { ok: false, status, code });
+    const { user } = await openDialog([item('milk')], api);
+    await choose(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(screen.queryAllByRole('button', { name: 'Try again' })).toHaveLength(again ? 1 : 0);
+  });
+
   it('sends the same photo once more on "Try again", with the mode chosen now', async () => {
     const api = seeing(recognized('milk'));
     api.failNext.set('recognize', { ok: false, status: 504 });

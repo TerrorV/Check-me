@@ -96,6 +96,86 @@ describe('InventoryService client', () => {
     });
   });
 
+  it('sends the admin key with the calls for photo recognition only, and reads settings and usage', async () => {
+    const { requests, api } = recording((request) =>
+      request.url.endsWith('/usage')
+        ? json(200, {
+            ...{ month: '2026-12', photos: 42, inputTokens: 1000, outputTokens: 200, estimatedCost: 0.31, photosWithoutCost: 1 },
+            ...{ currency: 'USD', byCaller: [], byModel: [] },
+          })
+        : json(200, {
+            engines: [
+              { name: 'claude', kind: 'anthropic', models: ['small', 'large'], needsKey: true, key: { last4: 'WXYZ', setAt: '2026-12-23T08:00:00Z', source: 'settings' } },
+              { name: 'other', kind: 'anthropic', models: ['one'], needsKey: true, key: { source: 'configuration' } },
+              { name: 'local', kind: 'openai-compatible', models: ['tiny'], needsKey: false, key: null },
+            ],
+            modes: { item: { engine: 'claude', model: 'small' } },
+            monthlyPhotoLimit: 100,
+          }),
+    );
+    const admin = api.recognitionAdmin('admin-key');
+
+    expect(await admin.getSettings()).toEqual({
+      ok: true,
+      value: {
+        engines: [
+          { name: 'claude', models: ['small', 'large'], needsKey: true, key: { last4: 'WXYZ', setAt: '2026-12-23T08:00:00Z', isConfigured: false } },
+          { name: 'other', models: ['one'], needsKey: true, key: { last4: null, setAt: null, isConfigured: true } },
+          { name: 'local', models: ['tiny'], needsKey: false, key: null },
+        ],
+        modes: { item: { engine: 'claude', model: 'small' }, receipt: null, cart: null },
+        monthlyPhotoLimit: 100,
+        monthlyCostLimit: null,
+      },
+    });
+    expect(await admin.getUsage()).toEqual({
+      ok: true,
+      value: { month: '2026-12', photos: 42, estimatedCost: 0.31, photosWithoutCost: 1, currency: 'USD' },
+    });
+    await api.getCapabilities();
+    expect(requests.map((x) => [x.method, x.url, x.headers.get('X-Api-Key'), x.headers.get('X-Admin-Key')])).toEqual([
+      ['GET', 'http://inventory.test:5190/api/recognition/settings', 'household-key', 'admin-key'],
+      ['GET', 'http://inventory.test:5190/api/recognition/usage', 'household-key', 'admin-key'],
+      ['GET', 'http://inventory.test:5190/api/capabilities', 'household-key', null],
+    ]);
+  });
+
+  it('sets, tests and removes the key of an engine, and leaves out what is off or has no limit', async () => {
+    const { requests, api } = recording((request) =>
+      request.method === 'POST' ? json(200, { ok: false, code: 'key_refused' }) : new Response(null, { status: 204 }),
+    );
+    const admin = api.recognitionAdmin('admin-key');
+    const done = { ok: true, value: undefined };
+
+    expect(await admin.setKey('my engine', 'sk-1')).toEqual(done);
+    expect(await admin.test('my engine')).toEqual({ ok: true, value: { ok: false, code: 'key_refused' } });
+    expect(await admin.removeKey('my engine')).toEqual(done);
+    const small = { engine: 'claude', model: 'small' };
+    expect(await admin.saveChoices({ modes: { item: small, receipt: null, cart: small }, monthlyPhotoLimit: 0, monthlyCostLimit: null })).toEqual(done);
+
+    const engine = 'http://inventory.test:5190/api/recognition/settings/engines/my%20engine';
+    expect(requests.map((x) => `${x.method} ${x.url}`)).toEqual([
+      `PUT ${engine}/key`,
+      `POST ${engine}/test`,
+      `DELETE ${engine}/key`,
+      'PUT http://inventory.test:5190/api/recognition/settings',
+    ]);
+    expect(requests.map((x) => x.headers.get('X-Admin-Key'))).toEqual(Array(4).fill('admin-key'));
+    expect(await requests[0].json()).toEqual({ key: 'sk-1' });
+    expect(await requests[3].json()).toEqual({ modes: { item: small, cart: small }, monthlyPhotoLimit: 0 });
+  });
+
+  it('reads the code of a refused admin call, with or without a body in the answer', async () => {
+    const { api } = recording((request) =>
+      request.method === 'PUT'
+        ? json(401, { title: 'Unauthorized.', status: 401, code: 'unauthorized' }, 'application/problem+json')
+        : new Response(null, { status: 502 }),
+    );
+    const admin = api.recognitionAdmin('admin-key');
+    expect(await admin.setKey('claude', 'sk-1')).toEqual({ ok: false, status: 401, title: 'Unauthorized.', code: 'unauthorized' });
+    expect(await admin.removeKey('claude')).toEqual({ ok: false, status: 502 });
+  });
+
   it('reads the allowed units of a 422 and the entry status of a 409', async () => {
     const { api } = recording((request) =>
       request.url.endsWith('/assign')

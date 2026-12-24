@@ -31,6 +31,7 @@ test('a switched-off feature has no button, no route and no requested file', asy
 
   const routes = [
     ...(inventory ? [] : ['#/inventory', '#/inventory/settings']),
+    ...(recognition ? [] : ['#/inventory/recognition']),
     ...(stores ? [] : ['#/stores', '#/s/254aff23-20dd-4438-a07c-1569d28eb70e']),
   ];
   for (const route of routes) {
@@ -55,7 +56,7 @@ test('a switched-off feature has no button, no route and no requested file', asy
   const absent: RegExp[] = [
     ...(inventory ? [] : [/InventorySection/, new RegExp(`^${inventoryOrigin}`)]),
     ...(scan ? [] : [/fallbackDetector/, /zxing/]),
-    ...(recognition ? [] : [/PhotoDialog/]),
+    ...(recognition ? [] : [/PhotoDialog/, /RecognitionSettingsScreen/]),
     ...(stores ? [] : [/StoresSection/, /\/api\/v2\/stores/]),
   ];
   for (const pattern of absent) {

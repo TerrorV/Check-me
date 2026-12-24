@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import AppBar from '@mui/material/AppBar';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import CircularProgress from '@mui/material/CircularProgress';
 import Container from '@mui/material/Container';
 import IconButton from '@mui/material/IconButton';
 import Tab from '@mui/material/Tab';
@@ -8,6 +11,7 @@ import Tabs from '@mui/material/Tabs';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
+import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import SettingsRounded from '@mui/icons-material/SettingsRounded';
 import { useTexts } from '../i18n/context';
 import type { InventoryApi } from './client';
@@ -24,6 +28,11 @@ import {
 import { SettingsScreen } from './SettingsScreen';
 import { StockScreen } from './StockScreen';
 
+// Its own chunk: few people ever open it, and a brand can leave it out.
+const RecognitionSettingsScreen = __FEATURE_RECOGNITION__
+  ? lazy(() => import('../photo/RecognitionSettingsScreen').then((module) => ({ default: module.RecognitionSettingsScreen })))
+  : null;
+
 interface InventorySectionProps {
   readonly page: InventoryPage;
   /** Back to the shopping list. */
@@ -31,7 +40,7 @@ interface InventorySectionProps {
   readonly apiFor: (settings: InventorySettings) => InventoryApi;
 }
 
-/** Inventory screens (PLAN.md D11): settings, "Put away", stock, deductions and reorder. */
+/** Inventory screens (PLAN.md D11): settings, "Put away", stock, deductions, reorder and the settings of photo recognition. */
 export function InventorySection({ page, onLeave, apiFor }: InventorySectionProps) {
   const { t } = useTexts();
   const [settings, setSettings] = useState<InventorySettings | null>(readInventorySettings);
@@ -54,6 +63,13 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
   };
 
   const showSettings = page === 'settings' || api === null;
+  /** The pages above the tabs: their title, and where the arrow goes. */
+  const above =
+    page === 'settings'
+      ? ({ title: t('inventory.settings.title'), back: t('inventory.back'), to: 'putAway' } as const)
+      : page === 'recognition'
+        ? ({ title: t('recognition.settings.title'), back: t('recognition.settings.back'), to: 'settings' } as const)
+        : null;
 
   return (
     <>
@@ -62,22 +78,22 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
           <IconButton
             color="inherit"
             edge="start"
-            aria-label={t(page === 'settings' ? 'inventory.back' : 'inventory.leave')}
-            onClick={page === 'settings' ? () => go('putAway') : onLeave}
+            aria-label={above?.back ?? t('inventory.leave')}
+            onClick={above === null ? onLeave : () => go(above.to)}
             sx={{ mr: 1 }}
           >
             <ArrowBackRounded />
           </IconButton>
           <Typography variant="h6" component="h1" sx={{ flexGrow: 1 }}>
-            {t(page === 'settings' ? 'inventory.settings.title' : 'inventory.open')}
+            {above?.title ?? t('inventory.open')}
           </Typography>
-          {page !== 'settings' && (
+          {above === null && (
             <IconButton color="inherit" edge="end" aria-label={t('inventory.settings.title')} onClick={() => go('settings')}>
               <SettingsRounded />
             </IconButton>
           )}
         </Toolbar>
-        {page !== 'settings' && (
+        {above === null && (
           <Tabs
             value={page}
             textColor="inherit"
@@ -102,12 +118,28 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
           </Alert>
         )}
         {showSettings ? (
-          <SettingsScreen
-            settings={settings}
-            onSave={save}
-            onForget={forget}
-            apiFor={apiFor}
-          />
+          <>
+            <SettingsScreen settings={settings} onSave={save} onForget={forget} apiFor={apiFor} />
+            {__FEATURE_RECOGNITION__ && page === 'settings' && api !== null && (
+              <Box sx={{ px: 2, pb: 2 }}>
+                <Button startIcon={<PhotoCameraRounded />} onClick={() => go('recognition')}>
+                  {t('recognition.settings.open')}
+                </Button>
+              </Box>
+            )}
+          </>
+        ) : page === 'recognition' ? (
+          RecognitionSettingsScreen !== null && (
+            <Suspense
+              fallback={
+                <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+                  <CircularProgress aria-label={t('recognition.settings.loading')} />
+                </Box>
+              }
+            >
+              <RecognitionSettingsScreen api={api} />
+            </Suspense>
+          )
         ) : page === 'stock' ? (
           <StockScreen api={api} />
         ) : page === 'deductions' ? (
