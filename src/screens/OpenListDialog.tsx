@@ -9,17 +9,19 @@ import TextField from '@mui/material/TextField';
 import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
 import { useTexts } from '../i18n/context';
 import { parseListRef } from '../routing/shareLink';
-import { ScanToOpenList } from '../scan/ScanToOpenList';
+import { ScanToOpen } from '../scan/ScanToOpen';
 import { QrCode } from './QrCode';
 
 interface OpenListDialogProps {
   /** Share link of the open list, shown so it can be copied, and as a QR code for another phone. */
   readonly currentLink: string | null;
   readonly onOpen: (listId: string) => void;
+  /** A store's code was scanned instead of a list's; absent where the app has no stores. */
+  readonly onOpenStore?: (storeId: string) => void;
   readonly onClose: () => void;
 }
 
-export function OpenListDialog({ currentLink, onOpen, onClose }: OpenListDialogProps) {
+export function OpenListDialog({ currentLink, onOpen, onOpenStore, onClose }: OpenListDialogProps) {
   const { t } = useTexts();
   const [ref, setRef] = useState('');
   const [error, setError] = useState(false);
@@ -81,7 +83,9 @@ export function OpenListDialog({ currentLink, onOpen, onClose }: OpenListDialogP
           </DialogActions>
         </form>
       </Dialog>
-      {__FEATURE_SCAN__ && scanning && <ScanToOpenList onOpen={onOpen} onClose={() => setScanning(false)} />}
+      {__FEATURE_SCAN__ && scanning && (
+        <ScanToOpen expected="list" onOpenList={onOpen} onOpenStore={onOpenStore} onClose={() => setScanning(false)} />
+      )}
     </>
   );
 }

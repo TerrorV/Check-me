@@ -69,6 +69,14 @@ describe('feature switches', () => {
     expect(screen.queryAllByRole('button', { name: 'Scan a code' })).toHaveLength(scan ? 1 : 0);
   });
 
+  it.each([true, false])('has "Scan a code" in the open-store dialog only with scanning (%s)', async (scan) => {
+    await renderApp({ scan });
+    await userEvent.click(screen.getByRole('button', { name: 'Stores' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open by link' }));
+    expect(screen.getByRole('dialog', { name: 'Open a store' })).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: 'Scan a code' })).toHaveLength(scan ? 1 : 0);
+  });
+
   it.each(['#/inventory', '#/inventory/stock', '#/inventory/settings'])(
     'without the inventory section, %s opens the last list',
     async (hash) => {

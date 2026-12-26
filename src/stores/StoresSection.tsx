@@ -116,10 +116,12 @@ interface StoresSectionProps {
   readonly stores: SyncedStores;
   /** Back to the shopping list. */
   readonly onLeave: () => void;
+  /** A list's code was scanned where a store's was expected. */
+  readonly onScannedList: (listId: string) => void;
 }
 
 /** The stores (PLAN.md D16): the ones this device knows, one store with its sections, and its map. */
-export function StoresSection({ page, stores, onLeave }: StoresSectionProps) {
+export function StoresSection({ page, stores, onLeave, onScannedList }: StoresSectionProps) {
   const { t } = useTexts();
   const storeId = page.kind === 'overview' ? null : page.id;
   useShown(stores, storeId ?? 'all');
@@ -153,7 +155,7 @@ export function StoresSection({ page, stores, onLeave }: StoresSectionProps) {
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
         {views !== null && storeId === null ? (
-          <StoresOverview stores={stores} views={views} />
+          <StoresOverview stores={stores} views={views} onScannedList={onScannedList} />
         ) : store === undefined || store.state === 'loading' ? (
           <Opening />
         ) : store.state !== 'ready' ? (

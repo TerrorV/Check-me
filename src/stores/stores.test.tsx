@@ -7,6 +7,7 @@ import { languageKey, type Language } from '../i18n/languages';
 import { loadLanguage } from '../i18n/load';
 import { MemoryListStore } from '../store/MemoryListStore';
 import { FakeCheckmeServer, sectionId } from '../test/fakeServer';
+import { readQrCode } from '../test/readQrCode';
 import { device } from '../test/storesSetup';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
@@ -120,6 +121,7 @@ describe('the stores of this device', () => {
     await user.click(await screen.findByRole('button', { name: 'Share store' }));
     const link = `${window.location.origin}/#/s/${storeId}`;
     expect(screen.getByTestId('store-link')).toHaveTextContent(link);
+    expect(await readQrCode(screen.getByRole('img', { name: 'QR code with the link to this store' }))).toEqual([link]);
     await user.click(button('Copy link'));
     expect(await screen.findByText('Link copied.')).toBeInTheDocument();
     expect(await navigator.clipboard.readText()).toBe(link);
@@ -161,6 +163,17 @@ describe('the stores of this device', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Forget store' }));
     expect(await screen.findByText('This store is on this device only and will be gone for good.')).toBeInTheDocument();
   });
+});
+
+it.each([
+  ['bg', 'Сподели магазина', 'QR код с връзката към този магазин', 'Сканирай кода с друг телефон, за да отвориш магазина на него.'],
+  ['es', 'Compartir tienda', 'Código QR con el enlace de esta tienda', 'Escanea el código con otro móvil para abrir la tienda en él.'],
+] as const)("describes a store's QR code in %s", async (language, share, name, hint) => {
+  server.seedStore(storeId, 'Lidl');
+  const { user } = startApp(`#/s/${storeId}`, language);
+  await user.click(await screen.findByRole('button', { name: share }));
+  expect(screen.getByRole('img', { name })).toBeInTheDocument();
+  expect(screen.getByText(hint)).toBeInTheDocument();
 });
 
 describe('the sections of a store', () => {

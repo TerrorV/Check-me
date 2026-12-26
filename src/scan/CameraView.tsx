@@ -30,6 +30,8 @@ const readCodes: Readonly<Record<ScanMode, (codes: readonly DetectedCode[]) => r
 
 interface CameraViewProps {
   readonly mode: ScanMode;
+  /** Shown under the picture while scanning. */
+  readonly aim: string;
   readonly loadDetector: LoadDetector;
   /** `mode` product: the checked barcode; `mode` qr: the code's text as it is. */
   readonly onDetected: (code: string) => void;
@@ -40,7 +42,7 @@ interface CameraViewProps {
 }
 
 /** The live picture. Mounting it opens the camera, unmounting it releases the camera. */
-export function CameraView({ mode, loadDetector, onDetected, paused, onRetry }: CameraViewProps) {
+export function CameraView({ mode, aim, loadDetector, onDetected, paused, onRetry }: CameraViewProps) {
   const { t } = useTexts();
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
@@ -198,7 +200,7 @@ export function CameraView({ mode, loadDetector, onDetected, paused, onRetry }: 
       />
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>
         <Typography role="status" variant="body2" color="text.secondary">
-          {scanning ? t(mode === 'qr' ? 'scan.qrAim' : 'scan.aim') : t('scan.starting')}
+          {scanning ? aim : t('scan.starting')}
         </Typography>
         {torch !== null && (
           <Button

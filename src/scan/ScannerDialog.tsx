@@ -14,6 +14,8 @@ import { loadDetector as loadProductDetector, loadQrDetector, type LoadDetector 
 interface ScannerDialogProps {
   /** What to scan: products (the default), or QR codes, which have no number to type. */
   readonly mode?: ScanMode;
+  /** Says what to point the camera at; a barcode unless given. */
+  readonly aim?: string;
   /**
    * A code was scanned or typed: EAN-8 or EAN-13 digits with a valid check digit (UPC codes as the EAN-13
    * with a leading 0). In `mode` qr it is the text of the code, whatever that is: treat it as untrusted.
@@ -33,6 +35,7 @@ interface ScannerDialogProps {
 /** Scans EAN/UPC barcodes, whose number can always be typed instead, or QR codes with the rear camera. */
 export function ScannerDialog({
   mode = 'product',
+  aim,
   onDetected,
   onClose,
   paused = false,
@@ -65,6 +68,7 @@ export function ScannerDialog({
         <CameraView
           key={attempt}
           mode={mode}
+          aim={aim ?? t('scan.aim')}
           loadDetector={loadDetector}
           onDetected={onDetected}
           paused={paused}

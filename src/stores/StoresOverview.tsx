@@ -20,10 +20,12 @@ import { maxStoreNameLength, type StoreView } from './types';
 interface StoresOverviewProps {
   readonly stores: SyncedStores;
   readonly views: readonly StoreView[];
+  /** A list's code was scanned where a store's was expected. */
+  readonly onScannedList: (listId: string) => void;
 }
 
 /** The stores this device knows; there is no list of stores on the server. */
-export function StoresOverview({ stores, views }: StoresOverviewProps) {
+export function StoresOverview({ stores, views, onScannedList }: StoresOverviewProps) {
   const { t, language } = useTexts();
   const [dialog, setDialog] = useState<'new' | 'open' | null>(null);
   const known = views
@@ -75,7 +77,7 @@ export function StoresOverview({ stores, views }: StoresOverviewProps) {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog === 'open' && <OpenStoreDialog onOpen={go} onClose={() => setDialog(null)} />}
+      {dialog === 'open' && <OpenStoreDialog onOpen={go} onOpenList={onScannedList} onClose={() => setDialog(null)} />}
     </Stack>
   );
 }

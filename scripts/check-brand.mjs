@@ -58,7 +58,7 @@ const featureParts = {
   inventory: { chunks: [/InventorySection-.*\.js$/], texts: ['X-Api-Key', 'checkme.inventory.settings', '#/inventory'] },
   scan: { chunks: [/fallbackDetector-.*\.js$/, /zxing_reader-.*\.wasm$/], texts: ['checkme.knownBarcodes', 'qr_code'] },
   recognition: { chunks: [/PhotoDialog-.*\.js$/, /RecognitionSettingsScreen-.*\.js$/], texts: ['X-Admin-Key', '/api/recognition/settings'] },
-  stores: { chunks: [/StoresSection-.*\.js$/], texts: ['checkme-stores', '/api/v2/stores', '#/stores', 'checkme.listStores'] },
+  stores: { chunks: [/StoresSection-.*\.js$/], texts: ['checkme-stores', '/api/v2/stores', '#/stores', '#\\/s\\/', 'checkme.listStores'] },
 };
 
 // Every language is a chunk of its own with the texts of the features that are on: src/i18n/<feature>/<language>.ts.

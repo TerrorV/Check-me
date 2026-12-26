@@ -8,6 +8,7 @@ import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
+import { QrCode } from '../screens/QrCode';
 import { storeLink } from './route';
 import type { StoreView } from './types';
 
@@ -16,7 +17,10 @@ interface ShareStoreDialogProps {
   readonly onClose: () => void;
 }
 
-/** The store's link. Copying and sending need HTTPS (or localhost) and browser support; the text can always be selected. */
+/**
+ * The store's link, as text and as a QR code for another phone (PLAN.md D20). Copying and sending need HTTPS (or
+ * localhost) and browser support; the text can always be selected.
+ */
 export function ShareStoreDialog({ store, onClose }: ShareStoreDialogProps) {
   const { t } = useTexts();
   const [copied, setCopied] = useState(false);
@@ -48,7 +52,15 @@ export function ShareStoreDialog({ store, onClose }: ShareStoreDialogProps) {
         <Typography data-testid="store-link" sx={{ my: 1, wordBreak: 'break-all', userSelect: 'all' }}>
           {link}
         </Typography>
-        {store.onlyHere && <Alert severity="info">{t('stores.share.onlyHere')}</Alert>}
+        {store.onlyHere && (
+          <Alert severity="info" sx={{ mb: 1 }}>
+            {t('stores.share.onlyHere')}
+          </Alert>
+        )}
+        <QrCode text={link} label={t('stores.share.qr')} />
+        <DialogContentText variant="body2" sx={{ my: 1, textAlign: 'center' }}>
+          {t('stores.share.qrHint')}
+        </DialogContentText>
         <div role="status">{copied && <Alert severity="success">{t('stores.share.copied')}</Alert>}</div>
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap' }}>

@@ -5,6 +5,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Container from '@mui/material/Container';
 import CssBaseline from '@mui/material/CssBaseline';
 import IconButton from '@mui/material/IconButton';
+import Snackbar from '@mui/material/Snackbar';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import { ThemeProvider } from '@mui/material/styles';
@@ -28,7 +29,7 @@ import type { AppUpdates } from './pwa/appUpdates';
 import { UpdatePrompt } from './pwa/UpdatePrompt';
 import { ListStoreProvider, useListStore, useOpenList } from './store/StoreContext';
 import type { ListStore } from './store/types';
-import { storesHash, storesPageFromHash } from './stores/route';
+import { storeHash, storesHash, storesPageFromHash } from './stores/route';
 import type { SyncedStores } from './stores/SyncedStores';
 import { createBrandTheme } from './theme';
 
@@ -109,7 +110,12 @@ function Shell({ inventoryApi, stores }: ShellProps) {
   const list = useOpenList();
   const { t } = useTexts();
   const [openDialog, setOpenDialog] = useState(false);
+  /** What a scanned code opened although the user was asked for the other kind; said while that is on screen. */
+  const [openedInstead, setOpenedInstead] = useState<{ readonly kind: 'list' | 'store'; readonly hash: string } | null>(null);
   const hash = useLocationHash();
+  if (openedInstead !== null && openedInstead.hash !== hash) {
+    setOpenedInstead(null);
+  }
   // Without a feature its routes are unknown hashes like any other.
   const inventoryPage = __FEATURE_INVENTORY__ ? inventoryPageFromHash(hash) : null;
   const storesPage = __FEATURE_STORES__ && stores !== undefined ? storesPageFromHash(hash) : null;
@@ -132,6 +138,20 @@ function Shell({ inventoryApi, stores }: ShellProps) {
     window.location.hash = id === null ? '' : listHash(id);
   };
 
+  const openInstead = (kind: 'list' | 'store', target: string): void => {
+    setOpenDialog(false);
+    window.location.hash = target;
+    setOpenedInstead({ kind, hash: target });
+  };
+  const openedInsteadMessage = __FEATURE_STORES__ && __FEATURE_SCAN__ && openedInstead !== null && (
+    <Snackbar
+      open
+      autoHideDuration={10_000}
+      onClose={() => setOpenedInstead(null)}
+      message={t(openedInstead.kind === 'store' ? 'stores.scan.wasStore' : 'stores.scan.wasList')}
+    />
+  );
+
   if (InventorySection !== null && inventoryPage !== null) {
     return (
       <Suspense fallback={<Loading label={t('inventory.opening')} />}>
@@ -142,7 +162,13 @@ function Shell({ inventoryApi, stores }: ShellProps) {
   if (StoresSection !== null && stores !== undefined && storesPage !== null) {
     return (
       <Suspense fallback={<Loading label={t('stores.opening')} />}>
-        <StoresSection page={storesPage} stores={stores} onLeave={backToList} />
+        <StoresSection
+          page={storesPage}
+          stores={stores}
+          onLeave={backToList}
+          onScannedList={(id) => openInstead('list', listHash(id))}
+        />
+        {openedInsteadMessage}
       </Suspense>
     );
   }
@@ -192,9 +218,11 @@ function Shell({ inventoryApi, stores }: ShellProps) {
             setOpenDialog(false);
             window.location.hash = listHash(id);
           }}
+          onOpenStore={__FEATURE_STORES__ && stores !== undefined ? (id) => openInstead('store', storeHash(id)) : undefined}
           onClose={() => setOpenDialog(false)}
         />
       )}
+      {openedInsteadMessage}
     </>
   );
 }

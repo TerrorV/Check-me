@@ -51,14 +51,14 @@ export const texts = {
   'scan.qrAim': 'Apunta con la cámara al código QR de una lista.',
   'scan.qrNoList': 'En ese código no hay ninguna lista. El otro móvil muestra el código QR de su lista en «Abrir lista».',
   'scan.qrProblem.insecure':
-    'La cámara solo funciona con HTTPS. Abre esta página en su dirección https://, o cierra el escáner y escribe el enlace de la lista.',
-  'scan.qrProblem.unsupported': 'Este navegador no puede usar la cámara. Cierra el escáner y escribe el enlace de la lista.',
+    'La cámara solo funciona con HTTPS. Abre esta página en su dirección https://, o cierra el escáner y escribe el enlace.',
+  'scan.qrProblem.unsupported': 'Este navegador no puede usar la cámara. Cierra el escáner y escribe el enlace.',
   'scan.qrProblem.refused':
-    'No hay permiso para usar la cámara. Dáselo a este sitio en los ajustes del navegador y vuelve a intentarlo, o cierra el escáner y escribe el enlace de la lista.',
-  'scan.qrProblem.missing': 'No se ha encontrado ninguna cámara. Cierra el escáner y escribe el enlace de la lista.',
+    'No hay permiso para usar la cámara. Dáselo a este sitio en los ajustes del navegador y vuelve a intentarlo, o cierra el escáner y escribe el enlace.',
+  'scan.qrProblem.missing': 'No se ha encontrado ninguna cámara. Cierra el escáner y escribe el enlace.',
   'scan.qrProblem.failed':
-    'La cámara no se ha encendido; puede que la esté usando otra aplicación. Vuelve a intentarlo, o cierra el escáner y escribe el enlace de la lista.',
-  'scan.qrProblem.stopped': 'La cámara se ha parado. Vuelve a intentarlo, o cierra el escáner y escribe el enlace de la lista.',
+    'La cámara no se ha encendido; puede que la esté usando otra aplicación. Vuelve a intentarlo, o cierra el escáner y escribe el enlace.',
+  'scan.qrProblem.stopped': 'La cámara se ha parado. Vuelve a intentarlo, o cierra el escáner y escribe el enlace.',
   'scan.qrProblem.reader':
-    'El lector de códigos no se ha cargado. Comprueba la conexión a internet y vuelve a intentarlo, o cierra el escáner y escribe el enlace de la lista.',
+    'El lector de códigos no se ha cargado. Comprueba la conexión a internet y vuelve a intentarlo, o cierra el escáner y escribe el enlace.',
 } as const satisfies Translation<typeof english>;
