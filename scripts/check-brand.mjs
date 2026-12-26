@@ -56,7 +56,7 @@ for (const value of [brand.name, ...palettes.flatMap((palette) => [main(palette.
 // switch on (else this list is out of date) and absent with it off.
 const featureParts = {
   inventory: { chunks: [/InventorySection-.*\.js$/], texts: ['X-Api-Key', 'checkme.inventory.settings', '#/inventory'] },
-  scan: { chunks: [/fallbackDetector-.*\.js$/, /zxing_reader-.*\.wasm$/], texts: ['checkme.knownBarcodes'] },
+  scan: { chunks: [/fallbackDetector-.*\.js$/, /zxing_reader-.*\.wasm$/], texts: ['checkme.knownBarcodes', 'qr_code'] },
   recognition: { chunks: [/PhotoDialog-.*\.js$/, /RecognitionSettingsScreen-.*\.js$/], texts: ['X-Admin-Key', '/api/recognition/settings'] },
   stores: { chunks: [/StoresSection-.*\.js$/], texts: ['checkme-stores', '/api/v2/stores', '#/stores', 'checkme.listStores'] },
 };

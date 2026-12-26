@@ -1,10 +1,10 @@
 import { closeSync, openSync, writeSync } from 'node:fs';
 
-// A video for Chromium's fake camera (--use-file-for-fake-video-capture): EAN-13 barcodes shown one after
-// the other, as raw Y4M, so no picture or video tool is needed. Chromium plays it in a loop.
+// A video for Chromium's fake camera (--use-file-for-fake-video-capture): EAN-13 barcodes or given pictures shown one
+// after the other, as raw Y4M, so no picture or video tool is needed. Chromium plays it in a loop.
 
-const width = 640;
-const height = 480;
+export const width = 640;
+export const height = 480;
 const framesPerSecond = 5;
 const modulePixels = 4;
 
@@ -25,9 +25,14 @@ function modules(barcode: string): string {
   return `101${left.join('')}01010${right.join('')}101`;
 }
 
-/** One grey-scale frame: the barcode in the middle of a white picture, or only white. */
-function frame(barcode: string | null): Buffer {
+/** One grey-scale frame: the given picture, the barcode in the middle of a white picture, or only white. */
+function frame({ barcode, picture }: Scene): Buffer {
   const pixels = Buffer.alloc((width * height * 3) / 2, 128);
+  if (picture !== undefined) {
+    // Video brightness goes from 16 (black) to 235 (white).
+    picture.forEach((grey, i) => (pixels[i] = 16 + Math.round((grey * 219) / 255)));
+    return pixels;
+  }
   pixels.fill(235, 0, width * height);
   if (barcode !== null) {
     const bars = modules(barcode);
@@ -47,6 +52,8 @@ function frame(barcode: string | null): Buffer {
 export interface Scene {
   /** 13 digits, or null for a picture without a barcode. */
   readonly barcode: string | null;
+  /** Shown instead: `width` x `height` grey values from 0 to 255, row by row. */
+  readonly picture?: readonly number[];
   readonly seconds: number;
 }
 
@@ -55,7 +62,7 @@ export function writeCameraVideo(path: string, scenes: readonly Scene[]): void {
   try {
     writeSync(file, `YUV4MPEG2 W${width} H${height} F${framesPerSecond}:1 Ip A1:1 C420jpeg\n`);
     for (const scene of scenes) {
-      const pixels = frame(scene.barcode);
+      const pixels = frame(scene);
       for (let i = 0; i < scene.seconds * framesPerSecond; i += 1) {
         writeSync(file, 'FRAME\n');
         writeSync(file, pixels);

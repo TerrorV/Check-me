@@ -16,18 +16,26 @@ interface NativeBarcodeDetector {
   getSupportedFormats(): Promise<readonly string[]>;
 }
 
-const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+/** What a scanner looks for: these formats and no others. */
+interface Wanted {
+  readonly formats: readonly string[];
+  /** The browser's detector is used only when it can read all of these. */
+  readonly required: readonly string[];
+}
 
-/** The browser's own detector, or null when there is none or it cannot read EAN codes (no Play services, for one). */
-async function nativeDetector(): Promise<CodeDetector | null> {
+// Some systems report UPC-A as the EAN-13 it is and do not list upc_a, so only the EANs are required.
+const products: Wanted = { formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'], required: ['ean_13', 'ean_8'] };
+const qrCodes: Wanted = { formats: ['qr_code'], required: ['qr_code'] };
+
+/** The browser's own detector, or null when there is none or it cannot read the codes (no Play services, for one). */
+async function nativeDetector({ formats, required }: Wanted): Promise<CodeDetector | null> {
   const Native = (globalThis as { BarcodeDetector?: NativeBarcodeDetector }).BarcodeDetector;
   if (Native === undefined) {
     return null;
   }
   try {
     const supported = await Native.getSupportedFormats();
-    // Some systems report UPC-A as the EAN-13 it is and do not list upc_a, so only the EANs are required.
-    if (!supported.includes('ean_13') || !supported.includes('ean_8')) {
+    if (!required.every((format) => supported.includes(format))) {
       return null;
     }
     return new Native({ formats: formats.filter((format) => supported.includes(format)) });
@@ -37,15 +45,21 @@ async function nativeDetector(): Promise<CodeDetector | null> {
 }
 
 /** The browser's BarcodeDetector, else the bundled fallback, which is downloaded only then. */
-export const loadDetector: LoadDetector = async () => {
-  const native = await nativeDetector();
+async function load(wanted: Wanted): Promise<CodeDetector> {
+  const native = await nativeDetector(wanted);
   if (native !== null) {
     return native;
   }
   // Without scanning the fallback and its WebAssembly file are not part of the build.
   if (__FEATURE_SCAN__) {
     const { createFallbackDetector } = await import('./fallbackDetector');
-    return createFallbackDetector();
+    return createFallbackDetector(wanted.formats);
   }
   throw new Error('This build has no barcode scanner');
-};
+}
+
+/** Reads EAN and UPC only. */
+export const loadDetector: LoadDetector = () => load(products);
+
+/** Reads QR codes only. */
+export const loadQrDetector: LoadDetector = () => load(qrCodes);

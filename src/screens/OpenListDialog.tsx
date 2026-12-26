@@ -6,8 +6,10 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
+import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
 import { useTexts } from '../i18n/context';
 import { parseListRef } from '../routing/shareLink';
+import { ScanToOpenList } from '../scan/ScanToOpenList';
 import { QrCode } from './QrCode';
 
 interface OpenListDialogProps {
@@ -21,6 +23,7 @@ export function OpenListDialog({ currentLink, onOpen, onClose }: OpenListDialogP
   const { t } = useTexts();
   const [ref, setRef] = useState('');
   const [error, setError] = useState(false);
+  const [scanning, setScanning] = useState(false);
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
@@ -33,44 +36,52 @@ export function OpenListDialog({ currentLink, onOpen, onClose }: OpenListDialogP
   };
 
   return (
-    <Dialog open onClose={onClose} fullWidth aria-labelledby="open-list-title">
-      <form onSubmit={submit}>
-        <DialogTitle id="open-list-title">{t('openList.title')}</DialogTitle>
-        <DialogContent>
-          {currentLink !== null && (
-            <>
-              <DialogContentText sx={{ mb: 2, wordBreak: 'break-all' }}>
-                {t('openList.share')} <span data-testid="share-link">{currentLink}</span>
-              </DialogContentText>
-              <QrCode text={currentLink} label={t('openList.qr')} />
-              <DialogContentText variant="body2" sx={{ mt: 1, mb: 2, textAlign: 'center' }}>
-                {t('openList.qrHint')}
-              </DialogContentText>
-            </>
-          )}
-          <TextField
-            // On a phone the focus opens the keyboard, which would cover the code.
-            autoFocus={currentLink === null}
-            fullWidth
-            margin="dense"
-            label={t('openList.field')}
-            autoComplete="off"
-            value={ref}
-            onChange={(e) => {
-              setRef(e.target.value);
-              setError(false);
-            }}
-            error={error}
-            helperText={error ? t('openList.invalid') : ' '}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" variant="contained">
-            {t('openList.open')}
-          </Button>
-        </DialogActions>
-      </form>
-    </Dialog>
+    <>
+      <Dialog open onClose={onClose} fullWidth aria-labelledby="open-list-title">
+        <form onSubmit={submit}>
+          <DialogTitle id="open-list-title">{t('openList.title')}</DialogTitle>
+          <DialogContent>
+            {currentLink !== null && (
+              <>
+                <DialogContentText sx={{ mb: 2, wordBreak: 'break-all' }}>
+                  {t('openList.share')} <span data-testid="share-link">{currentLink}</span>
+                </DialogContentText>
+                <QrCode text={currentLink} label={t('openList.qr')} />
+                <DialogContentText variant="body2" sx={{ mt: 1, mb: 2, textAlign: 'center' }}>
+                  {t('openList.qrHint')}
+                </DialogContentText>
+              </>
+            )}
+            <TextField
+              // On a phone the focus opens the keyboard, which would cover the code.
+              autoFocus={currentLink === null}
+              fullWidth
+              margin="dense"
+              label={t('openList.field')}
+              autoComplete="off"
+              value={ref}
+              onChange={(e) => {
+                setRef(e.target.value);
+                setError(false);
+              }}
+              error={error}
+              helperText={error ? t('openList.invalid') : ' '}
+            />
+            {__FEATURE_SCAN__ && (
+              <Button fullWidth variant="outlined" startIcon={<QrCodeScannerRounded />} onClick={() => setScanning(true)}>
+                {t('scan.qrOpen')}
+              </Button>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={onClose}>{t('common.cancel')}</Button>
+            <Button type="submit" variant="contained">
+              {t('openList.open')}
+            </Button>
+          </DialogActions>
+        </form>
+      </Dialog>
+      {__FEATURE_SCAN__ && scanning && <ScanToOpenList onOpen={onOpen} onClose={() => setScanning(false)} />}
+    </>
   );
 }

@@ -2,6 +2,7 @@
 // (scripts/check-brand.mjs checks that); here the switches are changed at run time.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryListStore } from './store/MemoryListStore';
 import { FakeInventoryApi, stockItem } from './test/fakeInventory';
 import { FakeCheckmeServer } from './test/fakeServer';
@@ -59,6 +60,13 @@ describe('feature switches', () => {
     expect(button('Tick off from a photo')).not.toBeInTheDocument();
     expect(button('Open list')).toBeInTheDocument();
     expect(inventoryApi).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('has "Scan a code" in the open-list dialog only with scanning (%s)', async (scan) => {
+    await renderApp({ scan });
+    await userEvent.click(screen.getByRole('button', { name: 'Open list' }));
+    expect(screen.getByRole('dialog', { name: 'Open a list' })).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: 'Scan a code' })).toHaveLength(scan ? 1 : 0);
   });
 
   it.each(['#/inventory', '#/inventory/stock', '#/inventory/settings'])(

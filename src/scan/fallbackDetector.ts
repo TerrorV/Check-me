@@ -1,4 +1,4 @@
-import { prepareZXingModule, purgeZXingModule, readBarcodes } from 'zxing-wasm/reader';
+import { prepareZXingModule, purgeZXingModule, readBarcodes, type ReadInputBarcodeFormat } from 'zxing-wasm/reader';
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
 import type { CodeDetector } from './detector';
 
@@ -8,10 +8,21 @@ import type { CodeDetector } from './detector';
 // Without this the library downloads its WebAssembly file from a public CDN.
 const overrides = { locateFile: () => wasmUrl };
 
-const formatNames: Readonly<Record<string, string>> = { EAN13: 'ean_13', EAN8: 'ean_8', UPCA: 'upc_a', UPCE: 'upc_e' };
+/** The library's names of the formats the scanner uses, and the Barcode Detection API's. */
+const formatNames: readonly (readonly [ReadInputBarcodeFormat, string])[] = [
+  ['EAN13', 'ean_13'],
+  ['EAN8', 'ean_8'],
+  ['UPCA', 'upc_a'],
+  ['UPCE', 'upc_e'],
+  ['QRCode', 'qr_code'],
+];
 
-/** zxing-cpp compiled to WebAssembly, for browsers without BarcodeDetector (Safari, Firefox, desktop Chrome). */
-export async function createFallbackDetector(): Promise<CodeDetector> {
+/**
+ * zxing-cpp compiled to WebAssembly, for browsers without BarcodeDetector (Safari, Firefox, desktop Chrome).
+ * It reads the given formats (Barcode Detection API names) only.
+ */
+export async function createFallbackDetector(wanted: readonly string[]): Promise<CodeDetector> {
+  const formats = formatNames.filter(([, name]) => wanted.includes(name)).map(([format]) => format);
   try {
     await prepareZXingModule({ overrides, fireImmediately: true });
   } catch (error) {
@@ -38,12 +49,10 @@ export async function createFallbackDetector(): Promise<CodeDetector> {
         canvas.height = height;
       }
       context.drawImage(video, 0, 0);
-      const results = await readBarcodes(context.getImageData(0, 0, width, height), {
-        formats: ['EAN13', 'EAN8', 'UPCA', 'UPCE'],
-      });
+      const results = await readBarcodes(context.getImageData(0, 0, width, height), { formats });
       return results.map((result) => ({
         rawValue: result.text,
-        format: formatNames[result.format] ?? result.format,
+        format: formatNames.find(([format]) => format === result.format)?.[1] ?? result.format,
       }));
     },
   };

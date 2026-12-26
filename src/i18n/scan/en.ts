@@ -42,4 +42,20 @@ export const texts = {
   'scan.add': 'Add as bought',
   'scan.skip': 'Skip',
   'scan.credit': 'Product data:',
+
+  'scan.qrOpen': 'Scan a code',
+  'scan.qrTitle': 'Scan a QR code',
+  'scan.qrAim': 'Point the camera at the QR code of a list.',
+  'scan.qrNoList': 'There is no list in that code. The other phone shows the QR code of its list under “Open list”.',
+  'scan.qrProblem.insecure':
+    'The camera only works over HTTPS. Open this page at its https:// address, or close this and enter the link to the list.',
+  'scan.qrProblem.unsupported': 'This browser cannot use the camera. Close this and enter the link to the list.',
+  'scan.qrProblem.refused':
+    'The camera was refused. Allow it for this site in the browser settings and try again, or close this and enter the link to the list.',
+  'scan.qrProblem.missing': 'No camera was found. Close this and enter the link to the list.',
+  'scan.qrProblem.failed':
+    'The camera did not start; another app may be using it. Try again, or close this and enter the link to the list.',
+  'scan.qrProblem.stopped': 'The camera stopped. Try again, or close this and enter the link to the list.',
+  'scan.qrProblem.reader':
+    'The code reader did not load. Check the internet connection and try again, or close this and enter the link to the list.',
 } as const;

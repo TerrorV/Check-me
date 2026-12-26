@@ -8,7 +8,7 @@ import FlashlightOnRounded from '@mui/icons-material/FlashlightOnRounded';
 import { useTexts } from '../i18n/context';
 import { barcodeFromScan } from './barcode';
 import { cameraBlocked, cameraProblem, closeCamera, hasTorch, openRearCamera, setTorch, type CameraProblem } from './camera';
-import type { LoadDetector } from './detector';
+import type { DetectedCode, LoadDetector } from './detector';
 
 /** Pause between two frames; a phone reads one in well under this. */
 const frameDelayMs = 150;
@@ -19,9 +19,20 @@ const maxFailedFrames = 10;
 
 type Problem = CameraProblem | 'stopped' | 'reader';
 
+/** `product`: EAN/UPC barcodes, checked. `qr`: the text of any QR code. */
+export type ScanMode = 'product' | 'qr';
+
+/** What the codes of one frame say in each mode, in the order they are reported. */
+const readCodes: Readonly<Record<ScanMode, (codes: readonly DetectedCode[]) => readonly string[]>> = {
+  product: (codes) => codes.map((code) => barcodeFromScan(code.rawValue, code.format)).filter((code) => code !== null).slice(0, 1),
+  qr: (codes) => codes.map((code) => code.rawValue),
+};
+
 interface CameraViewProps {
+  readonly mode: ScanMode;
   readonly loadDetector: LoadDetector;
-  readonly onDetected: (barcode: string) => void;
+  /** `mode` product: the checked barcode; `mode` qr: the code's text as it is. */
+  readonly onDetected: (code: string) => void;
   /** The camera stays on but nothing is reported. A new code still in view afterwards is reported then. */
   readonly paused: boolean;
   /** Mounts a new CameraView (a new `key`). */
@@ -29,7 +40,7 @@ interface CameraViewProps {
 }
 
 /** The live picture. Mounting it opens the camera, unmounting it releases the camera. */
-export function CameraView({ loadDetector, onDetected, paused, onRetry }: CameraViewProps) {
+export function CameraView({ mode, loadDetector, onDetected, paused, onRetry }: CameraViewProps) {
   const { t } = useTexts();
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
@@ -104,13 +115,11 @@ export function CameraView({ loadDetector, onDetected, paused, onRetry }: Camera
       const lastSeen = new Map<string, number>();
       let failedFrames = 0;
       const readFrame = async (): Promise<void> => {
-        let barcode: string | undefined;
+        let inView: readonly string[] = [];
         try {
           const codes = video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA ? await detector.detect(video) : [];
           failedFrames = 0;
-          barcode = codes
-            .map((code) => barcodeFromScan(code.rawValue, code.format))
-            .find((code) => code !== null);
+          inView = readCodes[mode](codes);
         } catch {
           failedFrames += 1;
         }
@@ -129,13 +138,17 @@ export function CameraView({ loadDetector, onDetected, paused, onRetry }: Camera
           }
           return;
         }
-        if (barcode !== undefined) {
-          const now = Date.now();
-          const seenAt = lastSeen.get(barcode);
-          lastSeen.set(barcode, now);
-          if (seenAt === undefined || now - seenAt > sameCodeMs) {
-            report(barcode);
+        const now = Date.now();
+        const isKnown = (code: string): boolean => now - (lastSeen.get(code) ?? -Infinity) <= sameCodeMs;
+        // One new code per frame; another new one next to it is reported from the next frame.
+        const fresh = inView.find((code) => !isKnown(code));
+        for (const code of inView) {
+          if (code === fresh || isKnown(code)) {
+            lastSeen.set(code, now);
           }
+        }
+        if (fresh !== undefined) {
+          report(fresh);
         }
       };
       await readFrame();
@@ -143,7 +156,7 @@ export function CameraView({ loadDetector, onDetected, paused, onRetry }: Camera
 
     void run();
     return close;
-  }, [loadDetector]);
+  }, [mode, loadDetector]);
 
   const toggleTorch = async (): Promise<void> => {
     const track = trackRef.current;
@@ -162,7 +175,7 @@ export function CameraView({ loadDetector, onDetected, paused, onRetry }: Camera
     const canRetry = problem !== 'insecure' && problem !== 'unsupported';
     return (
       <Alert severity="warning">
-        {t(`scan.problem.${problem}`)}
+        {t(mode === 'qr' ? `scan.qrProblem.${problem}` : `scan.problem.${problem}`)}
         {/* Below the text: as the alert's `action` it would leave the text a narrow column on a phone. */}
         {canRetry && (
           <Button color="inherit" variant="outlined" size="small" onClick={onRetry} sx={{ display: 'block', mt: 1 }}>
@@ -185,7 +198,7 @@ export function CameraView({ loadDetector, onDetected, paused, onRetry }: Camera
       />
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>
         <Typography role="status" variant="body2" color="text.secondary">
-          {scanning ? t('scan.aim') : t('scan.starting')}
+          {scanning ? t(mode === 'qr' ? 'scan.qrAim' : 'scan.aim') : t('scan.starting')}
         </Typography>
         {torch !== null && (
           <Button

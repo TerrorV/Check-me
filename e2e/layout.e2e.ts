@@ -22,6 +22,8 @@ const languages = [
     name: 'Name',
     add: 'Add as bought',
     products: ['Wholemeal bread', 'Semi-skimmed organic milk'],
+    openList: 'Open list',
+    scanCode: 'Scan a code',
   },
   {
     code: 'bg',
@@ -31,6 +33,8 @@ const languages = [
     name: 'Име',
     add: 'Добави като купен',
     products: ['Прясно мляко', 'Кафе на зърна', 'Пълнозърнест ръжен хляб'],
+    openList: 'Отвори списък',
+    scanCode: 'Сканирай QR код',
   },
   {
     code: 'es',
@@ -40,6 +44,8 @@ const languages = [
     name: 'Nombre',
     add: 'Añadir como comprado',
     products: ['Café en grano', 'Leche desnatada', 'Pan de molde integral'],
+    openList: 'Abrir lista',
+    scanCode: 'Escanear un código',
   },
 ];
 
@@ -76,6 +82,23 @@ for (const { code, scan, number, use, name, add, products } of languages) {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('checkbox', { name: longWord })).toBeVisible();
+    expect(await textProblems(page)).toEqual([]);
+  });
+}
+
+for (const { code, openList, scanCode } of languages) {
+  test(`scanning the code of a list fits a 360 px screen in ${code}`, async ({ page }) => {
+    await page.addInitScript((language) => {
+      localStorage.setItem('checkme.language', language);
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotAllowedError'));
+    }, code);
+    await page.goto('/');
+    await page.getByRole('button', { name: openList }).click();
+    const button = page.getByRole('button', { name: scanCode });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    expect(await textProblems(page)).toEqual([]);
+    await button.click();
+    await expect(page.getByRole('alert')).toBeVisible();
     expect(await textProblems(page)).toEqual([]);
   });
 }
