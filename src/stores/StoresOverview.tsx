@@ -11,7 +11,7 @@ import AddRounded from '@mui/icons-material/AddRounded';
 import LinkRounded from '@mui/icons-material/LinkRounded';
 import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
 import { useTexts } from '../i18n/context';
-import { NameDialog } from './NameDialog';
+import { NameDialog } from '../screens/NameDialog';
 import { OpenStoreDialog } from './OpenStoreDialog';
 import { storeHash } from './route';
 import type { SyncedStores } from './SyncedStores';

@@ -2,6 +2,7 @@
 # End-to-end check (CM-037): builds Checkme.API and this client, starts the API on a temporary
 # SQLite database and serves the built client on one origin with /api proxied to it, then runs the
 # Playwright tests in e2e/ (two browser contexts on one list; an offline add arrives once; scanning with a fake camera).
+# A second origin is Checkme.Gateway with accounts and test sign-in in front of the same API (CM-097).
 # Everything runs on 127.0.0.1 and in a temporary directory; nothing talks to production.
 #
 # Environment (all optional):
@@ -9,6 +10,7 @@
 #   CHECKME_API_REF   git revision of it to build (default HEAD; "WORKTREE" builds the working tree)
 #   BRAND             brand to build and test (default "default"); tests of a switched-off feature are skipped
 #   CHECKME_E2E_KEEP  1 keeps the temporary directory (logs, database, traces) after the run
+# Arguments go to Playwright, e.g. `scripts/e2e.sh accounts` runs only the files with that in their name.
 # Exits non-zero when a step or a test fails; the API and preview logs are printed on failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,7 +28,7 @@ cleanup() {
   done
   wait 2>/dev/null || true
   if [[ $status -ne 0 ]]; then
-    for log in "$work"/api.log "$work"/preview.log; do
+    for log in "$work"/api.log "$work"/gateway.log "$work"/preview.log; do
       [[ -f "$log" ]] && { echo "---- $log (last 60 lines)" >&2; tail -n 60 "$log" >&2; }
     done
   fi
@@ -72,6 +74,7 @@ else
   git -C "$api_dir" archive "$api_ref" | tar -xf - -C "$work/api-src"
 fi
 dotnet publish "$work/api-src/Checkme.API/Checkme.API.csproj" -c Release -o "$work/api-bin" --nologo -v quiet
+dotnet publish "$work/api-src/Checkme.Gateway/Checkme.Gateway.csproj" -c Release -o "$work/gateway-bin" --nologo -v quiet
 
 echo "==> build client"
 # Empty VITE_API_BASE: the client calls its own origin (overrides .env.production's production URL).
@@ -84,8 +87,10 @@ fi
 
 api_port="$(free_port)"
 web_port="$(free_port)"
+accounts_port="$(free_port)"
 api_url="http://127.0.0.1:$api_port"
 web_url="http://127.0.0.1:$web_port"
+accounts_url="http://127.0.0.1:$accounts_port"
 
 echo "==> start api on $api_url (database $work/checkme.db)"
 (
@@ -108,9 +113,27 @@ wait_for "$web_url/" preview "${pids[-1]}"
 curl -fsS -o /dev/null -X POST "$web_url/api/v2/lists" -H 'content-type: application/json' -d '{}' \
   || { echo "e2e: POST $web_url/api/v2/lists through the proxy failed" >&2; exit 1; }
 
+echo "==> start gateway with accounts on $accounts_url"
+(
+  cd "$work"
+  ASPNETCORE_ENVIRONMENT=Production \
+  ASPNETCORE_URLS="$accounts_url" \
+  Gateway__ClientRoot="$work/dist" \
+  ReverseProxy__Clusters__checkme__Destinations__local__Address="$api_url/" \
+  ConnectionStrings__Accounts="Data Source=$work/accounts.db" \
+  Accounts__Enabled=true \
+  Accounts__PublicOrigin="$accounts_url" \
+  Accounts__AllowInsecureHttp=true \
+  Accounts__TestSignIn=true \
+  Accounts__RateLimit__PermitLimit=100000 \
+  exec dotnet "$work/gateway-bin/Checkme.Gateway.dll"
+) >"$work/gateway.log" 2>&1 &
+pids+=($!)
+wait_for "$accounts_url/accounts/v1/providers" gateway "${pids[-1]}"
+
 echo "==> playwright"
-CHECKME_E2E_BASE_URL="$web_url" CHECKME_E2E_OUTPUT_DIR="$work/test-results" \
-  node node_modules/@playwright/test/cli.js test --config "$root/playwright.config.ts"
+CHECKME_E2E_BASE_URL="$web_url" CHECKME_E2E_ACCOUNTS_URL="$accounts_url" CHECKME_E2E_OUTPUT_DIR="$work/test-results" \
+  node node_modules/@playwright/test/cli.js test --config "$root/playwright.config.ts" "$@"
 
 status=0
 echo "e2e.sh: OK"

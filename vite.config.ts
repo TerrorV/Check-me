@@ -22,9 +22,10 @@ export default defineConfig({
       workbox: {
         // The plugin adds manifest.webmanifest and the manifest icons itself.
         globPatterns: ['**/*.{js,css,html,ico,svg}'],
-        // Hash routes (`/#/l/{id}`) all load index.html; API paths (one origin, PLAN.md D9) never do.
+        // Hash routes (`/#/l/{id}`) all load index.html; API paths (one origin, PLAN.md D9)
+        // and the pages one signs in on (accounts-v1.md) never do.
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/accounts\//],
         cleanupOutdatedCaches: true,
         // The barcode reader's WebAssembly file (about 1 MB, src/scan/) is not precached: only browsers
         // without BarcodeDetector need it. It is kept from the first scan on, so scanning then works offline.

@@ -1,4 +1,5 @@
 // Which store each list is shopped in, on this device only (stores-v2.md: a list and a store never refer to each other).
+import { ownedName } from '../deviceOwner';
 import { isListId as isGuid } from '../routing/shareLink';
 
 export const listStoresKey = 'checkme.listStores';
@@ -8,7 +9,7 @@ const maxEntries = 100;
 
 function read(): Map<string, string> {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(listStoresKey) ?? '[]');
+    const value: unknown = JSON.parse(localStorage.getItem(ownedName(listStoresKey)) ?? '[]');
     const pairs = Array.isArray(value) ? value : [];
     return new Map(
       pairs.filter(
@@ -33,7 +34,7 @@ export function writeListStore(listId: string, storeId: string | null): void {
     chosen.set(listId, storeId);
   }
   try {
-    localStorage.setItem(listStoresKey, JSON.stringify([...chosen].slice(-maxEntries)));
+    localStorage.setItem(ownedName(listStoresKey), JSON.stringify([...chosen].slice(-maxEntries)));
   } catch {
     // Storage can be unavailable or full; the choice then lasts while the list is on screen.
   }

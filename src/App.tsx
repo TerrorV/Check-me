@@ -14,6 +14,9 @@ import HelpOutlineRounded from '@mui/icons-material/HelpOutlineRounded';
 import Inventory2Rounded from '@mui/icons-material/Inventory2Rounded';
 import PlaylistAddRounded from '@mui/icons-material/PlaylistAddRounded';
 import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
+import { AccountMenu } from './account/AccountMenu';
+import type { AccountSession } from './account/AccountSession';
+import { SessionNotice } from './account/SessionNotice';
 import { brand } from './brand';
 import { useTexts } from './i18n/context';
 import { LanguageMenu } from './i18n/LanguageMenu';
@@ -57,6 +60,13 @@ function useLocationHash(): string {
  */
 function useListFromLocation(store: ListStore, active: boolean): void {
   const started = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (!active) {
       return;
@@ -77,7 +87,10 @@ function useListFromLocation(store: ListStore, active: boolean): void {
       if (!follow()) {
         const last = readLastListId();
         void (last === null ? store.create() : store.open(last)).then((list) => {
-          window.history.replaceState(null, '', listHash(list.id));
+          // Someone may have signed in or out meanwhile: the address then belongs to their list.
+          if (mounted.current) {
+            window.history.replaceState(null, '', listHash(list.id));
+          }
         });
       }
     } else {
@@ -103,9 +116,10 @@ function Loading({ label }: { readonly label: string }) {
 interface ShellProps {
   readonly inventoryApi: (settings: InventorySettings) => InventoryApi;
   readonly stores: SyncedStores | undefined;
+  readonly account: AccountSession | undefined;
 }
 
-function Shell({ inventoryApi, stores }: ShellProps) {
+function Shell({ inventoryApi, stores, account }: ShellProps) {
   const store = useListStore();
   const list = useOpenList();
   const { t } = useTexts();
@@ -176,7 +190,8 @@ function Shell({ inventoryApi, stores }: ShellProps) {
   return (
     <>
       <AppBar position="sticky">
-        <Toolbar>
+        {/* With the account's button there are six: closer together on a phone, so that the name stays on one line. */}
+        <Toolbar sx={{ '&:has([data-account]) .MuiIconButton-root': { px: { xs: 0.75, sm: 1 } } }}>
           <Typography variant="h6" component="h1" sx={{ flexGrow: 1 }}>
             {brand.name}
           </Typography>
@@ -196,6 +211,7 @@ function Shell({ inventoryApi, stores }: ShellProps) {
             </IconButton>
           )}
           <LanguageMenu />
+          {account !== undefined && <AccountMenu account={account} />}
           <IconButton color="inherit" aria-label={t('app.openList')} onClick={() => setOpenDialog(true)}>
             <FolderOpenRounded />
           </IconButton>
@@ -239,7 +255,7 @@ function BrandTheme({ children }: { readonly children: ReactNode }) {
   );
 }
 
-interface AppProps {
+export interface AppProps {
   readonly store: ListStore;
   /** The installed app's service worker (main.tsx); without it no "new version" prompt shows. */
   readonly updates?: AppUpdates;
@@ -247,6 +263,8 @@ interface AppProps {
   readonly inventoryApi?: (settings: InventorySettings) => InventoryApi;
   /** The stores this device knows; without them the app has no stores section. */
   readonly stores?: SyncedStores;
+  /** Who is signed in; without it the app has no accounts. */
+  readonly account?: AccountSession;
 }
 
 const defaultInventoryApi = (settings: InventorySettings): InventoryApi => {
@@ -256,12 +274,13 @@ const defaultInventoryApi = (settings: InventorySettings): InventoryApi => {
   return createInventoryApi(settings);
 };
 
-export default function App({ store, updates, inventoryApi = defaultInventoryApi, stores }: AppProps) {
+export default function App({ store, updates, inventoryApi = defaultInventoryApi, stores, account }: AppProps) {
   return (
     <LanguageProvider>
       <BrandTheme>
         <ListStoreProvider store={store}>
-          <Shell inventoryApi={inventoryApi} stores={stores} />
+          {account !== undefined && <SessionNotice account={account} />}
+          <Shell inventoryApi={inventoryApi} stores={stores} account={account} />
           {updates !== undefined && <UpdatePrompt updates={updates} />}
         </ListStoreProvider>
       </BrandTheme>

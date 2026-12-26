@@ -13,7 +13,7 @@ import MapRounded from '@mui/icons-material/MapRounded';
 import { useTexts } from '../i18n/context';
 import type { Texts } from '../i18n/messages';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
-import { NameDialog } from './NameDialog';
+import { NameDialog } from '../screens/NameDialog';
 import { RefusedChanges } from './RefusedChanges';
 import { storeMapHash } from './route';
 import { SectionList } from './SectionList';

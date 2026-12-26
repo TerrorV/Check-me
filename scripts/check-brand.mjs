@@ -88,8 +88,9 @@ for (const language of languages) {
     (await catalogueTexts(feature, language)).forEach((text) => used.add(text));
   }
   for (const feature of features) {
-    // A single word can be part of another text, and two features can have the same one ("Try again").
-    const wanted = (text) => plain(text) && text.includes(' ') && (brand.features[feature] || !used.has(text));
+    // A single word can be part of another text, and so can "Try again"; two features can also have the same one.
+    const isUsed = (text) => [...used].some((other) => other.includes(text));
+    const wanted = (text) => plain(text) && text.includes(' ') && (brand.features[feature] || !isUsed(text));
     for (const text of (await catalogueTexts(feature, language)).filter(wanted)) {
       if (brand.features[feature] ? !chunk.includes(text) : scripts.some((script) => script.includes(text))) {
         problems.push(`${feature} is ${brand.features[feature] ? 'on, but there is no' : 'off, but there is a'} text "${text}" (${language})`);

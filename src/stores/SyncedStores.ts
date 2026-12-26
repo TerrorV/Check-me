@@ -203,6 +203,11 @@ export class SyncedStores {
     await db.forget(storeId, opIds);
   }
 
+  /** Changes the server does not have yet, new stores included. */
+  unsent(): number {
+    return this.outbox.length + [...this.entries.values()].filter((entry) => entry.needsCreate).length;
+  }
+
   /** Resolves when no sync pass is running or queued. */
   idle(): Promise<void> {
     return this.loop.idle();
@@ -211,6 +216,12 @@ export class SyncedStores {
   /** Stops syncing and closes the database (a page unload, or a reload in tests). */
   async close(): Promise<void> {
     await this.loop.close();
+    (await this.ready).close();
+  }
+
+  /** Stops at once: a call in progress is not waited for, and its answer is not kept. */
+  async abandon(): Promise<void> {
+    void this.loop.close();
     (await this.ready).close();
   }
 

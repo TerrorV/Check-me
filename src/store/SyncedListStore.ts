@@ -214,6 +214,11 @@ export class SyncedListStore implements ListStore {
     return this.lists.get(listId)?.version ?? null;
   }
 
+  /** True for a list made in this browser that the server does not have yet. */
+  isOnlyHere(listId: string): boolean {
+    return this.lists.get(listId)?.needsCreate === true;
+  }
+
   /**
    * Runs a sync pass after the one in progress, if any, and resolves when it ends. Called on
    * start, after every action, on `online`, on a poll tick and when the server reports a new version.
@@ -230,6 +235,12 @@ export class SyncedListStore implements ListStore {
   /** Stops syncing and closes the database (a page unload, or a reload in tests). */
   async close(): Promise<void> {
     await this.loop.close();
+    (await this.ready).close();
+  }
+
+  /** Stops at once: a call in progress is not waited for, and its answer is not kept. */
+  async abandon(): Promise<void> {
+    void this.loop.close();
     (await this.ready).close();
   }
 

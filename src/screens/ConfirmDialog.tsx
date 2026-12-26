@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
@@ -12,12 +13,16 @@ interface ConfirmDialogProps {
   /** What will happen, a paragraph each. */
   readonly lines: readonly string[];
   readonly confirmLabel: string;
+  /** Why it did not work. */
+  readonly problem?: string | null;
+  /** Not to be confirmed now, or never. */
+  readonly disabled?: boolean;
   readonly onConfirm: () => void;
   readonly onClose: () => void;
 }
 
 /** Asks before something is lost. */
-export function ConfirmDialog({ title, lines, confirmLabel, onConfirm, onClose }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, lines, confirmLabel, problem = null, disabled = false, onConfirm, onClose }: ConfirmDialogProps) {
   const { t } = useTexts();
   const id = useId();
   return (
@@ -31,12 +36,13 @@ export function ConfirmDialog({ title, lines, confirmLabel, onConfirm, onClose }
             {line}
           </DialogContentText>
         ))}
+        {problem !== null && <Alert severity="error">{problem}</Alert>}
       </DialogContent>
       <DialogActions>
         <Button autoFocus onClick={onClose}>
           {t('common.cancel')}
         </Button>
-        <Button color="error" variant="contained" onClick={onConfirm}>
+        <Button color="error" variant="contained" disabled={disabled} onClick={onConfirm}>
           {confirmLabel}
         </Button>
       </DialogActions>

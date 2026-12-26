@@ -63,7 +63,12 @@ export function openDatabase(factory: IDBFactory, name: string, create: (db: IDB
   return new Promise((resolve, reject) => {
     const request = factory.open(name, 1);
     request.onupgradeneeded = () => create(request.result);
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      // Another tab deletes the database (its account signed out): let go of it, or the data would stay.
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(new Error(`IndexedDB "${name}" is blocked by another tab`));
   });

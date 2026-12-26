@@ -25,6 +25,8 @@ test('a switched-off feature has no button, no route and no requested file', asy
   await expect(page.getByRole('button', { name: 'Inventory' })).toHaveCount(inventory ? 1 : 0);
   await expect(page.getByRole('button', { name: 'Scan to tick off' })).toHaveCount(scan ? 1 : 0);
   await expect(page.getByRole('button', { name: 'Stores' })).toHaveCount(stores ? 1 : 0);
+  // This server has no accounts; it answers unknown addresses with the app's page (CM-097).
+  await expect(page.getByRole('button', { name: /Sign in|Account/ })).toHaveCount(0);
   if (!recognition) {
     await expect(page.getByRole('button', { name: 'Tick off from a photo' })).toHaveCount(0);
   }

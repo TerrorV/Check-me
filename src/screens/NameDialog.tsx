@@ -20,7 +20,7 @@ interface NameDialogProps {
   readonly onRemove?: () => void;
 }
 
-/** Asks for the name of a store or a section. */
+/** Asks for the name of a store, a section, a household or the user. */
 export function NameDialog({ title, submitLabel, initialName = '', maxLength, onSubmit, onClose, removeLabel, onRemove }: NameDialogProps) {
   const { t } = useTexts();
   const titleId = useId();

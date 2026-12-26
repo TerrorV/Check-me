@@ -1,5 +1,6 @@
 // Which item name each barcode was last ticked off as, in this browser only (localStorage). It lets a code
 // be recognised without a connection, on any list, also when the item was made anew without its barcode.
+import { ownedName } from '../deviceOwner';
 
 export const knownBarcodesKey = 'checkme.knownBarcodes';
 
@@ -9,7 +10,7 @@ const maxEntries = 2000;
 /** Pairs, not an object: an EAN-8 key would count as an array index and lose its place in the order. */
 function read(): Map<string, string> {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(knownBarcodesKey) ?? '[]');
+    const value: unknown = JSON.parse(localStorage.getItem(ownedName(knownBarcodesKey)) ?? '[]');
     const pairs = Array.isArray(value) ? value : [];
     return new Map(
       pairs.filter(
@@ -24,7 +25,7 @@ function read(): Map<string, string> {
 
 function write(known: ReadonlyMap<string, string>): void {
   try {
-    localStorage.setItem(knownBarcodesKey, JSON.stringify([...known].slice(-maxEntries)));
+    localStorage.setItem(ownedName(knownBarcodesKey), JSON.stringify([...known].slice(-maxEntries)));
   } catch {
     // Storage can be unavailable or full; the barcode is still on the item.
   }

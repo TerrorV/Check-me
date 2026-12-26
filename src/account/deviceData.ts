@@ -1,0 +1,62 @@
+import { createCheckmeApi } from '../api/client';
+import { ownedName } from '../deviceOwner';
+import { LiveUpdates } from '../store/LiveUpdates';
+import { openLocalDb } from '../store/localDb';
+import { SyncedListStore } from '../store/SyncedListStore';
+import type { ListStore } from '../store/types';
+import { createStoresApi } from '../stores/api';
+import { openStoresDb } from '../stores/storesDb';
+import { SyncedStores } from '../stores/SyncedStores';
+import type { FetchImpl } from './api';
+import { countUnsent, listsDatabase, storesDatabase } from './deviceStorage';
+
+/** The lists and stores the app works with: those of one account, or those of the device when nobody is signed in. */
+export interface DeviceData {
+  /** Account ID, or null for the device's own. */
+  readonly owner: string | null;
+  readonly store: ListStore;
+  readonly stores: SyncedStores | undefined;
+  /** Changes the server does not have yet. */
+  unsent(): Promise<number>;
+  /** True for a list or a store that was made here and never reached the server. */
+  isOnlyHere(id: string): boolean;
+  /** Tries to send what is unsent. */
+  sync(): Promise<void>;
+  /** Stops at once, without waiting for calls in progress; what they answer is not kept. */
+  close(): void;
+}
+
+export type OpenDeviceData = (owner: string | null, fetchImpl: FetchImpl) => DeviceData;
+
+export function openDeviceData(baseUrl: string, owner: string | null, fetchImpl: FetchImpl): DeviceData {
+  // Lists and unsent changes live in IndexedDB and sync with the Checkme v2 API (PLAN.md D4).
+  const store = new SyncedListStore({
+    api: createCheckmeApi(baseUrl, fetchImpl),
+    db: openLocalDb(ownedName(listsDatabase, owner)),
+  });
+  // The open list's event stream tells the store when another browser changed it (PLAN.md D6).
+  const live = new LiveUpdates({ target: store, baseUrl });
+  live.start();
+  // Shops with their sections (PLAN.md D16). Here and not in their screens, so that unsent changes go out on every start.
+  const stores = __FEATURE_STORES__
+    ? new SyncedStores({ api: createStoresApi(baseUrl, fetchImpl), db: openStoresDb(ownedName(storesDatabase, owner)) })
+    : undefined;
+
+  return {
+    owner,
+    store,
+    stores,
+    // The database also has what other tabs queued; without IndexedDB there is only what this page holds.
+    unsent: async () =>
+      Math.max(store.status().pendingOps + (stores?.unsent() ?? 0), owner === null ? 0 : await countUnsent(owner).catch(() => 0)),
+    isOnlyHere: (id) => store.isOnlyHere(id) || (stores?.getStores()?.some((x) => x.id === id && x.onlyHere) ?? false),
+    sync: async () => {
+      await Promise.all([store.sync(), stores?.refresh()]);
+    },
+    close: () => {
+      live.stop();
+      void store.abandon();
+      void stores?.abandon();
+    },
+  };
+}

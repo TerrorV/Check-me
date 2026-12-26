@@ -82,6 +82,10 @@ if (sw !== null) {
   if (!sw.includes('NavigationRoute')) {
     problems.push('sw.js has no navigation fallback to index.html');
   }
+  // Signing in leaves the app for a page of the server; the worker must let that through (CM-097).
+  if (!sw.includes('/^\\/accounts\\//')) {
+    problems.push('sw.js answers /accounts/ with the app');
+  }
 }
 
 if (problems.length > 0) {
