@@ -51,6 +51,8 @@ export const texts = {
 
   'openList.title': 'Отваряне на списък',
   'openList.share': 'Сподели този списък:',
+  'openList.qr': 'QR код с връзката към този списък',
+  'openList.qrHint': 'Сканирай кода с друг телефон, за да отвориш списъка на него.',
   'openList.field': 'ID или връзка към списък',
   'openList.invalid': 'Това не е ID или връзка към списък.',
   'openList.open': 'Отвори',

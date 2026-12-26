@@ -8,9 +8,10 @@ import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
 import { useTexts } from '../i18n/context';
 import { parseListRef } from '../routing/shareLink';
+import { QrCode } from './QrCode';
 
 interface OpenListDialogProps {
-  /** Share link of the open list, shown so it can be copied. */
+  /** Share link of the open list, shown so it can be copied, and as a QR code for another phone. */
   readonly currentLink: string | null;
   readonly onOpen: (listId: string) => void;
   readonly onClose: () => void;
@@ -37,12 +38,19 @@ export function OpenListDialog({ currentLink, onOpen, onClose }: OpenListDialogP
         <DialogTitle id="open-list-title">{t('openList.title')}</DialogTitle>
         <DialogContent>
           {currentLink !== null && (
-            <DialogContentText sx={{ mb: 2, wordBreak: 'break-all' }}>
-              {t('openList.share')} <span data-testid="share-link">{currentLink}</span>
-            </DialogContentText>
+            <>
+              <DialogContentText sx={{ mb: 2, wordBreak: 'break-all' }}>
+                {t('openList.share')} <span data-testid="share-link">{currentLink}</span>
+              </DialogContentText>
+              <QrCode text={currentLink} label={t('openList.qr')} />
+              <DialogContentText variant="body2" sx={{ mt: 1, mb: 2, textAlign: 'center' }}>
+                {t('openList.qrHint')}
+              </DialogContentText>
+            </>
           )}
           <TextField
-            autoFocus
+            // On a phone the focus opens the keyboard, which would cover the code.
+            autoFocus={currentLink === null}
             fullWidth
             margin="dense"
             label={t('openList.field')}

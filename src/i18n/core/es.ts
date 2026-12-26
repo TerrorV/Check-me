@@ -51,6 +51,8 @@ export const texts = {
 
   'openList.title': 'Abrir una lista',
   'openList.share': 'Comparte esta lista:',
+  'openList.qr': 'Código QR con el enlace de esta lista',
+  'openList.qrHint': 'Escanea el código con otro móvil para abrir la lista en él.',
   'openList.field': 'ID o enlace de la lista',
   'openList.invalid': 'Eso no es el ID ni el enlace de una lista.',
   'openList.open': 'Abrir',
