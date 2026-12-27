@@ -4,9 +4,10 @@ import { isListId } from './shareLink';
 /** Browser-local pointer to the last open list. Not the legacy `list` key, whose data is ignored. */
 export const lastListKey = 'checkme.lastListId';
 
-export function readLastListId(): string | null {
+/** @param owner Whose; left out: that of whoever's data the page works with (deviceOwner.ts). */
+export function readLastListId(owner?: string | null): string | null {
   try {
-    const value = localStorage.getItem(ownedName(lastListKey));
+    const value = localStorage.getItem(ownedName(lastListKey, owner));
     return value !== null && isListId(value) ? value : null;
   } catch {
     return null;
@@ -14,9 +15,9 @@ export function readLastListId(): string | null {
 }
 
 /** The list can no longer be opened. */
-export function forgetLastListId(listId: string): void {
-  if (readLastListId() === listId) {
-    localStorage.removeItem(ownedName(lastListKey));
+export function forgetLastListId(listId: string, owner?: string | null): void {
+  if (readLastListId(owner) === listId) {
+    localStorage.removeItem(ownedName(lastListKey, owner));
   }
 }
 

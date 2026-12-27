@@ -17,6 +17,7 @@ import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
 import { AccountMenu } from './account/AccountMenu';
 import { findDocument, hasAccounts, type AccountSession, type AccountState } from './account/AccountSession';
 import { ClosedList } from './account/ClosedList';
+import { CopyListsDialog } from './account/CopyListsDialog';
 import { DeviceLists } from './account/DeviceLists';
 import { DocumentsScreen } from './account/DocumentsScreen';
 import { describeAccountFailure } from './account/failures';
@@ -486,6 +487,7 @@ export default function App({ store, updates, inventoryApi = defaultInventoryApi
           {account !== undefined && <SessionNotice account={account} />}
           <Shell inventoryApi={inventoryApi} stores={stores} account={account} />
           {account !== undefined && <JoinDialog account={account} />}
+          {account !== undefined && <CopyListsDialog account={account} />}
           {updates !== undefined && <UpdatePrompt updates={updates} />}
         </ListStoreProvider>
       </BrandTheme>

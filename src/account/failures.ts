@@ -1,5 +1,5 @@
 import type { Texts } from '../i18n/messages';
-import { documentEnded, type AccountFailure } from './api';
+import { copyIncomplete, copyUnfinished, documentEnded, type AccountFailure } from './api';
 
 /** Why a call about the account did not work, in the user's words. */
 export function describeAccountFailure(failure: AccountFailure, { t }: Texts): string {
@@ -14,6 +14,10 @@ export function describeAccountFailure(failure: AccountFailure, { t }: Texts): s
       return t('documents.problem.otherHousehold');
     case documentEnded.code:
       return t('documents.problem.ended');
+    case copyUnfinished.code:
+      return t('copy.problem.unfinished');
+    case copyIncomplete.code:
+      return t('copy.problem.incomplete');
   }
   switch (failure.status) {
     case 0:

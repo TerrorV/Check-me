@@ -2,6 +2,7 @@
 // an account carries its ID in the name (deviceOwner.ts): the databases, and the keys in localStorage.
 import { brand } from '../brand';
 import { ownedName } from '../deviceOwner';
+import { forgetLastListId } from '../routing/lastList';
 import { openLocalDb, type OutboxRecord } from '../store/localDb';
 import { withOutbox, type KnownList } from '../store/SyncedListStore';
 import { openStoresDb } from '../stores/storesDb';
@@ -15,6 +16,8 @@ const removalsKey = 'checkme.accountRemovals';
 const hadAccountsKey = 'checkme.hadAccounts';
 const householdKey = 'checkme.household';
 const documentsKey = 'checkme.documents';
+/** Lists of the device that this account was offered to copy, and did not want copied. */
+const notCopiedKey = 'checkme.notCopied';
 /** Where the user was when they left to sign in. For this tab only, and gone once they are back. */
 const returnKey = 'checkme.signInReturn';
 /** An invitation that was opened and not answered yet; for this tab only, so that it outlives signing in and a reload. */
@@ -87,6 +90,15 @@ export function writeDocuments(accountId: string, documents: HouseholdDocuments)
   write(local, ownedName(documentsKey, accountId), documents);
 }
 
+export function readNotCopied(accountId: string): readonly string[] {
+  const value = readJson(local, ownedName(notCopiedKey, accountId));
+  return Array.isArray(value) ? value.filter((id) => typeof id === 'string') : [];
+}
+
+export function writeNotCopied(accountId: string, listIds: readonly string[]): void {
+  write(local, ownedName(notCopiedKey, accountId), listIds);
+}
+
 /** Notes the page (location hash) to show again after signing in; empty for none. */
 export function writeReturn(hash: string): void {
   write(session, returnKey, hash);
@@ -124,6 +136,20 @@ export async function readDeviceLists(): Promise<readonly DeviceList[]> {
     onlyHere: list.needsCreate,
     unsent: outbox.filter((record) => record.listId === list.id),
   }));
+}
+
+/** Drops a list the device had from before anyone signed in. False, and it stays, when it has changes besides these. */
+export async function dropDeviceList(listId: string, opIds: ReadonlySet<string>): Promise<boolean> {
+  const db = await openLocalDb(listsDatabase);
+  try {
+    const isDropped = await db.forgetIfOnly(listId, opIds);
+    if (isDropped) {
+      forgetLastListId(listId, null); // the device's own data must not open it any more
+    }
+    return isDropped;
+  } finally {
+    db.close();
+  }
 }
 
 /** Changes of an account that the server does not have yet, those of other tabs included. */

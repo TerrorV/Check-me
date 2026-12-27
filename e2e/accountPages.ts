@@ -36,7 +36,8 @@ export async function atProvider(page: Page, name: string): Promise<void> {
 /** From the open sign-in dialog, through the provider's page, back to the app. */
 export async function throughProvider(page: Page, name: string): Promise<void> {
   await atProvider(page, name);
-  await expect(button(page, 'Account')).toBeVisible();
+  // The question whether to copy the lists of the device may be over it.
+  await expect(page.getByRole('button', { name: 'Account', exact: true, includeHidden: true })).toBeVisible();
 }
 
 export async function signIn(page: Page, name: string): Promise<void> {

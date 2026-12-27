@@ -15,6 +15,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import AddRounded from '@mui/icons-material/AddRounded';
 import ChecklistRounded from '@mui/icons-material/ChecklistRounded';
+import ContentCopyRounded from '@mui/icons-material/ContentCopyRounded';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import QrCode2Rounded from '@mui/icons-material/QrCode2Rounded';
 import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
@@ -80,7 +81,7 @@ function Section({ id, title, children }: SectionProps) {
 export function DocumentsScreen({ account, household, stores }: DocumentsScreenProps) {
   const texts = useTexts();
   const { t } = texts;
-  const { documents: all, data } = useAccount(account);
+  const { documents: all, data, toCopy } = useAccount(account);
   const known = useKnownStores(stores);
   const documents = all[household.id];
   const [loose, setLoose] = useState<readonly LooseDocument[]>([]);
@@ -272,6 +273,16 @@ export function DocumentsScreen({ account, household, stores }: DocumentsScreenP
               );
             })}
           </List>
+        </Section>
+      )}
+      {toCopy.length > 0 && (
+        <Section id="device-only" title={t('copy.device')}>
+          <Typography variant="body2" color="text.secondary">
+            {t('copy.device.text', { count: toCopy.length })}
+          </Typography>
+          <Button startIcon={<ContentCopyRounded />} onClick={() => account.offerCopy()} sx={{ mt: 1 }}>
+            {t('copy.device.open')}
+          </Button>
         </Section>
       )}
 

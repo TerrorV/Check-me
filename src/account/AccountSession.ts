@@ -1,8 +1,11 @@
+import { brand } from '../brand';
 import { setDeviceOwner } from '../deviceOwner';
 import type { HouseholdInventory } from '../inventory/client';
 import { clearInventorySettings } from '../inventory/settings';
 import type { KnownList } from '../store/SyncedListStore';
 import {
+  copyIncomplete,
+  copyUnfinished,
   documentEnded,
   signInUrl,
   type AccountFailure,
@@ -23,6 +26,7 @@ import type { DeviceData, OpenDeviceData } from './deviceData';
 import {
   accountKey,
   countUnsent,
+  dropDeviceList,
   finishRemovals,
   hadAccounts,
   hasRemovals,
@@ -32,12 +36,14 @@ import {
   readDocuments,
   readHousehold,
   readInvitation,
+  readNotCopied,
   takeReturn,
   writeAccount,
   writeDocuments,
   writeHadAccounts,
   writeHousehold,
   writeInvitation,
+  writeNotCopied,
   writeReturn,
   unmarkForRemoval,
   type HouseholdDocuments,
@@ -68,6 +74,10 @@ export interface AccountState {
   readonly leftBehind: { readonly name: string; readonly count: number } | null;
   /** The token of an invitation that was opened and waits for an answer. */
   readonly invitation: string | null;
+  /** Lists made on this device with nobody signed in, which the account can copy to a household (PLAN.md D24). */
+  readonly toCopy: readonly LooseDocument[];
+  /** The user is being asked about them. */
+  readonly offersCopy: boolean;
 }
 
 /** A list or a store this device has and no household of the account is known to have. */
@@ -201,6 +211,10 @@ export class AccountSession {
   private checking: Promise<void> | null = null;
   /** The page to go back to, after coming back from signing in. */
   private returning: string | null;
+  /** The data for which it is settled what of the device can be copied, and nothing is left half copied. */
+  private copiesSettledFor: DeviceData | null = null;
+  /** One copy at a time, whether the user asked for it or it is being finished. */
+  private copies: Promise<unknown> = Promise.resolve();
   private rechecks: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: AccountSessionOptions) {
@@ -218,6 +232,8 @@ export class AccountSession {
       signInProblem: takeSignInProblem(),
       leftBehind: null,
       invitation: takeInvitation() ?? readInvitation(),
+      toCopy: [],
+      offersCopy: false,
     };
     if (this.returning === null && !hasRemovals()) {
       this.state = { ...this.state, data: this.open(me?.id ?? null) };
@@ -445,7 +461,7 @@ export class AccountSession {
       return [];
     }
     const own = await data.store.known();
-    // Those of the device that never reached the server are copied, not added (PLAN.md D24).
+    // Those of the device that never reached the server are copied, not added (`copyList`).
     const fromBefore = (await readDeviceLists()).filter((list) => !list.onlyHere && !own.some((x) => x.id === list.id));
     const stores = (data.stores?.getStores() ?? [])
       .filter((store) => store.state === 'ready' && !store.gone)
@@ -484,6 +500,44 @@ export class AccountSession {
     }
     await data.sync();
     return null;
+  }
+
+  /**
+   * Copies a list of the device to a household. Its IDs stay, those of its items and changes too, so that every step can
+   * be repeated: the household registers it, the account takes over its changes in one go and sends them, and only when the
+   * server has them all does the device drop its own. Whatever breaks off is finished by the next try, or by `findCopies`.
+   */
+  async copyList(householdId: string, id: string, name: string): Promise<AccountFailure | null> {
+    const { data } = this.state;
+    return this.inTurn(async () => {
+      if (data === null || data.owner === null || data !== this.state.data) {
+        return noAnswer;
+      }
+      // Registered by an earlier try: it stays with that household, under the name it has there.
+      const known = findDocument(this.state, id)?.document;
+      const failure =
+        known === undefined
+          ? await this.putDocument(householdId, { id, kind: 'list', name, access: 'members', feedsInventory: false })
+          : known.ended
+            ? documentEnded
+            : null;
+      return failure ?? (await this.finishCopy(data, id));
+    });
+  }
+
+  /** Asks the user about the lists of the device, also those they did not want copied before. */
+  offerCopy(): void {
+    this.publish({ offersCopy: this.state.toCopy.length > 0 });
+  }
+
+  /** Not asked again about those that are left, unless the user wants to be. */
+  dismissCopy(): void {
+    const { me } = this.state;
+    const toCopy = this.state.toCopy.filter(({ id }) => findDocument(this.state, id) === null); // what broke off is finished
+    if (me !== null) {
+      writeNotCopied(me.id, toCopy.map(({ id }) => id));
+    }
+    this.publish({ toCopy, offersCopy: false });
   }
 
   /** An invitation was scanned or entered. */
@@ -665,7 +719,82 @@ export class AccountSession {
       writeHadAccounts(true);
       this.publish({ providers: answer.value });
     }
-    await this.askWho();
+    if ((await this.askWho()) !== null) {
+      void this.inTurn(() => this.findCopies());
+    }
+  }
+
+  private inTurn<T>(run: () => Promise<T>): Promise<T> {
+    const turn = this.copies.then(run);
+    this.copies = turn.catch(() => null);
+    return turn;
+  }
+
+  /**
+   * Finds the lists of the device that can be copied. One that a household of the account has registered was being copied
+   * when something broke off: that is finished without asking again.
+   */
+  private async findCopies(): Promise<void> {
+    const { data, me, toCopy } = this.state;
+    if (data === null || data.owner === null || me === null || (this.copiesSettledFor === data && toCopy.length === 0)) {
+      return;
+    }
+    try {
+      const lists = (await readDeviceLists()).filter((list) => list.onlyHere);
+      for (const { id } of lists.length === 0 ? [] : me.parties) {
+        const { ok } = await this.loadDocuments(id);
+        if (!ok || data !== this.state.data) {
+          return; // not known now: the next check asks again
+        }
+      }
+      let isSettled = true;
+      for (const { id } of lists) {
+        if (findDocument(this.state, id)?.document.ended === false) {
+          isSettled = (await this.finishCopy(data, id)) !== copyUnfinished && isSettled;
+        }
+      }
+      if (data === this.state.data) {
+        const left = listsWithItems(lists).filter(({ id }) => findDocument(this.state, id) === null);
+        const notWanted = readNotCopied(data.owner);
+        this.copiesSettledFor = isSettled ? data : null;
+        this.publish({ toCopy: left, offersCopy: this.state.offersCopy ? left.length > 0 : left.some(({ id }) => !notWanted.includes(id)) });
+      }
+    } catch (error) {
+      console.warn(`${brand.name}: the lists of this device could not be read`, error);
+    }
+  }
+
+  /** Sends what the device has of a list that is registered, and drops the device's own once the server has it all. */
+  private async finishCopy(data: DeviceData, id: string): Promise<AccountFailure | null> {
+    this.copiesSettledFor = null;
+    try {
+      // Read anew: another tab may have copied it.
+      const list = (await readDeviceLists()).find((x) => x.id === id);
+      if (list !== undefined) {
+        if (data !== this.state.data) {
+          return copyUnfinished;
+        }
+        await data.store.adopt(id, list.unsent);
+        await data.store.idle();
+        if (!data.store.isSent(id)) {
+          return copyUnfinished;
+        }
+        const refused = data.store.refusedItems(id);
+        if (list.items.some((item) => refused.has(item.id))) {
+          return copyIncomplete;
+        }
+        if (!(await dropDeviceList(id, new Set(list.unsent.map(({ opId }) => opId))))) {
+          return copyUnfinished; // changed meanwhile
+        }
+      }
+    } catch (error) {
+      console.warn(`${brand.name}: copying a list broke off`, error);
+      return copyUnfinished;
+    }
+    if (data === this.state.data) {
+      this.publish({ toCopy: this.state.toCopy.filter((x) => x.id !== id) });
+    }
+    return null;
   }
 
   /** The account of this browser's session; null when there is none or the server did not say. */
@@ -795,7 +924,7 @@ export class AccountSession {
     writeAccount(me);
     const data = this.open(me?.id ?? null);
     const documents = me === null ? {} : readDocuments(me.id);
-    this.publish({ status, me, household: this.chosenHousehold(me), documents, data, leftBehind: null });
+    this.publish({ status, me, household: this.chosenHousehold(me), documents, data, leftBehind: null, toCopy: [], offersCopy: false });
     before?.close();
   }
 
@@ -936,6 +1065,9 @@ export class AccountSession {
     }
     if (sameJson(next.documents, this.state.documents)) {
       next.documents = this.state.documents;
+    }
+    if (sameJson(next.toCopy, this.state.toCopy)) {
+      next.toCopy = this.state.toCopy;
     }
     const keys = Object.keys(next) as (keyof AccountState)[];
     if (keys.every((key) => next[key] === this.state[key])) {

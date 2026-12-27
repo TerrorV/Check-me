@@ -157,6 +157,7 @@ describe('signing in', () => {
     await add('candles');
     const own = localStorage.getItem(lastListKey);
     await signInAs('Ana', page);
+    await user.click(await button('Not now')); // to copying it (copyLists.test.tsx)
     await nothingLeft();
     expect(screen.queryByRole('checkbox', { name: 'candles' })).not.toBeInTheDocument();
     await choose('Sign out');

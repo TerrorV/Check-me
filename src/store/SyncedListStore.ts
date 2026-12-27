@@ -1,5 +1,5 @@
 import { newId } from './newId';
-import { isRefusedByGateway, waitsForHousehold, type ApiFailure, type CheckmeApi } from '../api/client';
+import { isRefusedByGateway, waitsForHousehold, type ApiFailure, type CheckmeApi, type OpResultDto } from '../api/client';
 import { brand } from '../brand';
 import { amountFields, applyOp, type ListState } from './applyOp';
 import type { ListRecord, LocalDb, OutboxRecord } from './localDb';
@@ -133,6 +133,8 @@ export class SyncedListStore implements ListStore {
   private viewState: ListState | null = null;
   /** Highest version the server reported per list (live updates, CM-033); only the open list's counts. */
   private readonly reported = new Map<string, number>();
+  /** Items, per list, with a change that the server did not take and never will. */
+  private readonly refused = new Map<string, Set<string>>();
 
   constructor(options: SyncedListStoreOptions) {
     this.api = options.api;
@@ -264,18 +266,42 @@ export class SyncedListStore implements ListStore {
       .map((entry) => ({ id: entry.id, items: withOutbox(entry, this.outbox).items, onlyHere: entry.needsCreate }));
   }
 
-  /** Takes over ops that were made elsewhere on this device and not sent. An op the server has already does no harm (rule 2). */
+  /** The server has the list with every change made here, but for those it did not take (`refusedItems`). */
+  isSent(listId: string): boolean {
+    const entry = this.lists.get(listId);
+    return (
+      entry !== undefined &&
+      entry.version !== null &&
+      !entry.needsCreate &&
+      entry.closed === undefined &&
+      !this.outbox.some((record) => record.listId === listId)
+    );
+  }
+
+  /** Items the server did not add, or has without a change it called malformed; as far as sent since this page was opened. */
+  refusedItems(listId: string): ReadonlySet<string> {
+    return this.refused.get(listId) ?? new Set();
+  }
+
+  /**
+   * Takes over ops that were made elsewhere on this device and not sent, all or none. An op the server has already does
+   * no harm (rule 2).
+   */
   async adopt(listId: string, records: readonly OutboxRecord[]): Promise<void> {
     const db = await this.ready;
     if (!this.lists.has(listId)) {
       this.lists.set(listId, { id: listId, ...unknownServerState, needsCreate: false });
     }
-    const known = new Set(this.outbox.map((record) => record.opId));
-    for (const record of records.filter(({ opId }) => !known.has(opId))) {
-      this.seq += 1;
-      const mine: OutboxRecord = { ...record, listId, seq: this.seq };
-      this.outbox = [...this.outbox, mine];
-      await db.putOp(mine);
+    const withoutKnown = (all: readonly OutboxRecord[]): readonly OutboxRecord[] => {
+      const known = new Set(this.outbox.map((record) => record.opId));
+      return all.filter(({ opId }) => !known.has(opId));
+    };
+    const first = this.seq + 1;
+    const mine = withoutKnown(records).map((record, i): OutboxRecord => ({ ...record, listId, seq: first + i }));
+    this.seq += mine.length;
+    if (mine.length > 0) {
+      await db.putOps(mine);
+      this.outbox = [...this.outbox, ...withoutKnown(mine)].sort((a, b) => a.seq - b.seq);
     }
     if (listId === this.currentId) {
       this.refreshView();
@@ -419,7 +445,7 @@ export class SyncedListStore implements ListStore {
 
     // 2. Send the outbox in order. An op is confirmed once the server answered for it.
     // A list opened from a link the server does not know yet is created by its first op.
-    const { confirmed, results, failure } = await sendOutbox({
+    const { confirmed, results, malformed, failure } = await sendOutbox({
       pending: () => this.outbox.filter((r) => r.listId === id),
       post: (ops: readonly Op[]) => this.api.postOps(id, ops),
       onUnknown: () => this.ensureCreated(db, id),
@@ -430,6 +456,7 @@ export class SyncedListStore implements ListStore {
         this.log(`server rejected op ${result.opId}`, result.reason);
       }
     }
+    this.noteRefused(id, results, malformed);
     if (failure !== null && failure.status === 0) {
       return failure; // offline: nothing to fetch either
     }
@@ -455,6 +482,17 @@ export class SyncedListStore implements ListStore {
       this.refreshView();
     }
     return failure === null || fetched.closed !== undefined || waitsForHousehold(failure) ? ok : failure;
+  }
+
+  /** An `add` with a reason was not carried out, now or, for a duplicate, the first time (rule 2). */
+  private noteRefused(id: string, results: readonly OpResultDto[], malformed: readonly string[]): void {
+    const opIds = new Set([...malformed, ...results.filter((x) => x.reason !== undefined).map((x) => x.opId)]);
+    if (opIds.size === 0) {
+      return;
+    }
+    const isLost = ({ opId, op }: OutboxRecord): boolean => opIds.has(opId) && (op.type === 'add' || malformed.includes(opId));
+    const items = this.outbox.filter(isLost).map(({ op }) => op.itemId);
+    this.refused.set(id, new Set([...this.refusedItems(id), ...items]));
   }
 
   /** `POST /lists` with our ID; `409` means it exists already, which is just as good. */

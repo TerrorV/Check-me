@@ -187,6 +187,12 @@ const noAnswer: AccountFailure = { ok: false, status: 0 };
 /** Made here: the server answers a change of a list or a store that has ended with what it was. */
 export const documentEnded = { ok: false, status: 410, code: 'document_ended' } as const satisfies AccountFailure;
 
+/** Made here: a list was given to a household, and some of it still has to be sent. */
+export const copyUnfinished = { ok: false, status: 0, code: 'copy_unfinished' } as const satisfies AccountFailure;
+
+/** Made here: the server did not take everything on a list, and never will. */
+export const copyIncomplete = { ok: false, status: 409, code: 'copy_incomplete' } as const satisfies AccountFailure;
+
 async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json();

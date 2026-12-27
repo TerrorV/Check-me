@@ -216,6 +216,7 @@ describe('several lists on the device', () => {
     await add('milk');
     const own = readLastListId();
     const next = await signInAs('Ana', page);
+    await user.click(await button('Not now')); // to copying them (copyLists.test.tsx)
     expect(await next.account.deviceLists()).toEqual([]);
     await user.click(await button('Open list'));
     await screen.findByRole('dialog', { name: 'Open a list' });

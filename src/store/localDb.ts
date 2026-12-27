@@ -27,10 +27,14 @@ export interface LocalDb {
   load(): Promise<{ lists: ListRecord[]; outbox: OutboxRecord[] }>;
   putList(list: ListRecord): Promise<void>;
   putOp(record: OutboxRecord): Promise<void>;
+  /** Stores all of them or, when it breaks off, none. */
+  putOps(records: readonly OutboxRecord[]): Promise<void>;
   /** Stores the new server state of a list and drops the ops it confirms, in one transaction. */
   commit(list: ListRecord, confirmedOpIds: readonly string[]): Promise<void>;
   /** Drops a list and its unsent ops. */
   forget(listId: string, opIds: readonly string[]): Promise<void>;
+  /** The same, but only when these are all its ops; false when it has others, and nothing is dropped. */
+  forgetIfOnly(listId: string, opIds: ReadonlySet<string>): Promise<boolean>;
   close(): void;
 }
 
@@ -96,12 +100,36 @@ class IndexedLocalDb implements LocalDb {
     return done(this.db.transaction(outboxStore, 'readwrite').objectStore(outboxStore).put(record));
   }
 
+  putOps(records: readonly OutboxRecord[]): Promise<void> {
+    const tx = this.db.transaction(outboxStore, 'readwrite');
+    const outbox = tx.objectStore(outboxStore);
+    for (const record of records) {
+      outbox.put(record);
+    }
+    return finished(tx);
+  }
+
   commit(list: ListRecord, confirmedOpIds: readonly string[]): Promise<void> {
     return this.write((lists) => lists.put(list), confirmedOpIds);
   }
 
   forget(listId: string, opIds: readonly string[]): Promise<void> {
     return this.write((lists) => lists.delete(listId), opIds);
+  }
+
+  async forgetIfOnly(listId: string, opIds: ReadonlySet<string>): Promise<boolean> {
+    const tx = this.db.transaction([listsStore, outboxStore], 'readwrite');
+    const ended = finished(tx);
+    const mine = (await getAll<OutboxRecord>(tx, outboxStore)).filter((record) => record.listId === listId);
+    const isAll = mine.every((record) => opIds.has(record.opId));
+    if (isAll) {
+      tx.objectStore(listsStore).delete(listId);
+      for (const { opId } of mine) {
+        tx.objectStore(outboxStore).delete(opId);
+      }
+    }
+    await ended;
+    return isAll;
   }
 
   close(): void {
@@ -136,6 +164,12 @@ export class MemoryLocalDb implements LocalDb {
     this.outbox.set(record.opId, record);
   }
 
+  async putOps(records: readonly OutboxRecord[]): Promise<void> {
+    for (const record of records) {
+      this.outbox.set(record.opId, record);
+    }
+  }
+
   async commit(list: ListRecord, confirmedOpIds: readonly string[]): Promise<void> {
     this.lists.set(list.id, list);
     for (const opId of confirmedOpIds) {
@@ -148,6 +182,15 @@ export class MemoryLocalDb implements LocalDb {
     for (const opId of opIds) {
       this.outbox.delete(opId);
     }
+  }
+
+  async forgetIfOnly(listId: string, opIds: ReadonlySet<string>): Promise<boolean> {
+    const mine = [...this.outbox.values()].filter((record) => record.listId === listId);
+    const isAll = mine.every((record) => opIds.has(record.opId));
+    if (isAll) {
+      await this.forget(listId, mine.map((record) => record.opId));
+    }
+    return isAll;
   }
 
   close(): void {}
