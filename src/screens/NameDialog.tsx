@@ -1,14 +1,17 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
 import { useTexts } from '../i18n/context';
 
 interface NameDialogProps {
   readonly title: string;
+  /** What it is for, above the field. */
+  readonly text?: string;
   readonly submitLabel: string;
   readonly initialName?: string;
   readonly maxLength: number;
@@ -18,19 +21,38 @@ interface NameDialogProps {
   /** Shows a remove button. */
   readonly removeLabel?: string;
   readonly onRemove?: () => void;
+  /** Below the field. */
+  readonly children?: ReactNode;
 }
 
-/** Asks for the name of a store, a section, a household or the user. */
-export function NameDialog({ title, submitLabel, initialName = '', maxLength, onSubmit, onClose, removeLabel, onRemove }: NameDialogProps) {
+/** Asks for the name of a list, a store, a section, a household or the user. */
+export function NameDialog({
+  title,
+  text,
+  submitLabel,
+  initialName = '',
+  maxLength,
+  onSubmit,
+  onClose,
+  removeLabel,
+  onRemove,
+  children,
+}: NameDialogProps) {
   const { t } = useTexts();
   const titleId = useId();
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
+    if (busy) {
+      return; // the server has not answered the first time yet
+    }
+    setBusy(true);
     const trimmed = name.trim();
     const problem = trimmed === '' ? t('common.nameMissing') : await onSubmit(trimmed);
+    setBusy(false);
     if (problem === null) {
       onClose();
     } else {
@@ -41,8 +63,11 @@ export function NameDialog({ title, submitLabel, initialName = '', maxLength, on
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby={titleId}>
       <form onSubmit={(e) => void submit(e)}>
-        <DialogTitle id={titleId}>{title}</DialogTitle>
+        <DialogTitle id={titleId} sx={{ overflowWrap: 'anywhere' }}>
+          {title}
+        </DialogTitle>
         <DialogContent>
+          {text !== undefined && <DialogContentText sx={{ mb: 1 }}>{text}</DialogContentText>}
           <TextField
             autoFocus
             fullWidth
@@ -58,6 +83,7 @@ export function NameDialog({ title, submitLabel, initialName = '', maxLength, on
             helperText={error ?? ' '}
             slotProps={{ htmlInput: { maxLength } }}
           />
+          {children}
           {onRemove !== undefined && (
             <Button color="error" onClick={onRemove}>
               {removeLabel}
@@ -66,7 +92,7 @@ export function NameDialog({ title, submitLabel, initialName = '', maxLength, on
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" variant="contained">
+          <Button type="submit" variant="contained" disabled={busy}>
             {submitLabel}
           </Button>
         </DialogActions>

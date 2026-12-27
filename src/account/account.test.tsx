@@ -15,9 +15,9 @@ const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
 const storeId = '9b2f3c1e-6d4a-4e8b-9f10-2a3b4c5d6e7f';
 
 const nothingLeft = () => waitFor(() => expect(screen.getByText('Nothing left to get.')).toBeInTheDocument());
-/** Opens the household's list, once the app has opened one of its own, and waits for an item. */
+/** Opens the household's list, once the app has opened one of its own or the household's page, and waits for an item. */
 const openList = async (name: string) => {
-  await waitFor(() => expect(window.location.hash).toMatch(/^#\/l\//));
+  await waitFor(() => expect(window.location.hash).toMatch(/^#\/(l\/|lists$)/));
   window.location.hash = `#/l/${listId}`;
   await item(name);
 };

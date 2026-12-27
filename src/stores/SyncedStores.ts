@@ -1,3 +1,4 @@
+import { waitsForHousehold } from '../api/client';
 import { brand } from '../brand';
 import { newId } from '../store/newId';
 import { ok, sendOutbox, SyncLoop, type Log, type Outcome, type RetryOptions, type SetTimer } from '../store/sync';
@@ -16,11 +17,13 @@ export interface SyncedStoresOptions {
   /** Where `online` events come from; null to ignore them. Defaults to `window`. */
   readonly connectivity?: EventTarget | null;
   readonly log?: Log;
+  /** Nobody is signed in: `401` then means that the store is for members only. Otherwise it means that the session has ended. */
+  readonly signedOut?: boolean;
 }
 
 interface Entry extends StoreRecord {
   /** Why the last read brought nothing; not kept. */
-  readonly problem: 'unreachable' | 'unknown' | null;
+  readonly problem: 'unreachable' | 'unknown' | 'membersOnly' | null;
 }
 
 /** Refused changes kept per store; the oldest go first. */
@@ -72,6 +75,7 @@ export class SyncedStores {
   private readonly api: StoresApi;
   private readonly newId: () => string;
   private readonly log: Log;
+  private readonly signedOut: boolean;
   private readonly loop: SyncLoop;
   private readonly listeners = new Set<() => void>();
   private readonly entries = new Map<string, Entry>();
@@ -86,6 +90,7 @@ export class SyncedStores {
     this.api = options.api;
     this.newId = options.newId ?? newId;
     this.log = options.log ?? ((message, detail) => console.warn(`${brand.name}: stores: ${message}`, detail ?? ''));
+    this.signedOut = options.signedOut ?? false;
     this.ready = this.load(options.db);
     this.loop = new SyncLoop({
       targets: () => this.targets(),
@@ -142,11 +147,11 @@ export class SyncedStores {
     return this.loop.sync();
   }
 
-  /** Makes a store; works offline. Resolves with its ID. */
-  async create(name: string): Promise<string> {
+  /** Makes a store; works offline. `storeId` when its ID is given already. Resolves with its ID. */
+  async create(name: string, storeId = this.newId()): Promise<string> {
     const db = await this.ready;
     const entry: Entry = {
-      id: this.newId(),
+      id: storeId,
       version: null,
       name: name.trim(),
       sections: [],
@@ -201,6 +206,15 @@ export class SyncedStores {
     this.outbox = this.outbox.filter((r) => r.storeId !== storeId);
     this.publish();
     await db.forget(storeId, opIds);
+  }
+
+  /** Nobody here may open it any more: like `forget`, but if it is on screen the server is asked, so that the user is told. */
+  async drop(storeId: string): Promise<void> {
+    await this.forget(storeId);
+    const { shown } = this;
+    if (shown !== null && shown !== 'all' && shown.id === storeId) {
+      await this.show(shown);
+    }
   }
 
   /** Changes the server does not have yet, new stores included. */
@@ -278,7 +292,7 @@ export class SyncedStores {
         ...this.current(entry),
         id: entry.id,
         state: hasContent ? 'ready' : (entry.problem ?? 'loading'),
-        gone: hasContent && entry.problem === 'unknown',
+        gone: hasContent && (entry.problem === 'unknown' || entry.problem === 'membersOnly'),
         onlyHere: entry.needsCreate,
         unsent: this.outbox.filter((record) => record.storeId === entry.id).length,
         refused: entry.refused,
@@ -310,7 +324,7 @@ export class SyncedStores {
     if (entry?.needsCreate === true) {
       const created = await this.api.createStore(id, entry.name);
       if (!created.ok && created.status !== 409) {
-        return created;
+        return waitsForHousehold(created) ? ok : created;
       }
       if (!(await this.update(db, id, { needsCreate: false, version: 0 }))) {
         return ok;
@@ -323,6 +337,11 @@ export class SyncedStores {
       post: (ops) => this.api.postOps(id, ops),
       log: this.log,
     });
+    const isMembersOnly = (failure: Outcome): boolean => !failure.ok && failure.status === 401 && this.signedOut;
+    if (sent.failure !== null && isMembersOnly(sent.failure)) {
+      await this.update(db, id, { problem: 'membersOnly' });
+      return ok;
+    }
     if (sent.failure !== null && sent.failure.status !== 404) {
       return this.failed(db, id, sent.failure);
     }
@@ -336,6 +355,10 @@ export class SyncedStores {
 
     // 3. Read the store, then drop the confirmed ops in the same transaction.
     const read = await this.api.getStore(id, this.entries.get(id)?.version ?? null);
+    if (!read.ok && isMembersOnly(read)) {
+      await this.update(db, id, { problem: 'membersOnly' });
+      return ok;
+    }
     if (!read.ok && read.status !== 404) {
       return this.failed(db, id, read);
     }

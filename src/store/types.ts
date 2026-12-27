@@ -29,7 +29,16 @@ export interface ListView {
   readonly id: string;
   readonly version: number;
   readonly items: readonly Item[];
+  /** Made here, and the server does not have it yet. */
+  readonly onlyHere?: true;
+  /** Why the server does not let the user open it, with accounts (accounts-v1.md): the list is then not to be shown. */
+  readonly closed?: ClosedReason;
+  /** The server has no list with this ID. Without accounts the first change makes it. */
+  readonly missing?: true;
 }
+
+/** `refused`: it has ended, or it belongs to a household this account is not in. `membersOnly`: one has to sign in first. */
+export type ClosedReason = 'refused' | 'membersOnly';
 
 export type Op =
   | {
@@ -69,8 +78,8 @@ export interface ListStore {
   getList(): ListView | null;
   /** Open a list by ID and make it the current one. */
   open(listId: string): Promise<ListView>;
-  /** Create a new empty list and make it the current one. */
-  create(): Promise<ListView>;
+  /** Create a new empty list and make it the current one; `listId` when its ID is given already. */
+  create(listId?: string): Promise<ListView>;
   /** Adds an item, optionally with an amount and a barcode; a live item with the same name takes those instead (rule 4). */
   add(name: string, amount?: Amount, barcode?: string): Promise<OpResult>;
   rename(itemId: string, name: string): Promise<OpResult>;

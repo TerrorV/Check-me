@@ -12,14 +12,18 @@ import LinkRounded from '@mui/icons-material/LinkRounded';
 import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
 import { useTexts } from '../i18n/context';
 import { NameDialog } from '../screens/NameDialog';
+import { newId } from '../store/newId';
 import { OpenStoreDialog } from './OpenStoreDialog';
 import { storeHash } from './route';
+import type { HouseholdStores } from './StoresSection';
 import type { SyncedStores } from './SyncedStores';
 import { maxStoreNameLength, type StoreView } from './types';
 
 interface StoresOverviewProps {
   readonly stores: SyncedStores;
   readonly views: readonly StoreView[];
+  /** Where a new store goes; undefined for someone without a household. */
+  readonly household: HouseholdStores | undefined;
   /** A list's code was scanned where a store's was expected. */
   readonly onScannedList: (listId: string) => void;
   /** An invitation to a household was scanned; gets its token. Without it the app has no accounts. */
@@ -27,9 +31,11 @@ interface StoresOverviewProps {
 }
 
 /** The stores this device knows; there is no list of stores on the server. */
-export function StoresOverview({ stores, views, onScannedList, onInvitation }: StoresOverviewProps) {
+export function StoresOverview({ stores, views, household, onScannedList, onInvitation }: StoresOverviewProps) {
   const { t, language } = useTexts();
   const [dialog, setDialog] = useState<'new' | 'open' | null>(null);
+  /** The store being made: the same ID for every try of one dialog. */
+  const [storeId, setStoreId] = useState('');
   const known = views
     .filter((store) => store.state === 'ready')
     .sort((a, b) => a.name.localeCompare(b.name, language) || a.id.localeCompare(b.id));
@@ -60,7 +66,14 @@ export function StoresOverview({ stores, views, onScannedList, onInvitation }: S
         </List>
       )}
       <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1 }}>
-        <Button variant="contained" startIcon={<AddRounded />} onClick={() => setDialog('new')}>
+        <Button
+          variant="contained"
+          startIcon={<AddRounded />}
+          onClick={() => {
+            setStoreId(newId());
+            setDialog('new');
+          }}
+        >
           {t('stores.new')}
         </Button>
         <Button startIcon={<LinkRounded />} onClick={() => setDialog('open')}>
@@ -73,8 +86,15 @@ export function StoresOverview({ stores, views, onScannedList, onInvitation }: S
           submitLabel={t('stores.create')}
           maxLength={maxStoreNameLength}
           onSubmit={async (name) => {
-            go(await stores.create(name));
-            return null;
+            if (household === undefined) {
+              go(await stores.create(name));
+              return null;
+            }
+            const problem = await household.create(storeId, name);
+            if (problem === null) {
+              go(storeId);
+            }
+            return problem;
           }}
           onClose={() => setDialog(null)}
         />

@@ -23,7 +23,7 @@ function setup() {
   const logged: string[] = [];
   let ids = 0;
 
-  const start = (): SyncedListStore => {
+  const start = (options: { readonly signedOut?: boolean } = {}): SyncedListStore => {
     const store = new SyncedListStore({
       api: createCheckmeApi(server.baseUrl, server.fetch),
       db: openLocalDb(dbName),
@@ -38,6 +38,7 @@ function setup() {
       },
       connectivity,
       log: (message) => logged.push(message),
+      ...options,
     });
     open.push(store);
     return store;
@@ -394,5 +395,116 @@ describe('SyncedListStore with a fake server', () => {
     await goOnline(store);
     expect(serverNames(server, otherId)).toEqual(['nails']);
     expect(store.status().pendingOps).toBe(0);
+  });
+});
+
+describe('SyncedListStore behind a gateway with accounts', () => {
+  const any = /lists/;
+  const always = { times: 1000 };
+
+  it('closes a list that is refused, and removes it with its unsent changes for good', async () => {
+    const { server, start, timers, opsCalls } = setup();
+    server.seed(listId, ['milk']);
+    let store = start();
+    await store.open(listId);
+    await store.idle();
+    server.fail('GET', any, 404, { ...always, code: 'not_found' });
+    server.fail('POST', any, 404, { ...always, code: 'not_found' });
+    await store.add('eggs');
+    await store.idle();
+    expect(store.getList()).toMatchObject({ items: [], closed: 'refused' });
+    expect(store.status()).toEqual({ pendingOps: 0, failures: 0, retryInMs: null });
+    expect(timers).toEqual([]);
+    expect(await store.known()).toEqual([]);
+    expect(opsCalls()).toHaveLength(1);
+    expect(server.requests.some((x) => x.method === 'POST' && x.path === '/api/v2/lists')).toBe(false); // it is not made anew
+
+    await store.close();
+    server.clearFaults(); // open to this browser again: what is there comes from the server
+    store = start();
+    expect(await store.known()).toEqual([]);
+    await store.open(listId);
+    await store.idle();
+    expect(store.getList()?.closed).toBeUndefined();
+    expect(names(store)).toEqual(['milk']);
+    expect(serverNames(server)).toEqual(['milk']);
+  });
+
+  it('keeps changes to a list that became members only, for when it is open again', async () => {
+    const { server, start, timers } = setup();
+    server.seed(listId, ['milk']);
+    const store = start({ signedOut: true });
+    await store.open(listId);
+    await store.idle();
+    server.fail('GET', any, 401, { ...always, code: 'signed_out' });
+    server.fail('POST', any, 401, { ...always, code: 'signed_out' });
+    await store.add('eggs');
+    await store.idle();
+    expect(store.getList()?.closed).toBe('membersOnly');
+    expect(timers).toEqual([]);
+    server.clearFaults();
+    await store.sync();
+    expect(store.getList()?.closed).toBeUndefined();
+    expect(serverNames(server)).toEqual(['milk', 'eggs']);
+  });
+
+  it('takes the same answer for an ended session when someone is signed in: nothing closes, and it tries again', async () => {
+    const { server, start, timers } = setup();
+    server.seed(listId, ['milk']);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+    server.fail('GET', any, 401, { ...always, code: 'signed_out' });
+    await store.sync();
+    expect(store.getList()?.closed).toBeUndefined();
+    expect(names(store)).toEqual(['milk']);
+    expect(timers).toHaveLength(1);
+  });
+
+  it('waits without trying again while a new list is in no household, and sends it after that', async () => {
+    const { server, start, timers } = setup();
+    server.fail('POST', /lists$/, 403, { ...always, code: 'not_registered' });
+    const store = start();
+    const { id } = await store.create(listId);
+    expect(id).toBe(listId);
+    await store.add('milk');
+    await store.idle();
+    expect(store.getList()?.onlyHere).toBe(true);
+    expect(timers).toEqual([]);
+    expect(store.status().pendingOps).toBe(1);
+    server.clearFaults();
+    await store.sync();
+    expect(store.getList()?.onlyHere).toBeUndefined();
+    expect(serverNames(server)).toEqual(['milk']);
+  });
+
+  it('says that the server has no such list, until someone makes it', async () => {
+    const { server, start } = setup();
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+    expect(store.getList()?.missing).toBe(true);
+    server.seed(listId, ['milk']);
+    await store.sync();
+    expect(store.getList()?.missing).toBeUndefined();
+    expect(names(store)).toEqual(['milk']);
+  });
+
+  it('takes over changes that were made elsewhere on the device, once', async () => {
+    const { server, start } = setup();
+    server.seed(listId, ['milk']);
+    const at = '2026-12-01T00:00:00.000Z';
+    const op = { opId: crypto.randomUUID(), type: 'add', itemId: crypto.randomUUID(), name: 'eggs' } as const;
+    const store = start();
+    server.online = false;
+    await store.adopt(listId, [{ opId: op.opId, listId, seq: 9, at, op }]);
+    await store.adopt(listId, [{ opId: op.opId, listId, seq: 9, at, op }]);
+    expect(store.status().pendingOps).toBe(1);
+    server.online = true;
+    await store.sync();
+    expect(serverNames(server)).toEqual(['milk', 'eggs']);
+    await store.adopt(listId, [{ opId: op.opId, listId, seq: 9, at, op }]);
+    await store.idle();
+    expect(serverNames(server)).toEqual(['milk', 'eggs']);
   });
 });

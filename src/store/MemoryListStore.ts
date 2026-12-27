@@ -47,8 +47,7 @@ export class MemoryListStore implements ListStore {
     return this.select(listId);
   }
 
-  async create(): Promise<ListView> {
-    const id = this.newId();
+  async create(id = this.newId()): Promise<ListView> {
     this.lists.set(id, emptyListState(id));
     return this.select(id);
   }

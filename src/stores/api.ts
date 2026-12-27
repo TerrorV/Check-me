@@ -24,7 +24,7 @@ export function createStoresApi(
   return {
     createStore: (id, name) => call(() => client.POST('/api/v2/stores', { body: { id, name } })),
     getStore: async (storeId, knownVersion) => {
-      let result: { data?: StoreDto; response: Response };
+      let result: { data?: StoreDto; error?: unknown; response: Response };
       try {
         result = await client.GET('/api/v2/stores/{storeId}', {
           // The ETag is the version in double quotes (stores-v2.md).
@@ -38,7 +38,7 @@ export function createStoresApi(
       if (result.response.status === 304) {
         return { ok: true, value: null };
       }
-      return result.data === undefined ? failure(result.response) : { ok: true, value: result.data };
+      return result.data === undefined ? failure(result.response, result.error) : { ok: true, value: result.data };
     },
     postOps: (storeId, ops) =>
       call(() => client.POST('/api/v2/stores/{storeId}/ops', { params: { path: { storeId } }, body: { ops: [...ops] } })),

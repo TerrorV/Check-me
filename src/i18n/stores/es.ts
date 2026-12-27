@@ -24,7 +24,8 @@ export const texts = {
   'stores.unknown': 'No hay ninguna tienda en este enlace. Si se acaba de crear en otro dispositivo, ese dispositivo tiene que conectarse primero.',
   'stores.unreachable': 'Ahora no se puede cargar la tienda. Se abrirá en cuanto vuelva la conexión.',
   'stores.tryAgain': 'Intentar de nuevo',
-  'stores.gone': 'Esta tienda ya no está en el servidor. Tus cambios se quedan solo en este dispositivo.',
+  'stores.membersOnly': 'Esta tienda es solo para los miembros de su hogar. Si eres uno de ellos, inicia sesión.',
+  'stores.gone': 'Esta tienda ya no está en el servidor o ya no puedes abrirla. Tus cambios se quedan solo en este dispositivo.',
 
   'stores.more': 'Más',
   'stores.rename': 'Cambiar el nombre',
@@ -37,6 +38,7 @@ export const texts = {
   'stores.forget': 'Olvidar tienda',
   'stores.forget.title': '¿Olvidar «{name}» en este dispositivo?',
   'stores.forget.text': 'La tienda sigue ahí para quien tenga su enlace. Para volver a abrirla aquí necesitas ese enlace.',
+  'stores.forget.household': 'La tienda sigue en el hogar. Puedes volver a abrirla en «Listas y tiendas».',
   'stores.forget.onlyHere': 'Esta tienda solo está en este dispositivo y se perderá para siempre.',
   'stores.forget.unsent': {
     one: '{count} cambio aún no se ha enviado y se perderá.',

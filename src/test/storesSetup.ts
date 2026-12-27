@@ -21,7 +21,7 @@ export function device(server: FakeCheckmeServer) {
   const running: SyncedStores[] = [];
 
   /** Opens the app; doing so again after `close()` is a reload. */
-  const start = (): SyncedStores => {
+  const start = (options: { readonly signedOut?: boolean } = {}): SyncedStores => {
     const stores = new SyncedStores({
       api: createStoresApi(server.baseUrl, (request) => (online ? server.fetch(request) : Promise.reject(new TypeError('Failed to fetch')))),
       db: openStoresDb(`checkme-stores-test-${number}`),
@@ -36,6 +36,7 @@ export function device(server: FakeCheckmeServer) {
       },
       connectivity,
       log: () => {},
+      ...options,
     });
     running.push(stores);
     return stores;

@@ -22,7 +22,8 @@ export const texts = {
   'stores.unknown': 'There is no store at this link. If it was made just now on another device, that device has to go online first.',
   'stores.unreachable': 'The store cannot be loaded right now. It opens as soon as the connection is back.',
   'stores.tryAgain': 'Try again',
-  'stores.gone': 'This store is no longer on the server. Your changes stay on this device only.',
+  'stores.membersOnly': 'This store is only for members of its household. If you are one of them, sign in.',
+  'stores.gone': 'This store is no longer on the server, or it is not open to you any more. Your changes stay on this device only.',
 
   'stores.more': 'More',
   'stores.rename': 'Rename store',
@@ -35,6 +36,7 @@ export const texts = {
   'stores.forget': 'Forget store',
   'stores.forget.title': 'Forget “{name}” on this device?',
   'stores.forget.text': 'The store stays there for everyone who has its link. To open it here again you need that link.',
+  'stores.forget.household': 'The store stays in the household. You can open it again under “Lists and stores”.',
   'stores.forget.onlyHere': 'This store is on this device only and will be gone for good.',
   'stores.forget.unsent': {
     one: '{count} change has not been sent yet and will be lost.',

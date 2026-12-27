@@ -72,8 +72,9 @@ describe('the members', () => {
     expect(await row('Ana (you)')).toHaveTextContent('Owner');
     expect(await row('Boris')).toHaveTextContent('Member');
     expect(await row('Vera')).toHaveTextContent('Owner');
+    // No list was open: the household's lists show, to choose one.
     await user.click(await button('Back to the shopping list'));
-    expect(await screen.findByLabelText('Add or search')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Lists' })).toBeInTheDocument();
   });
 
   it('offers a member only to leave', async () => {

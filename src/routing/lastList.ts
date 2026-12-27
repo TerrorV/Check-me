@@ -13,6 +13,13 @@ export function readLastListId(): string | null {
   }
 }
 
+/** The list can no longer be opened. */
+export function forgetLastListId(listId: string): void {
+  if (readLastListId() === listId) {
+    localStorage.removeItem(ownedName(lastListKey));
+  }
+}
+
 export function writeLastListId(listId: string): void {
   try {
     localStorage.setItem(ownedName(lastListKey), listId);

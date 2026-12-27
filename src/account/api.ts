@@ -51,6 +51,18 @@ export interface InvitationPreview {
   readonly invitedBy: string;
 }
 
+/** A list or a store as the household has it registered. */
+export interface HouseholdDocument {
+  readonly id: string;
+  readonly kind: 'list' | 'store';
+  readonly name: string;
+  /** `members`: only members of the household. `link`: anyone who has the link, also without an account. */
+  readonly access: 'members' | 'link';
+  readonly feedsInventory: boolean;
+  /** Nobody can open it any more. */
+  readonly ended: boolean;
+}
+
 export interface AccountFailure {
   readonly ok: false;
   /** 0: no answer, or one that is not from the gateway. */
@@ -62,6 +74,7 @@ export interface AccountFailure {
 export type AccountResult<T> = { readonly ok: true; readonly value: T } | AccountFailure;
 
 export const maxAccountNameLength = 60;
+export const maxDocumentNameLength = 100;
 
 const base = '/accounts/v1';
 
@@ -82,6 +95,10 @@ export interface AccountsApi {
   /** What an invitation is for. */
   look(token: string): Promise<AccountResult<InvitationPreview>>;
   accept(token: string): Promise<AccountResult<Party>>;
+  documents(partyId: string): Promise<AccountResult<readonly HouseholdDocument[]>>;
+  /** Registers a list or a store to the household, or changes it. One that has ended stays as it is. */
+  putDocument(partyId: string, document: Omit<HouseholdDocument, 'ended'>): Promise<AccountResult<HouseholdDocument>>;
+  endDocument(partyId: string, id: string): Promise<AccountResult<null>>;
   signOut(): Promise<AccountResult<null>>;
   deleteMe(): Promise<AccountResult<null>>;
 }
@@ -143,11 +160,32 @@ function isPreview(value: unknown): value is InvitationPreview {
   return isRecord(value) && typeof value.partyName === 'string' && typeof value.invitedBy === 'string';
 }
 
+function isDocument(value: unknown): value is HouseholdDocument {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { kind, access, feedsInventory, ended } = value;
+  return (
+    isNamed(value) &&
+    (kind === 'list' || kind === 'store') &&
+    (access === 'members' || access === 'link') &&
+    typeof feedsInventory === 'boolean' &&
+    typeof ended === 'boolean'
+  );
+}
+
+export function isDocuments(value: unknown): value is readonly HouseholdDocument[] {
+  return Array.isArray(value) && value.every(isDocument);
+}
+
 function isProviders(value: unknown): value is readonly Provider[] {
   return Array.isArray(value) && value.every((x) => isRecord(x) && typeof x.name === 'string' && typeof x.displayName === 'string');
 }
 
 const noAnswer: AccountFailure = { ok: false, status: 0 };
+
+/** Made here: the server answers a change of a list or a store that has ended with what it was. */
+export const documentEnded = { ok: false, status: 410, code: 'document_ended' } as const satisfies AccountFailure;
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -199,6 +237,7 @@ export function createAccountsApi(
   };
 
   const partyPath = (id: string, rest = ''): string => `/parties/${encodeURIComponent(id)}${rest}`;
+  const documentPath = (id: string, documentId: string): string => partyPath(id, `/documents/${encodeURIComponent(documentId)}`);
   const memberPath = (id: string, accountId: string): string => partyPath(id, `/members/${encodeURIComponent(accountId)}`);
 
   /** For calls that answer `204`. Any other 2xx is not the gateway's answer. */
@@ -237,6 +276,10 @@ export function createAccountsApi(
     withdraw: (id, invitationId) => run('DELETE', partyPath(id, `/invitations/${encodeURIComponent(invitationId)}`)),
     look: (token) => call('POST', '/invitations/look', isPreview, { token }),
     accept: (token) => call('POST', '/invitations/accept', isParty, { token }),
+    documents: (id) => call('GET', partyPath(id, '/documents'), isDocuments),
+    putDocument: (id, { id: documentId, kind, name, access, feedsInventory }) =>
+      call('PUT', documentPath(id, documentId), isDocument, { kind, name, access, feedsInventory }),
+    endDocument: (id, documentId) => run('DELETE', documentPath(id, documentId)),
     signOut: () => run('POST', '/signout', {}),
     deleteMe: () => run('DELETE', '/me'),
   };

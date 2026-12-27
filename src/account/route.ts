@@ -1,10 +1,17 @@
-// `#/household` is the chosen household with its members. `#/join/{token}` is an invitation (accounts-v1.md): whoever has
-// the token can join, so AccountSession takes it out of the address at once, and it never goes into a path or a query.
+// `#/household` is the chosen household with its members, `#/lists` its lists and stores. `#/join/{token}` is an
+// invitation (accounts-v1.md): whoever has the token can join, so AccountSession takes it out of the address at once, and
+// it never goes into a path or a query.
 
 export const householdHash = '#/household';
 
 export function isHouseholdHash(hash: string): boolean {
   return hash.replace(/\/+$/, '') === householdHash;
+}
+
+export const documentsHash = '#/lists';
+
+export function isDocumentsHash(hash: string): boolean {
+  return hash.replace(/\/+$/, '') === documentsHash;
 }
 
 export function invitationLink(token: string, location: Pick<Location, 'origin' | 'pathname'> = window.location): string {

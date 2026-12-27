@@ -1,11 +1,11 @@
 import { newId } from './newId';
-import type { ApiFailure, CheckmeApi } from '../api/client';
+import { isRefusedByGateway, waitsForHousehold, type ApiFailure, type CheckmeApi } from '../api/client';
 import { brand } from '../brand';
 import { amountFields, applyOp, type ListState } from './applyOp';
 import type { ListRecord, LocalDb, OutboxRecord } from './localDb';
 import { applyChanges, fromList, unknownServerState, type ServerState } from './serverState';
 import { ok, sendOutbox, SyncLoop, type Log, type Outcome, type RetryOptions, type SetTimer } from './sync';
-import type { Amount, Item, ItemState, ListStore, ListView, Op, OpResult } from './types';
+import type { Amount, ClosedReason, Item, ItemState, ListStore, ListView, Op, OpResult } from './types';
 
 export interface SyncedListStoreOptions {
   readonly api: CheckmeApi;
@@ -18,6 +18,15 @@ export interface SyncedListStoreOptions {
   /** Where `online` events come from; null to ignore them. Defaults to `window`. */
   readonly connectivity?: EventTarget | null;
   readonly log?: Log;
+  /** Nobody is signed in: `401` then means that the list is for members only. Otherwise it means that the session has ended. */
+  readonly signedOut?: boolean;
+}
+
+/** A list this device has. */
+export interface KnownList {
+  readonly id: string;
+  readonly items: readonly Item[];
+  readonly onlyHere: boolean;
 }
 
 export interface SyncStatus {
@@ -32,7 +41,12 @@ export interface SyncStatus {
 interface Entry extends ServerState {
   readonly id: string;
   readonly needsCreate: boolean;
+  /** What the last answer said; neither is kept. */
+  readonly closed?: ClosedReason;
+  readonly missing?: boolean;
 }
+
+type Fetched = { readonly ok: true; readonly state: ServerState } & Pick<Entry, 'closed' | 'missing'>;
 
 function toRecord(entry: Entry): ListRecord {
   return {
@@ -65,9 +79,27 @@ function sameView(a: ListView | null, b: ListView): boolean {
     a !== null &&
     a.id === b.id &&
     a.version === b.version &&
+    a.onlyHere === b.onlyHere &&
+    a.closed === b.closed &&
+    a.missing === b.missing &&
     a.items.length === b.items.length &&
     a.items.every((item, i) => sameItem(item, b.items[i]))
   );
+}
+
+/** The server's items with the ops on top that it does not have yet. */
+export function withOutbox(
+  { id, version, items, removedIds }: Pick<Entry, 'id' | 'version' | 'items'> & { readonly removedIds: Iterable<string> },
+  outbox: readonly OutboxRecord[],
+): ListState {
+  return outbox
+    .filter((record) => record.listId === id)
+    .reduce<ListState>((state, record) => applyOp(state, record.op, record.at).list, {
+      id,
+      version: version ?? 0,
+      items,
+      removedIds: new Set(removedIds),
+    });
 }
 
 /**
@@ -80,12 +112,16 @@ function sameView(a: ListView | null, b: ListView): boolean {
  * A sync pass, per list: create it on the server if this browser made it, send the outbox, then
  * fetch changes since the stored version (`410` or never fetched: the whole list). Failures retry
  * with exponential backoff, and at once when the browser comes back online.
+ *
+ * With accounts the server may let nobody open a list, or not this person (accounts-v1.md). That is an answer and not a
+ * failure: the list is `closed`, and a list that was refused is removed from this browser with its unsent ops.
  */
 export class SyncedListStore implements ListStore {
   private readonly api: CheckmeApi;
   private readonly newId: () => string;
   private readonly now: () => string;
   private readonly log: Log;
+  private readonly signedOut: boolean;
   private readonly loop: SyncLoop;
   private readonly listeners = new Set<() => void>();
   private readonly lists = new Map<string, Entry>();
@@ -103,6 +139,7 @@ export class SyncedListStore implements ListStore {
     this.newId = options.newId ?? newId;
     this.now = options.now ?? (() => new Date().toISOString());
     this.log = options.log ?? ((message, detail) => console.warn(`${brand.name}: ${message}`, detail ?? ''));
+    this.signedOut = options.signedOut ?? false;
     this.ready = this.load(options.db);
     this.loop = new SyncLoop({
       targets: () => this.targets(),
@@ -147,9 +184,9 @@ export class SyncedListStore implements ListStore {
     return view;
   }
 
-  async create(): Promise<ListView> {
+  async create(listId = this.newId()): Promise<ListView> {
     const db = await this.ready;
-    const entry: Entry = { id: this.newId(), ...unknownServerState, needsCreate: true };
+    const entry: Entry = { id: listId, ...unknownServerState, needsCreate: true };
     this.lists.set(entry.id, entry);
     await db.putList(toRecord(entry));
     this.currentId = entry.id;
@@ -217,6 +254,47 @@ export class SyncedListStore implements ListStore {
   /** True for a list made in this browser that the server does not have yet. */
   isOnlyHere(listId: string): boolean {
     return this.lists.get(listId)?.needsCreate === true;
+  }
+
+  /** The lists this device has, in no particular order. */
+  async known(): Promise<readonly KnownList[]> {
+    await this.ready;
+    return [...this.lists.values()]
+      .filter((entry) => (entry.version !== null || entry.needsCreate) && entry.closed === undefined)
+      .map((entry) => ({ id: entry.id, items: withOutbox(entry, this.outbox).items, onlyHere: entry.needsCreate }));
+  }
+
+  /** Takes over ops that were made elsewhere on this device and not sent. An op the server has already does no harm (rule 2). */
+  async adopt(listId: string, records: readonly OutboxRecord[]): Promise<void> {
+    const db = await this.ready;
+    if (!this.lists.has(listId)) {
+      this.lists.set(listId, { id: listId, ...unknownServerState, needsCreate: false });
+    }
+    const known = new Set(this.outbox.map((record) => record.opId));
+    for (const record of records.filter(({ opId }) => !known.has(opId))) {
+      this.seq += 1;
+      const mine: OutboxRecord = { ...record, listId, seq: this.seq };
+      this.outbox = [...this.outbox, mine];
+      await db.putOp(mine);
+    }
+    if (listId === this.currentId) {
+      this.refreshView();
+    }
+    void this.sync();
+  }
+
+  /** Drops a list from this device, unsent ops included, because nobody here may open it any more. */
+  async forget(listId: string): Promise<void> {
+    const db = await this.ready;
+    const opIds = this.outbox.filter((record) => record.listId === listId).map((record) => record.opId);
+    this.outbox = this.outbox.filter((record) => record.listId !== listId);
+    if (listId === this.currentId) {
+      this.lists.set(listId, { id: listId, ...unknownServerState, needsCreate: false, closed: 'refused' });
+      this.refreshView();
+    } else {
+      this.lists.delete(listId);
+    }
+    await db.forget(listId, opIds);
   }
 
   /**
@@ -288,14 +366,16 @@ export class SyncedListStore implements ListStore {
     if (entry === undefined) {
       throw new Error('No list is open');
     }
-    let state: ListState = { id: entry.id, version: entry.version ?? 0, items: entry.items, removedIds: entry.removedIds };
-    for (const record of this.outbox) {
-      if (record.listId === entry.id) {
-        state = applyOp(state, record.op, record.at).list;
-      }
-    }
+    const state = withOutbox(entry, this.outbox);
     this.viewState = state;
-    const view: ListView = { id: entry.id, version: entry.version ?? 0, items: state.items };
+    const view: ListView = {
+      id: entry.id,
+      version: entry.version ?? 0,
+      items: state.items,
+      ...(entry.needsCreate && { onlyHere: true }),
+      ...(entry.closed !== undefined && { closed: entry.closed }),
+      ...(entry.missing === true && { missing: true }),
+    };
     if (force || !sameView(this.view, view)) {
       this.view = view;
       for (const listener of this.listeners) {
@@ -333,7 +413,7 @@ export class SyncedListStore implements ListStore {
     if (entry.needsCreate) {
       const created = await this.ensureCreated(db, id);
       if (!created.ok) {
-        return created;
+        return waitsForHousehold(created) ? ok : created;
       }
     }
 
@@ -359,15 +439,22 @@ export class SyncedListStore implements ListStore {
     if (!fetched.ok) {
       return fetched;
     }
-    const current = this.lists.get(id) ?? entry;
-    const next: Entry = { ...current, ...fetched.state };
+    if (fetched.closed === 'refused') {
+      await this.forget(id);
+      return ok;
+    }
+    const current = this.lists.get(id);
+    if (current === undefined) {
+      return ok; // forgotten meanwhile
+    }
+    const next: Entry = { ...current, ...fetched.state, closed: fetched.closed, missing: fetched.missing };
     this.lists.set(id, next);
     this.outbox = this.outbox.filter((r) => !confirmed.has(r.opId));
     await db.commit(toRecord(next), [...confirmed]);
     if (id === this.currentId) {
       this.refreshView();
     }
-    return failure ?? ok;
+    return failure === null || fetched.closed !== undefined || waitsForHousehold(failure) ? ok : failure;
   }
 
   /** `POST /lists` with our ID; `409` means it exists already, which is just as good. */
@@ -385,15 +472,17 @@ export class SyncedListStore implements ListStore {
     return ok;
   }
 
-  private async fetchServerState(
-    id: string,
-  ): Promise<{ readonly ok: true; readonly state: ServerState } | ApiFailure> {
+  private async fetchServerState(id: string): Promise<Fetched | ApiFailure> {
     const entry = this.lists.get(id);
     const state: ServerState = entry ?? unknownServerState;
     if (state.version !== null) {
       const changes = await this.api.getChanges(id, state.version);
       if (changes.ok) {
         return { ok: true, state: applyChanges(state, changes.value) };
+      }
+      const closed = this.closedBy(changes);
+      if (closed !== undefined) {
+        return { ok: true, state, closed };
       }
       if (changes.status !== 410) {
         return changes.status === 404 ? { ok: true, state } : changes;
@@ -404,8 +493,16 @@ export class SyncedListStore implements ListStore {
     if (list.ok) {
       return { ok: true, state: fromList(state, list.value) };
     }
+    const closed = this.closedBy(list);
+    if (closed !== undefined) {
+      return { ok: true, state, closed };
+    }
     // 404: nobody has written to this list yet; it stays empty until the first op creates it.
-    return list.status === 404 ? { ok: true, state } : list;
+    return list.status === 404 ? { ok: true, state, missing: true } : list;
+  }
+
+  private closedBy(refusal: ApiFailure): ClosedReason | undefined {
+    return isRefusedByGateway(refusal) ? 'refused' : refusal.status === 401 && this.signedOut ? 'membersOnly' : undefined;
   }
 
   /** True when the server reported a newer version of the open list than this browser holds. */

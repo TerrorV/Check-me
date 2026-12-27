@@ -53,6 +53,8 @@ export interface Texts {
   readonly decimalSign: string;
   /** Day and time, such as "14.12.2026 г., 8:00", in the device's time zone. */
   readonly formatDateTime: (date: Date) => string;
+  /** Day only, such as "14.12.2026 г.", in the device's time zone. */
+  readonly formatDate: (date: Date) => string;
   /** "December 2026", from "2026-12"; the text itself when it is no month. */
   readonly formatMonth: (month: string) => string;
   /** "USD 0.31", "0,31 USD"; a small amount keeps up to 4 decimals. */
@@ -68,6 +70,7 @@ export function createTexts(language: Language, { messages, mui }: LanguagePack)
   const numberFormat = new Intl.NumberFormat(language, { maximumFractionDigits: 3 });
   const pluralRules = new Intl.PluralRules(language);
   const dateTimeFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
   const monthFormat = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const listFormat = new Intl.ListFormat(language, { type: 'conjunction' });
   const choiceFormat = new Intl.ListFormat(language, { type: 'disjunction' });
@@ -108,6 +111,7 @@ export function createTexts(language: Language, { messages, mui }: LanguagePack)
     formatNumber,
     decimalSign: numberFormat.formatToParts(1.5).find((part) => part.type === 'decimal')?.value ?? '.',
     formatDateTime: (date) => dateTimeFormat.format(date),
+    formatDate: (date) => dateFormat.format(date),
     formatMonth,
     formatMoney,
     formatList: (words) => listFormat.format(words),

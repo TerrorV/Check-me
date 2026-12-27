@@ -26,8 +26,29 @@ import type { SyncedStores } from './SyncedStores';
 import { maxStoreNameLength, type StoreView } from './types';
 import { useShown, useStoreViews } from './useStores';
 
+/** The household chosen by someone with an account: the server takes a new store only when it is registered there. */
+export interface HouseholdStores {
+  /** Resolves with why the store was not made, or null. */
+  readonly create: (id: string, name: string) => Promise<string | null>;
+  /** A store has another name now. */
+  readonly renamed: (id: string, name: string) => void;
+  /** Who can open a store; null when it is in no household of this account. */
+  readonly find: (id: string) => StoreHousehold | null;
+}
+
+export interface StoreHousehold {
+  readonly householdName: string;
+  readonly access: 'members' | 'link';
+}
+
+interface StoreActionsProps {
+  readonly stores: SyncedStores;
+  readonly store: StoreView;
+  readonly household: HouseholdStores | undefined;
+}
+
 /** Share, rename and forget: the app bar buttons of a store. */
-function StoreActions({ stores, store }: { readonly stores: SyncedStores; readonly store: StoreView }) {
+function StoreActions({ stores, store, household }: StoreActionsProps) {
   const { t } = useTexts();
   const [menuAt, setMenuAt] = useState<HTMLElement | null>(null);
   const [dialog, setDialog] = useState<'share' | 'rename' | 'forget' | null>(null);
@@ -36,6 +57,7 @@ function StoreActions({ stores, store }: { readonly stores: SyncedStores; readon
     setDialog(next);
   };
   const close = (): void => setDialog(null);
+  const inHousehold = household?.find(store.id) ?? null;
 
   return (
     <>
@@ -56,7 +78,7 @@ function StoreActions({ stores, store }: { readonly stores: SyncedStores; readon
         <MenuItem onClick={() => choose('rename')}>{t('stores.rename')}</MenuItem>
         <MenuItem onClick={() => choose('forget')}>{t('stores.forget')}</MenuItem>
       </Menu>
-      {dialog === 'share' && <ShareStoreDialog store={store} onClose={close} />}
+      {dialog === 'share' && <ShareStoreDialog store={store} household={inHousehold} onClose={close} />}
       {dialog === 'rename' && (
         <NameDialog
           title={t('stores.rename')}
@@ -65,7 +87,11 @@ function StoreActions({ stores, store }: { readonly stores: SyncedStores; readon
           maxLength={maxStoreNameLength}
           onSubmit={async (name) => {
             const result = await stores.change(store.id, { type: 'renameStore', name });
-            return result.status === 'rejected' ? t('edit.nameRefused') : null;
+            if (result.status === 'rejected') {
+              return t('edit.nameRefused');
+            }
+            household?.renamed(store.id, name);
+            return null;
           }}
           onClose={close}
         />
@@ -76,7 +102,7 @@ function StoreActions({ stores, store }: { readonly stores: SyncedStores; readon
           lines={
             store.onlyHere
               ? [t('stores.forget.onlyHere')]
-              : [t('stores.forget.text'), ...(store.unsent > 0 ? [t('stores.forget.unsent', { count: store.unsent })] : [])]
+              : [t(inHousehold === null ? 'stores.forget.text' : 'stores.forget.household'), ...(store.unsent > 0 ? [t('stores.forget.unsent', { count: store.unsent })] : [])]
           }
           confirmLabel={t('stores.forget')}
           onConfirm={() => {
@@ -100,12 +126,17 @@ function Opening() {
   );
 }
 
+interface NotOpenedProps {
+  readonly stores: SyncedStores;
+  readonly why: Exclude<StoreView['state'], 'ready' | 'loading'>;
+}
+
 /** Instead of a store that has no content on this device yet, and may never get any. */
-function NotOpened({ stores, store }: { readonly stores: SyncedStores; readonly store: StoreView }) {
+function NotOpened({ stores, why }: NotOpenedProps) {
   const { t } = useTexts();
   return (
     <Stack spacing={2} sx={{ p: 2, alignItems: 'flex-start' }}>
-      <Alert severity="warning">{t(store.state === 'unknown' ? 'stores.unknown' : 'stores.unreachable')}</Alert>
+      <Alert severity="warning">{t(`stores.${why}`)}</Alert>
       <Button onClick={() => void stores.refresh()}>{t('stores.tryAgain')}</Button>
     </Stack>
   );
@@ -114,6 +145,8 @@ function NotOpened({ stores, store }: { readonly stores: SyncedStores; readonly 
 interface StoresSectionProps {
   readonly page: StoresPage;
   readonly stores: SyncedStores;
+  /** Undefined for someone without a household. */
+  readonly household: HouseholdStores | undefined;
   /** Back to the shopping list. */
   readonly onLeave: () => void;
   /** A list's code was scanned where a store's was expected. */
@@ -123,7 +156,7 @@ interface StoresSectionProps {
 }
 
 /** The stores (PLAN.md D16): the ones this device knows, one store with its sections, and its map. */
-export function StoresSection({ page, stores, onLeave, onScannedList, onInvitation }: StoresSectionProps) {
+export function StoresSection({ page, stores, household, onLeave, onScannedList, onInvitation }: StoresSectionProps) {
   const { t } = useTexts();
   const storeId = page.kind === 'overview' ? null : page.id;
   useShown(stores, storeId ?? 'all');
@@ -152,16 +185,16 @@ export function StoresSection({ page, stores, onLeave, onScannedList, onInvitati
           <Typography variant="h6" component="h1" sx={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
             {name === null ? t('stores.open') : page.kind === 'map' ? t('stores.map.title', { name }) : name}
           </Typography>
-          {store?.state === 'ready' && page.kind === 'store' && <StoreActions key={store.id} stores={stores} store={store} />}
+          {store?.state === 'ready' && page.kind === 'store' && <StoreActions key={store.id} stores={stores} store={store} household={household} />}
         </Toolbar>
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
         {views !== null && storeId === null ? (
-          <StoresOverview stores={stores} views={views} onScannedList={onScannedList} onInvitation={onInvitation} />
+          <StoresOverview stores={stores} views={views} household={household} onScannedList={onScannedList} onInvitation={onInvitation} />
         ) : store === undefined || store.state === 'loading' ? (
           <Opening />
         ) : store.state !== 'ready' ? (
-          <NotOpened stores={stores} store={store} />
+          <NotOpened stores={stores} why={store.state} />
         ) : page.kind === 'map' ? (
           <MapScreen key={store.id} stores={stores} store={store} />
         ) : (

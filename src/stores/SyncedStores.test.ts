@@ -303,6 +303,44 @@ describe('SyncedStores', () => {
     expect(stores.getStores()).toEqual([]);
   });
 
+  it('says that a store is for members only to someone who is not signed in, and does not try again', async () => {
+    server.seedStore(storeId, 'Lidl', ['Bakery']);
+    const phone = newDevice();
+    const stores = phone.start({ signedOut: true });
+    server.fail('GET', /stores/, 401, { code: 'signed_out' });
+    await stores.show({ id: storeId });
+    expect(view(stores)).toMatchObject({ state: 'membersOnly', gone: false });
+    await stores.refresh(); // open again
+    expect(view(stores)).toMatchObject({ state: 'ready', gone: false });
+    server.fail('POST', /ops/, 401, { code: 'signed_out' });
+    await stores.addSection(storeId, 'Dairy');
+    await stores.idle();
+    expect(view(stores)).toMatchObject({ state: 'ready', gone: true, unsent: 1 });
+    expect(phone.timers).toEqual([]);
+  });
+
+  it('waits without trying again while a new store is in no household', async () => {
+    const phone = newDevice();
+    const stores = phone.start();
+    server.fail('POST', /stores$/, 403, { code: 'not_registered' });
+    expect(await stores.create('Lidl', storeId)).toBe(storeId);
+    await stores.idle();
+    expect(view(stores)?.onlyHere).toBe(true);
+    expect(phone.timers).toEqual([]);
+    await stores.refresh();
+    expect(view(stores)?.onlyHere).toBe(false);
+    expect(server.storeContent(storeId)?.name).toBe('Lidl');
+  });
+
+  it('asks the server about a store on screen that nobody here may open any more', async () => {
+    server.seedStore(storeId, 'Lidl');
+    const stores = newDevice().start();
+    await stores.show({ id: storeId });
+    server.fail('GET', /stores/, 404, { code: 'not_found' });
+    await stores.drop(storeId);
+    expect(view(stores)).toMatchObject({ state: 'unknown', name: '' });
+  });
+
   it('works without IndexedDB, until the page is reloaded', async () => {
     const { openStoresDb } = await import('./storesDb');
     const db = await openStoresDb('unused', {

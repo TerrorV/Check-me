@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -15,10 +15,15 @@ import Inventory2Rounded from '@mui/icons-material/Inventory2Rounded';
 import PlaylistAddRounded from '@mui/icons-material/PlaylistAddRounded';
 import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
 import { AccountMenu } from './account/AccountMenu';
-import type { AccountSession } from './account/AccountSession';
+import { findDocument, type AccountSession, type AccountState } from './account/AccountSession';
+import { ClosedList } from './account/ClosedList';
+import { DocumentsScreen } from './account/DocumentsScreen';
+import { describeAccountFailure } from './account/failures';
 import { HouseholdSection } from './account/HouseholdSection';
 import { JoinDialog } from './account/JoinDialog';
-import { isHouseholdHash } from './account/route';
+import { ListHeading } from './account/ListHeading';
+import { NewDocumentDialog } from './account/NewDocumentDialog';
+import { documentsHash, isDocumentsHash, isHouseholdHash } from './account/route';
 import { SessionNotice } from './account/SessionNotice';
 import { useAccountIfAny } from './account/useAccount';
 import { brand } from './brand';
@@ -27,16 +32,17 @@ import { LanguageMenu } from './i18n/LanguageMenu';
 import { LanguageProvider } from './i18n/LanguageProvider';
 import { createInventoryApi, type InventoryApi } from './inventory/client';
 import { inventoryHash, inventoryPageFromHash } from './inventory/route';
-import type { InventorySettings } from './inventory/settings';
-import { readLastListId, writeLastListId } from './routing/lastList';
+import { readInventorySettings, type InventorySettings } from './inventory/settings';
+import { forgetLastListId, readLastListId, writeLastListId } from './routing/lastList';
 import { listHash, listIdFromHash, shareLink } from './routing/shareLink';
 import { ListScreen } from './screens/ListScreen';
 import { OpenListDialog } from './screens/OpenListDialog';
 import type { AppUpdates } from './pwa/appUpdates';
 import { UpdatePrompt } from './pwa/UpdatePrompt';
 import { ListStoreProvider, useListStore, useOpenList } from './store/StoreContext';
-import type { ListStore } from './store/types';
+import type { ListStore, ListView } from './store/types';
 import { storeHash, storesHash, storesPageFromHash } from './stores/route';
+import type { HouseholdStores } from './stores/StoresSection';
 import type { SyncedStores } from './stores/SyncedStores';
 import { createBrandTheme } from './theme';
 
@@ -59,10 +65,10 @@ function useLocationHash(): string {
 
 /**
  * The location hash `#/l/{id}` names the open list. Without one, the last list is opened,
- * or a new list is created, and the hash is set to match. While another page is shown (`active` false) no list is
- * opened or created.
+ * or a new list is created, and the hash is set to match. Someone in a household gets its lists to choose from instead of
+ * a new one. While another page is shown (`active` false) no list is opened or created.
  */
-function useListFromLocation(store: ListStore, active: boolean): void {
+function useListFromLocation(store: ListStore, active: boolean, hasHousehold: boolean): void {
   const started = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
@@ -91,6 +97,11 @@ function useListFromLocation(store: ListStore, active: boolean): void {
       if (!follow()) {
         const last = readLastListId();
         const { hash } = window.location;
+        if (last === null && hasHousehold) {
+          started.current = false;
+          window.location.replace(documentsHash);
+          return;
+        }
         void (last === null ? store.create() : store.open(last)).then((list) => {
           // Someone may have signed in or out meanwhile, or gone to another page: the address is no longer ours then.
           if (mounted.current && window.location.hash === hash) {
@@ -107,7 +118,17 @@ function useListFromLocation(store: ListStore, active: boolean): void {
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [store, active]);
+  }, [store, active, hasHousehold]);
+}
+
+const never = (): (() => void) => () => {};
+
+/** Whether this device knows a store, so that the stores are of use to someone who is not signed in. */
+function useKnowsStores(stores: SyncedStores | undefined): boolean {
+  return useSyncExternalStore(
+    useCallback((listener: () => void) => stores?.subscribe(listener) ?? never(), [stores]),
+    () => stores?.getStores()?.some((store) => store.state === 'ready') ?? false,
+  );
 }
 
 function Loading({ label }: { readonly label: string }) {
@@ -116,6 +137,15 @@ function Loading({ label }: { readonly label: string }) {
       <CircularProgress aria-label={label} />
     </Box>
   );
+}
+
+/** Why the open list cannot be shown; null when it can. Without accounts every list can: the first change makes it. */
+function closedReason(who: AccountState, list: ListView): 'refused' | 'membersOnly' | 'missing' | null {
+  if (list.closed !== undefined) {
+    return list.closed;
+  }
+  const canBeMade = who.status === 'off' || who.status === 'unknown' || findDocument(who, list.id) !== null;
+  return list.missing === true && list.items.length === 0 && !canBeMade ? 'missing' : null;
 }
 
 interface ShellProps {
@@ -127,8 +157,10 @@ interface ShellProps {
 function Shell({ inventoryApi, stores, account }: ShellProps) {
   const store = useListStore();
   const list = useOpenList();
-  const { t } = useTexts();
+  const texts = useTexts();
+  const { t } = texts;
   const [openDialog, setOpenDialog] = useState(false);
+  const [newListDialog, setNewListDialog] = useState(false);
   /** What a scanned code opened although the user was asked for the other kind; said while that is on screen. */
   const [openedInstead, setOpenedInstead] = useState<{ readonly kind: 'list' | 'store'; readonly hash: string } | null>(null);
   const hash = useLocationHash();
@@ -141,7 +173,17 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
   const who = useAccountIfAny(account);
   /** Whose household is on screen; null while another page is. */
   const householdOf = isHouseholdHash(hash) ? (who?.me ?? null) : null;
-  useListFromLocation(store, inventoryPage === null && storesPage === null && householdOf === null);
+  const household = who?.household ?? null;
+  /** The lists and stores of the household are on screen. Without a household that page is the list. */
+  const showsDocuments = household !== null && isDocumentsHash(hash);
+  useListFromLocation(store, inventoryPage === null && storesPage === null && householdOf === null && !showsDocuments, household !== null);
+  const knowsStores = useKnowsStores(stores);
+  const householdId = household?.id;
+  useEffect(() => {
+    if (householdId !== undefined) {
+      void account?.loadDocuments(householdId); // the list on screen shows its name
+    }
+  }, [account, householdId]);
   const openInvitation =
     account === undefined || who?.status === 'off'
       ? undefined
@@ -151,19 +193,38 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
         };
 
   const listId = list?.id;
+  const closed = who === null || list === null ? null : closedReason(who, list);
   useEffect(() => {
-    if (listId !== undefined) {
+    if (listId === undefined) {
+      return;
+    }
+    if (closed === 'refused' || closed === 'missing') {
+      forgetLastListId(listId);
+    } else {
       writeLastListId(listId);
     }
-  }, [listId]);
+  }, [listId, closed]);
+  /** Someone who opened a shared list without an account sees that list, and what this device has of their own. */
+  const isGuest = who?.status === 'signedOut' && list !== null && list.onlyHere !== true && !showsDocuments;
+  const showsInventory = __FEATURE_INVENTORY__ && !(isGuest && readInventorySettings() === null);
+  const showsStores = __FEATURE_STORES__ && stores !== undefined && !(isGuest && !knowsStores);
+  const registered = who === null || listId === undefined ? null : findDocument(who, listId);
 
   const createList = async (): Promise<void> => {
+    if (household !== null) {
+      setNewListDialog(true); // the household has to know it before the server takes it
+      return;
+    }
     const created = await store.create();
     window.location.hash = listHash(created.id);
   };
 
   const backToList = (): void => {
-    const id = listId ?? readLastListId();
+    const id = closed === 'refused' || closed === 'missing' ? null : (listId ?? readLastListId());
+    if (id === null && household !== null) {
+      window.location.hash = documentsHash;
+      return;
+    }
     window.location.hash = id === null ? '' : listHash(id);
   };
 
@@ -180,6 +241,26 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
       message={t(openedInstead.kind === 'store' ? 'stores.scan.wasStore' : 'stores.scan.wasList')}
     />
   );
+
+  const householdStores: HouseholdStores | undefined =
+    account === undefined || who === null || household === null
+      ? undefined
+      : {
+          create: async (id, name) => {
+            const failure = await account.createDocument(household.id, { id, kind: 'store', name, access: 'members' });
+            return failure === null ? null : describeAccountFailure(failure, texts);
+          },
+          renamed: (id, name) => {
+            const found = findDocument(who, id);
+            if (found !== null) {
+              void account.changeDocument(found.household.id, id, { name });
+            }
+          },
+          find: (id) => {
+            const found = findDocument(who, id);
+            return found === null ? null : { householdName: found.household.name, access: found.document.access };
+          },
+        };
 
   if (account !== undefined && who !== null && householdOf !== null) {
     return <HouseholdSection account={account} me={householdOf} household={who.household} onLeave={backToList} />;
@@ -198,6 +279,7 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
           page={storesPage}
           stores={stores}
           onLeave={backToList}
+          household={householdStores}
           onScannedList={(id) => openInstead('list', listHash(id))}
           onInvitation={openInvitation}
         />
@@ -219,12 +301,12 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
               <HelpOutlineRounded />
             </IconButton>
           )}
-          {__FEATURE_INVENTORY__ && (
+          {showsInventory && (
             <IconButton color="inherit" aria-label={t('inventory.open')} onClick={() => (window.location.hash = inventoryHash('putAway'))}>
               <Inventory2Rounded />
             </IconButton>
           )}
-          {__FEATURE_STORES__ && stores !== undefined && (
+          {showsStores && (
             <IconButton color="inherit" aria-label={t('stores.open')} onClick={() => (window.location.hash = storesHash)}>
               <StorefrontRounded />
             </IconButton>
@@ -240,15 +322,31 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
         </Toolbar>
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
-        {list === null ? (
+        {account !== undefined && showsDocuments ? (
+          <DocumentsScreen key={household.id} account={account} household={household} stores={stores} />
+        ) : list === null ? (
           <Loading label={t('app.openingList')} />
+        ) : account !== undefined && closed !== null ? (
+          <ClosedList key={list.id} account={account} listId={list.id} reason={closed} />
         ) : (
-          <ListScreen key={list.id} list={list} inventoryApi={inventoryApi} stores={stores} />
+          <Fragment key={list.id}>
+            {account !== undefined && <ListHeading account={account} list={list} />}
+            <ListScreen list={list} inventoryApi={inventoryApi} stores={stores} />
+          </Fragment>
         )}
       </Container>
       {openDialog && (
         <OpenListDialog
-          currentLink={listId === undefined ? null : shareLink(listId)}
+          currentLink={listId === undefined || closed !== null || showsDocuments ? null : shareLink(listId)}
+          linkNote={
+            registered !== null
+              ? registered.document.access === 'members'
+                ? t('documents.share.onlyMembers', { household: registered.household.name })
+                : t('documents.share.anyone')
+              : who !== null && who.me !== null && list?.onlyHere === true
+                ? t('documents.share.notAdded')
+                : undefined
+          }
           onOpen={(id) => {
             setOpenDialog(false);
             window.location.hash = listHash(id);
@@ -256,6 +354,15 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
           onOpenStore={__FEATURE_STORES__ && stores !== undefined ? (id) => openInstead('store', storeHash(id)) : undefined}
           onInvitation={openInvitation}
           onClose={() => setOpenDialog(false)}
+        />
+      )}
+      {newListDialog && account !== undefined && household !== null && (
+        <NewDocumentDialog
+          account={account}
+          household={household}
+          kind="list"
+          onCreated={(id) => (window.location.hash = listHash(id))}
+          onClose={() => setNewListDialog(false)}
         />
       )}
       {openedInsteadMessage}

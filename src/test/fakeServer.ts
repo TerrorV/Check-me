@@ -29,6 +29,7 @@ interface Fault {
   readonly path: RegExp;
   readonly status: number;
   readonly retryAfter?: string;
+  readonly code?: string;
   remaining: number;
 }
 
@@ -223,9 +224,9 @@ export class FakeCheckmeServer {
     }
   }
 
-  /** The next `times` matching calls answer `status`. */
-  fail(method: string, path: RegExp, status: number, options: { times?: number; retryAfter?: string } = {}): void {
-    this.faults.push({ method, path, status, retryAfter: options.retryAfter, remaining: options.times ?? 1 });
+  /** The next `times` matching calls answer `status`; with a `code` like the gateway with accounts. */
+  fail(method: string, path: RegExp, status: number, options: { times?: number; retryAfter?: string; code?: string } = {}): void {
+    this.faults.push({ method, path, status, retryAfter: options.retryAfter, code: options.code, remaining: options.times ?? 1 });
   }
 
   clearFaults(): void {
@@ -255,7 +256,8 @@ export class FakeCheckmeServer {
     const fault = this.faults.find((f) => f.remaining > 0 && f.method === call.method && f.path.test(call.path));
     if (fault !== undefined) {
       fault.remaining -= 1;
-      return problem(fault.status, 'injected', fault.retryAfter === undefined ? {} : { 'Retry-After': fault.retryAfter });
+      const headers: Record<string, string> = fault.retryAfter === undefined ? {} : { 'Retry-After': fault.retryAfter };
+      return json(fault.status, { status: fault.status, title: 'injected', ...(fault.code !== undefined && { code: fault.code }) }, headers);
     }
     const response = url.pathname.startsWith('/api/v2/stores') ? this.handleStore(call) : this.handle(call.method, url, body);
     const lost = this.lost.find((l) => l.remaining > 0 && l.method === call.method && l.path.test(call.path));

@@ -85,6 +85,7 @@ test('someone who is removed is told so, and a withdrawn invitation is refused',
   const second = await openPage(browser);
   await signIn(second, boris);
   // In a page that is open already.
+  await expect(second).toHaveURL(/#\/l\//);
   const before = second.url();
   await second.evaluate((hash) => (window.location.hash = hash), new URL(link).hash);
   await expect(button(second, 'Join')).toBeVisible();

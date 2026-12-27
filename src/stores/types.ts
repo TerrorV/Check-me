@@ -57,10 +57,11 @@ export interface StoreView extends StoreContent {
   readonly id: string;
   /**
    * `ready`: there is content to show, also offline. Without content yet: `loading`, `unreachable`
-   * (tried again by itself) or `unknown` (the server has no such store).
+   * (tried again by itself), `unknown` (the server has no such store, or not for this person) or `membersOnly` (one has
+   * to sign in first).
    */
-  readonly state: 'ready' | 'loading' | 'unreachable' | 'unknown';
-  /** Content is shown, but the server no longer has the store: changes stay on this device. */
+  readonly state: 'ready' | 'loading' | 'unreachable' | 'unknown' | 'membersOnly';
+  /** Content is shown, but the server no longer has the store or does not open it: changes stay on this device. */
   readonly gone: boolean;
   /** Made here and not on the server yet, so its link does not work for others. */
   readonly onlyHere: boolean;

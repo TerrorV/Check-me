@@ -1,6 +1,6 @@
 // In-memory gateway with accounts (docs/accounts-v1.md in Checkme.API) in front of FakeCheckmeServer: test sign-in,
-// sessions, households, and lists that only the members of a household may open.
-import type { Household, Me, Party, Role } from '../account/api';
+// sessions, households with their lists and stores, and who may open those.
+import type { Household, HouseholdDocument, Me, Party, Role } from '../account/api';
 import { FakeCheckmeServer } from './fakeServer';
 
 interface Account {
@@ -19,6 +19,11 @@ interface FakeInvitation {
   readonly id: string;
   readonly expiresAt: string;
   usesLeft: number;
+}
+
+interface FakeDocument {
+  readonly partyId: string;
+  document: HouseholdDocument;
 }
 
 function json(status: number, body: unknown): Response {
@@ -49,10 +54,12 @@ export class FakeGateway {
   /** Answers to `GET /me` wait for this on their way. */
   slowMe: Promise<void> | null = null;
   /** This call is carried out once more, but its answer gets lost. */
-  loseAnswerTo: string | null = null;
+  loseAnswerTo: string | RegExp | null = null;
+  /** Refuses every call like this, where the path has an ID the test does not know yet. */
+  refusing: { readonly call: RegExp; readonly status: number; readonly code: string } | null = null;
   private readonly people = new Map<string, Account>();
   private readonly parties = new Map<string, FakeParty>();
-  private readonly documents = new Map<string, string>();
+  private readonly documents = new Map<string, FakeDocument>();
   /** Open invitations by token. */
   private readonly invitations = new Map<string, FakeInvitation>();
 
@@ -103,16 +110,35 @@ export class FakeGateway {
     return [...this.invitations.keys()];
   }
 
-  /** A list on the server that only the members of the household may open. */
-  list(listId: string, partyId: string, names: readonly string[] = []): void {
+  /** A list of the household on the server; only its members may open it unless told otherwise. */
+  list(listId: string, partyId: string, names: readonly string[] = [], part: Partial<HouseholdDocument> = {}): void {
     this.checkme.seed(listId, names);
-    this.documents.set(listId, partyId);
+    this.register(partyId, { id: listId, kind: 'list', name: 'Groceries', access: 'members', feedsInventory: false, ended: false, ...part });
   }
 
   /** The same for a store (shop). */
-  store(storeId: string, partyId: string, name: string): void {
+  store(storeId: string, partyId: string, name: string, part: Partial<HouseholdDocument> = {}): void {
     this.checkme.seedStore(storeId, name);
-    this.documents.set(storeId, partyId);
+    this.register(partyId, { id: storeId, kind: 'store', name, access: 'members', feedsInventory: false, ended: false, ...part });
+  }
+
+  /** A list or a store as its household has it; undefined for none. */
+  document(id: string): HouseholdDocument | undefined {
+    return this.documents.get(id)?.document;
+  }
+
+  /** What another member does. */
+  changeDocument(id: string, part: Partial<HouseholdDocument>): void {
+    const found = this.documents.get(id) as FakeDocument;
+    found.document = { ...found.document, ...part };
+  }
+
+  documentsOf(partyId: string): readonly HouseholdDocument[] {
+    return [...this.documents.values()].filter((x) => x.partyId === partyId).map((x) => x.document);
+  }
+
+  private register(partyId: string, document: HouseholdDocument): void {
+    this.documents.set(document.id, { partyId, document });
   }
 
   accountId(name: string): string {
@@ -150,7 +176,8 @@ export class FakeGateway {
     const path = pathname.slice('/accounts/v1'.length);
     const text = await request.text();
     const answer = this.answer(request.method, path, by, text === '' ? {} : (JSON.parse(text) as Record<string, string>));
-    if (this.loseAnswerTo === `${request.method} ${path}`) {
+    const call = `${request.method} ${path}`;
+    if (typeof this.loseAnswerTo === 'string' ? this.loseAnswerTo === call : this.loseAnswerTo?.test(call)) {
       this.loseAnswerTo = null;
       throw new TypeError('Failed to fetch');
     }
@@ -164,18 +191,26 @@ export class FakeGateway {
     const id = path.split('/')[4];
     if (id === undefined) {
       const { id: made } = (await request.clone().json()) as { readonly id: string };
-      return by === null ? problem(401, 'signed_out') : this.documents.has(made) ? null : problem(403, 'not_registered');
+      const known = this.documents.get(made);
+      const isMine = known !== undefined && by !== null && !known.document.ended && this.parties.get(known.partyId)?.members.has(by) === true;
+      return by === null ? problem(401, 'signed_out') : isMine ? null : problem(403, 'not_registered');
     }
-    const party = this.documents.get(id);
-    if (party === undefined) {
+    const known = this.documents.get(id);
+    if (known === undefined) {
       return null;
     }
-    return by === null ? problem(401, 'signed_out') : this.parties.get(party)?.members.has(by) ? null : problem(404, 'not_found');
+    if (known.document.ended) {
+      return problem(404, 'not_found');
+    }
+    if (known.document.access === 'link') {
+      return null;
+    }
+    return by === null ? problem(401, 'signed_out') : this.parties.get(known.partyId)?.members.has(by) ? null : problem(404, 'not_found');
   }
 
   private answer(method: string, path: string, by: string | null, body: Readonly<Record<string, string>>): Response {
     const call = `${method} ${path}`;
-    const refusal = this.refusals.get(call);
+    const refusal = this.refusing?.call.test(call) ? this.refusing : this.refusals.get(call);
     if (refusal !== undefined) {
       return problem(refusal.status, refusal.code);
     }
@@ -207,7 +242,7 @@ export class FakeGateway {
     if (method === 'POST' && path.startsWith('/invitations/')) {
       return this.answerInvitation(path, account.id, body.token);
     }
-    const [, id, part, target] = /^\/parties\/([^/]+)(?:\/(members|invitations)(?:\/([^/]+))?)?$/.exec(path) ?? [];
+    const [, id, part, target] = /^\/parties\/([^/]+)(?:\/(members|invitations|documents)(?:\/([^/]+))?)?$/.exec(path) ?? [];
     const role = this.parties.get(id ?? '')?.members.get(account.id);
     if (id === undefined || role === undefined) {
       return problem(404, 'not_found');
@@ -215,10 +250,34 @@ export class FakeGateway {
     if (part === undefined) {
       return method === 'GET' ? json(200, this.party(id)) : problem(404, 'not_found');
     }
+    if (part === 'documents') {
+      return this.answerDocument(method, id, target, body as unknown as Omit<HouseholdDocument, 'id' | 'ended'>);
+    }
     if (role !== 'owner' && !(method === 'DELETE' && target === account.id)) {
       return problem(403, 'owner_only');
     }
     return part === 'members' ? this.changeMember(method, id, target, account.id, body.role as Role) : this.ownInvitations(method, id, target, account.id);
+  }
+
+  private answerDocument(method: string, partyId: string, id: string | undefined, body: Omit<HouseholdDocument, 'id' | 'ended'>): Response {
+    if (id === undefined) {
+      return json(200, this.documentsOf(partyId));
+    }
+    const known = this.documents.get(id);
+    if (method === 'DELETE') {
+      if (known?.partyId !== partyId) {
+        return problem(404, 'not_found');
+      }
+      this.changeDocument(id, { ended: true });
+      return new Response(null, { status: 204 });
+    }
+    if (known !== undefined && known.partyId !== partyId) {
+      return problem(409, 'other_party');
+    }
+    if (known?.document.ended !== true) {
+      this.register(partyId, { ...body, id, ended: false });
+    }
+    return json(known === undefined ? 201 : 200, this.document(id));
   }
 
   private changeMember(method: string, partyId: string, target: string, by: string, role: Role): Response {

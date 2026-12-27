@@ -2,19 +2,22 @@ import Alert from '@mui/material/Alert';
 import { useTexts } from '../i18n/context';
 import { ShareLinkDialog } from '../screens/ShareLinkDialog';
 import { storeLink } from './route';
+import type { StoreHousehold } from './StoresSection';
 import type { StoreView } from './types';
 
 interface ShareStoreDialogProps {
   readonly store: StoreView;
+  /** The household it belongs to; null for none of this account. */
+  readonly household: StoreHousehold | null;
   readonly onClose: () => void;
 }
 
-export function ShareStoreDialog({ store, onClose }: ShareStoreDialogProps) {
+export function ShareStoreDialog({ store, household, onClose }: ShareStoreDialogProps) {
   const { t } = useTexts();
   return (
     <ShareLinkDialog
       title={t('stores.share')}
-      text={t('stores.share.text')}
+      text={household?.access === 'members' ? t('documents.share.members', { household: household.householdName }) : t('stores.share.text')}
       link={storeLink(store.id)}
       linkTitle={store.name}
       testId="store-link"

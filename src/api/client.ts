@@ -16,6 +16,8 @@ export type ChangesResponse = Schemas['ChangesResponse'];
 export interface ApiFailure {
   readonly ok: false;
   readonly status: number;
+  /** Only in answers of the gateway with accounts (accounts-v1.md); Checkme.API itself sends none. */
+  readonly code?: string;
   /** From `Retry-After`, when the server sent one. */
   readonly retryAfterMs?: number;
 }
@@ -41,13 +43,30 @@ export function retryAfterMs(header: string | null, now = Date.now()): number | 
   return Number.isNaN(at) ? undefined : Math.max(0, at - now);
 }
 
-export function failure(response: Response): ApiFailure {
+/** @param problem The body of the answer, parsed. */
+export function failure(response: Response, problem?: unknown): ApiFailure {
   const wait = retryAfterMs(response.headers.get('Retry-After'));
-  return wait === undefined ? { ok: false, status: response.status } : { ok: false, status: response.status, retryAfterMs: wait };
+  const code = typeof problem === 'object' && problem !== null && 'code' in problem ? problem.code : undefined;
+  return {
+    ok: false,
+    status: response.status,
+    ...(typeof code === 'string' && { code }),
+    ...(wait !== undefined && { retryAfterMs: wait }),
+  };
 }
 
-export async function call<T>(request: () => Promise<{ data?: T; response: Response }>): Promise<ApiResult<T>> {
-  let result: { data?: T; response: Response };
+/** The gateway lets nobody, or not this person, open the document (accounts-v1.md): it has ended, or is not theirs to open. */
+export function isRefusedByGateway(result: { readonly ok: boolean; readonly status?: number; readonly code?: string }): boolean {
+  return !result.ok && result.status === 404 && result.code === 'not_found';
+}
+
+/** The server takes a new list or store only once it is registered to a household (accounts-v1.md): it waits here until then. */
+export function waitsForHousehold(refusal: ApiFailure): boolean {
+  return refusal.status === 403 && refusal.code === 'not_registered';
+}
+
+export async function call<T>(request: () => Promise<{ data?: T; error?: unknown; response: Response }>): Promise<ApiResult<T>> {
+  let result: { data?: T; error?: unknown; response: Response };
   try {
     result = await request();
   } catch {
@@ -56,7 +75,7 @@ export async function call<T>(request: () => Promise<{ data?: T; response: Respo
   if (result.response.ok && result.data !== undefined) {
     return { ok: true, value: result.data };
   }
-  return failure(result.response);
+  return failure(result.response, result.error);
 }
 
 /**

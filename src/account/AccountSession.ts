@@ -1,11 +1,13 @@
 import { setDeviceOwner } from '../deviceOwner';
 import {
+  documentEnded,
   signInUrl,
   type AccountFailure,
   type AccountResult,
   type AccountsApi,
   type FetchImpl,
   type Household,
+  type HouseholdDocument,
   type Invitation,
   type InvitationPreview,
   type Me,
@@ -22,14 +24,18 @@ import {
   hasRemovals,
   markForRemoval,
   readAccount,
+  readDeviceLists,
+  readDocuments,
   readHousehold,
   readInvitation,
   takeReturn,
   writeAccount,
+  writeDocuments,
   writeHousehold,
   writeInvitation,
   writeReturn,
   unmarkForRemoval,
+  type HouseholdDocuments,
 } from './deviceStorage';
 import { invitationFromHash } from './route';
 
@@ -47,6 +53,8 @@ export interface AccountState {
   readonly me: Me | null;
   /** The household chosen on this device; null when the account has none. */
   readonly household: Household | null;
+  /** The lists and stores of the account's households, as last heard; a household that was never asked for is not in it. */
+  readonly documents: HouseholdDocuments;
   /** Null only until it is known whose data to open: just back from signing in. */
   readonly data: DeviceData | null;
   /** How the last try to sign in ended, when not well. */
@@ -55,6 +63,32 @@ export interface AccountState {
   readonly leftBehind: { readonly name: string; readonly count: number } | null;
   /** The token of an invitation that was opened and waits for an answer. */
   readonly invitation: string | null;
+}
+
+/** A list or a store this device has and no household of the account is known to have. */
+export interface LooseDocument {
+  readonly id: string;
+  readonly kind: 'list' | 'store';
+  /** A store's name; lists have none. */
+  readonly name: string;
+  /** The names of a list's items, those left to get first. */
+  readonly items: readonly string[];
+  /** Never sent: nobody else can have it. */
+  readonly onlyHere: boolean;
+}
+
+/** The household a list or a store is known to belong to; null when it is not known to be in one. */
+export function findDocument(
+  { me, documents }: Pick<AccountState, 'me' | 'documents'>,
+  id: string,
+): { readonly household: Household; readonly document: HouseholdDocument } | null {
+  for (const household of me?.parties ?? []) {
+    const document = documents[household.id]?.find((x) => x.id === id);
+    if (document !== undefined) {
+      return { household, document };
+    }
+  }
+  return null;
 }
 
 /** What deleting the account does to its households, by name. */
@@ -108,6 +142,9 @@ function takeInvitation(hash = ''): string | null {
 
 const noAnswer: AccountFailure = { ok: false, status: 0 };
 
+/** How often the open list is asked for although its event stream is up: the stream does not say that a list has ended. */
+const recheckMs = 60_000;
+
 /**
  * Who is signed in (PLAN.md D21, accounts-v1.md), and whose data the app shows. Each account has its own databases on
  * the device, so switching the person switches everything on screen, and signing out removes that person's data only.
@@ -128,6 +165,7 @@ export class AccountSession {
   private checking: Promise<void> | null = null;
   /** The page to go back to, after coming back from signing in. */
   private returning: string | null;
+  private rechecks: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: AccountSessionOptions) {
     this.options = options;
@@ -139,6 +177,7 @@ export class AccountSession {
       providers: null,
       me,
       household: this.chosenHousehold(me),
+      documents: me === null ? {} : readDocuments(me.id),
       data: null,
       signInProblem: takeSignInProblem(),
       leftBehind: null,
@@ -164,6 +203,7 @@ export class AccountSession {
     window.addEventListener('storage', this.onStorage);
     window.addEventListener('online', this.onReturn);
     document.addEventListener('visibilitychange', this.onReturn);
+    this.rechecks = setInterval(() => this.recheckList(), recheckMs);
     await finishRemovals();
     if (this.returning === null) {
       if (this.state.data === null) {
@@ -199,6 +239,7 @@ export class AccountSession {
     window.removeEventListener('storage', this.onStorage);
     window.removeEventListener('online', this.onReturn);
     document.removeEventListener('visibilitychange', this.onReturn);
+    clearInterval(this.rechecks);
     this.state.data?.close();
   }
 
@@ -300,6 +341,100 @@ export class AccountSession {
     return this.ask(this.options.api.withdraw(id, invitationId));
   }
 
+  /** The lists and stores of a household, as the server has them now. */
+  async loadDocuments(id: string): Promise<AccountResult<readonly HouseholdDocument[]>> {
+    const { data } = this.state;
+    const result = await this.ask(this.options.api.documents(id), undefined, (failure) => {
+      if (failure.code === 'not_found') {
+        this.dropParty(id);
+      }
+    });
+    if (result.ok) {
+      await this.keepDocuments(data, id, result.value);
+    }
+    return result;
+  }
+
+  /** Makes a list or a store of the household. `id` stays the same when the caller tries again, as for a household. */
+  async createDocument(
+    householdId: string,
+    { id, kind, name, access }: Pick<HouseholdDocument, 'id' | 'kind' | 'name' | 'access'>,
+  ): Promise<AccountFailure | null> {
+    const { data } = this.state;
+    // The server takes a new list only when the household has its ID already.
+    const failure = await this.putDocument(householdId, { id, kind, name, access, feedsInventory: false });
+    if (failure !== null || data === null || data !== this.state.data) {
+      return failure;
+    }
+    if (kind === 'list') {
+      await data.store.create(id);
+      await data.store.sync();
+    } else {
+      await data.stores?.create(name, id);
+    }
+    return null;
+  }
+
+  /** Changes the name of a list or a store, or who may open it. */
+  async changeDocument(householdId: string, id: string, change: Partial<Pick<HouseholdDocument, 'name' | 'access'>>): Promise<AccountFailure | null> {
+    // The call replaces all of it: what another member changed since must stay.
+    const now = await this.loadDocuments(householdId);
+    if (!now.ok) {
+      return now;
+    }
+    const document = now.value.find((x) => x.id === id);
+    return document === undefined || document.ended ? documentEnded : this.putDocument(householdId, { ...document, ...change });
+  }
+
+  /** Nobody can open it any more, for good. */
+  async endDocument(householdId: string, id: string): Promise<AccountFailure | null> {
+    const { data } = this.state;
+    const result = await this.ask(this.options.api.endDocument(householdId, id));
+    if (!result.ok) {
+      return result;
+    }
+    const documents = this.state.documents[householdId] ?? [];
+    await this.keepDocuments(data, householdId, documents.map((x) => (x.id === id ? { ...x, ended: true } : x)));
+    return null;
+  }
+
+  /** What could be added to a household. Lists without items are left out: there is nothing to tell them by, or to lose. */
+  async looseDocuments(): Promise<readonly LooseDocument[]> {
+    const { data } = this.state;
+    if (data === null || data.owner === null) {
+      return [];
+    }
+    const own = await data.store.known();
+    // Those of the device that never reached the server are copied, not added (PLAN.md D24).
+    const fromBefore = (await readDeviceLists()).filter((list) => !list.onlyHere && !own.some((x) => x.id === list.id));
+    const lists = [...own, ...fromBefore].map(({ id, items, onlyHere }): LooseDocument => {
+      const names = [...items.filter((x) => x.state === 'outstanding'), ...items.filter((x) => x.state === 'done')].map((x) => x.name);
+      return { id, kind: 'list', name: '', items: names, onlyHere };
+    });
+    const stores = (data.stores?.getStores() ?? [])
+      .filter((store) => store.state === 'ready' && !store.gone)
+      .map(({ id, name, onlyHere }): LooseDocument => ({ id, kind: 'store', name, items: [], onlyHere }));
+    return [...lists.filter((list) => list.items.length > 0), ...stores].filter(({ id }) => findDocument(this.state, id) === null);
+  }
+
+  /** Adds a list or a store this device has to a household, with what this device had not sent of it. */
+  async addToHousehold(
+    householdId: string,
+    { id, kind, name, access }: Pick<HouseholdDocument, 'id' | 'kind' | 'name' | 'access'>,
+  ): Promise<AccountFailure | null> {
+    const { data } = this.state;
+    const failure = await this.putDocument(householdId, { id, kind, name, access, feedsInventory: false });
+    if (failure !== null || data === null || data !== this.state.data) {
+      return failure;
+    }
+    const fromBefore = kind === 'list' ? (await readDeviceLists()).find((list) => list.id === id) : undefined;
+    if (fromBefore !== undefined && !fromBefore.onlyHere) {
+      await data.store.adopt(id, fromBefore.unsent);
+    }
+    await data.sync();
+    return null;
+  }
+
   /** An invitation was scanned or entered. */
   openInvitation(token: string): void {
     writeInvitation(token);
@@ -396,8 +531,16 @@ export class AccountSession {
     if (document.visibilityState === 'visible') {
       this.followStorage(); // a page that slept has not heard what other tabs did
       void this.check();
+      this.recheckList();
     }
   };
+
+  private recheckList(): void {
+    const { data, status } = this.state;
+    if (data !== null && status !== 'off' && status !== 'unknown' && document.visibilityState === 'visible') {
+      void data.store.sync();
+    }
+  }
 
   /** An invitation was opened in a page that is there already: the page stays as it is. */
   private readonly onHashChange = (event: HashChangeEvent): void => {
@@ -572,7 +715,8 @@ export class AccountSession {
     const before = this.state.data;
     writeAccount(me);
     const data = this.open(me?.id ?? null);
-    this.publish({ status, me, household: this.chosenHousehold(me), data, leftBehind: null });
+    const documents = me === null ? {} : readDocuments(me.id);
+    this.publish({ status, me, household: this.chosenHousehold(me), documents, data, leftBehind: null });
     before?.close();
   }
 
@@ -610,6 +754,57 @@ export class AccountSession {
       writeAccount(me);
     }
     this.publish({ status: 'signedIn', me, household: this.chosenHousehold(me) });
+    for (const id of Object.keys(this.state.documents)) {
+      if (!me.parties.some((party) => party.id === id)) {
+        void this.forgetHousehold(id);
+      }
+    }
+  }
+
+  /** Registers or changes it at the server. */
+  private async putDocument(householdId: string, document: Omit<HouseholdDocument, 'ended'>): Promise<AccountFailure | null> {
+    const { data } = this.state;
+    const result = await this.ask(this.options.api.putDocument(householdId, document), undefined, (failure) => {
+      if (failure.code === 'not_found') {
+        this.dropParty(householdId);
+      }
+    });
+    if (!result.ok) {
+      return result;
+    }
+    const others = this.state.documents[householdId] ?? [];
+    const isKnown = others.some((x) => x.id === document.id);
+    const documents = isKnown ? others.map((x) => (x.id === document.id ? result.value : x)) : [...others, result.value];
+    await this.keepDocuments(data, householdId, documents);
+    return result.value.ended ? documentEnded : null;
+  }
+
+  /** Takes over the documents of a household. What has ended since goes from the device, before that is noted. */
+  private async keepDocuments(data: DeviceData | null, householdId: string, documents: readonly HouseholdDocument[]): Promise<void> {
+    if (data === null || data !== this.state.data) {
+      return; // someone else is on screen by now
+    }
+    const before = this.state.documents[householdId] ?? [];
+    const ended = documents.filter((x) => x.ended && !before.some((y) => y.id === x.id && y.ended));
+    await Promise.all(ended.map(({ id }) => data.forget(id)));
+    this.publishDocuments(data, { ...this.state.documents, [householdId]: documents });
+  }
+
+  /** The account is not in it any more: its lists and stores go from the device. A page closed meanwhile does it later. */
+  private async forgetHousehold(householdId: string): Promise<void> {
+    const { data, documents } = this.state;
+    if (data !== null) {
+      await Promise.all((documents[householdId] ?? []).map(({ id }) => data.forget(id)));
+      const left = Object.fromEntries(Object.entries(this.state.documents).filter(([id]) => id !== householdId));
+      this.publishDocuments(data, left);
+    }
+  }
+
+  private publishDocuments(data: DeviceData, documents: HouseholdDocuments): void {
+    if (data === this.state.data && data.owner !== null) {
+      writeDocuments(data.owner, documents);
+      this.publish({ documents });
+    }
   }
 
   /** Takes over the name of a household, and the role in it, of the account that is signed in. */
@@ -646,6 +841,9 @@ export class AccountSession {
     }
     if (sameJson(next.household, this.state.household)) {
       next.household = this.state.household;
+    }
+    if (sameJson(next.documents, this.state.documents)) {
+      next.documents = this.state.documents;
     }
     const keys = Object.keys(next) as (keyof AccountState)[];
     if (keys.every((key) => next[key] === this.state[key])) {

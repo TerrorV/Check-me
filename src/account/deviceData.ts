@@ -3,7 +3,6 @@ import { ownedName } from '../deviceOwner';
 import { LiveUpdates } from '../store/LiveUpdates';
 import { openLocalDb } from '../store/localDb';
 import { SyncedListStore } from '../store/SyncedListStore';
-import type { ListStore } from '../store/types';
 import { createStoresApi } from '../stores/api';
 import { openStoresDb } from '../stores/storesDb';
 import { SyncedStores } from '../stores/SyncedStores';
@@ -14,7 +13,7 @@ import { countUnsent, listsDatabase, storesDatabase } from './deviceStorage';
 export interface DeviceData {
   /** Account ID, or null for the device's own. */
   readonly owner: string | null;
-  readonly store: ListStore;
+  readonly store: SyncedListStore;
   readonly stores: SyncedStores | undefined;
   /** Changes the server does not have yet. */
   unsent(): Promise<number>;
@@ -22,6 +21,8 @@ export interface DeviceData {
   isOnlyHere(id: string): boolean;
   /** Tries to send what is unsent. */
   sync(): Promise<void>;
+  /** Drops a list or a store, unsent changes included: nobody here may open it any more. */
+  forget(id: string): Promise<void>;
   /** Stops at once, without waiting for calls in progress; what they answer is not kept. */
   close(): void;
 }
@@ -33,13 +34,14 @@ export function openDeviceData(baseUrl: string, owner: string | null, fetchImpl:
   const store = new SyncedListStore({
     api: createCheckmeApi(baseUrl, fetchImpl),
     db: openLocalDb(ownedName(listsDatabase, owner)),
+    signedOut: owner === null,
   });
   // The open list's event stream tells the store when another browser changed it (PLAN.md D6).
   const live = new LiveUpdates({ target: store, baseUrl });
   live.start();
   // Shops with their sections (PLAN.md D16). Here and not in their screens, so that unsent changes go out on every start.
   const stores = __FEATURE_STORES__
-    ? new SyncedStores({ api: createStoresApi(baseUrl, fetchImpl), db: openStoresDb(ownedName(storesDatabase, owner)) })
+    ? new SyncedStores({ api: createStoresApi(baseUrl, fetchImpl), db: openStoresDb(ownedName(storesDatabase, owner)), signedOut: owner === null })
     : undefined;
 
   return {
@@ -52,6 +54,9 @@ export function openDeviceData(baseUrl: string, owner: string | null, fetchImpl:
     isOnlyHere: (id) => store.isOnlyHere(id) || (stores?.getStores()?.some((x) => x.id === id && x.onlyHere) ?? false),
     sync: async () => {
       await Promise.all([store.sync(), stores?.refresh()]);
+    },
+    forget: async (id) => {
+      await Promise.all([store.forget(id), stores?.drop(id)]);
     },
     close: () => {
       live.stop();

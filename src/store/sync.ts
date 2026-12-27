@@ -1,5 +1,5 @@
 // What the synced documents (lists, stores) share: when a sync pass runs, and how an outbox is sent.
-import type { ApiFailure, ApiResult } from '../api/client';
+import { isRefusedByGateway, type ApiFailure, type ApiResult } from '../api/client';
 
 export interface RetryOptions {
   /** First retry delay; doubles per failed pass. */
@@ -227,7 +227,7 @@ export async function sendOutbox<Op, Result>(options: {
       results.push(...sent.value.results);
       continue;
     }
-    if (sent.status === 404 && onUnknown !== undefined) {
+    if (sent.status === 404 && !isRefusedByGateway(sent) && onUnknown !== undefined) {
       const solved = await onUnknown();
       onUnknown = undefined;
       if (solved.ok) {

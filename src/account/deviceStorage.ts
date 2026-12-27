@@ -2,15 +2,17 @@
 // an account carries its ID in the name (deviceOwner.ts): the databases, and the keys in localStorage.
 import { brand } from '../brand';
 import { ownedName } from '../deviceOwner';
-import { openLocalDb } from '../store/localDb';
+import { openLocalDb, type OutboxRecord } from '../store/localDb';
+import { withOutbox, type KnownList } from '../store/SyncedListStore';
 import { openStoresDb } from '../stores/storesDb';
-import { isMe, type Me } from './api';
+import { isDocuments, isMe, type HouseholdDocument, type Me } from './api';
 
 /** Who is signed in on this device, as last heard, so that the app also starts offline. Other tabs watch it. */
 export const accountKey = 'checkme.account';
 /** Accounts whose data is being removed; what a closed page left undone is finished at the next start. */
 const removalsKey = 'checkme.accountRemovals';
 const householdKey = 'checkme.household';
+const documentsKey = 'checkme.documents';
 /** Where the user was when they left to sign in. For this tab only, and gone once they are back. */
 const returnKey = 'checkme.signInReturn';
 /** An invitation that was opened and not answered yet; for this tab only, so that it outlives signing in and a reload. */
@@ -61,6 +63,20 @@ export function writeHousehold(accountId: string, householdId: string): void {
   write(local, ownedName(householdKey, accountId), householdId);
 }
 
+/** The lists and stores of each household, by its ID, as last heard. */
+export type HouseholdDocuments = Readonly<Record<string, readonly HouseholdDocument[]>>;
+
+export function readDocuments(accountId: string): HouseholdDocuments {
+  const value = readJson(local, ownedName(documentsKey, accountId));
+  return typeof value === 'object' && value !== null
+    ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, readonly HouseholdDocument[]] => isDocuments(entry[1])))
+    : {};
+}
+
+export function writeDocuments(accountId: string, documents: HouseholdDocuments): void {
+  write(local, ownedName(documentsKey, accountId), documents);
+}
+
 /** Notes the page (location hash) to show again after signing in; empty for none. */
 export function writeReturn(hash: string): void {
   write(session, returnKey, hash);
@@ -80,6 +96,24 @@ export function readInvitation(): string | null {
 
 export function writeInvitation(token: string | null): void {
   write(session, invitationKey, token);
+}
+
+export interface DeviceList extends KnownList {
+  /** Changes the server does not have yet. */
+  readonly unsent: readonly OutboxRecord[];
+}
+
+/** The lists this device has from before anyone signed in. */
+export async function readDeviceLists(): Promise<readonly DeviceList[]> {
+  const db = await openLocalDb(listsDatabase);
+  const { lists, outbox } = await db.load();
+  db.close();
+  return lists.map((list) => ({
+    id: list.id,
+    items: withOutbox(list, outbox).items,
+    onlyHere: list.needsCreate,
+    unsent: outbox.filter((record) => record.listId === list.id),
+  }));
 }
 
 /** Changes of an account that the server does not have yet, those of other tabs included. */

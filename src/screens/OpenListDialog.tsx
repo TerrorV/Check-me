@@ -16,6 +16,8 @@ import { QrCode } from './QrCode';
 interface OpenListDialogProps {
   /** Share link of the open list, shown so it can be copied, and as a QR code for another phone. */
   readonly currentLink: string | null;
+  /** Who can open that link, where it is not simply everyone who has it. */
+  readonly linkNote?: string;
   readonly onOpen: (listId: string) => void;
   /** A store's code was scanned instead of a list's; absent where the app has no stores. */
   readonly onOpenStore?: (storeId: string) => void;
@@ -24,7 +26,7 @@ interface OpenListDialogProps {
   readonly onClose: () => void;
 }
 
-export function OpenListDialog({ currentLink, onOpen, onOpenStore, onInvitation, onClose }: OpenListDialogProps) {
+export function OpenListDialog({ currentLink, linkNote, onOpen, onOpenStore, onInvitation, onClose }: OpenListDialogProps) {
   const { t } = useTexts();
   const [ref, setRef] = useState('');
   const [error, setError] = useState(false);
@@ -56,6 +58,11 @@ export function OpenListDialog({ currentLink, onOpen, onOpenStore, onInvitation,
                 <DialogContentText sx={{ mb: 2, wordBreak: 'break-all' }}>
                   {t('openList.share')} <span data-testid="share-link">{currentLink}</span>
                 </DialogContentText>
+                {linkNote !== undefined && (
+                  <DialogContentText variant="body2" sx={{ mb: 2, overflowWrap: 'anywhere' }}>
+                    {linkNote}
+                  </DialogContentText>
+                )}
                 <QrCode text={currentLink} label={t('openList.qr')} />
                 <DialogContentText variant="body2" sx={{ mt: 1, mb: 2, textAlign: 'center' }}>
                   {t('openList.qrHint')}

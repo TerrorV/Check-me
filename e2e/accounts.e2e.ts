@@ -3,8 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { button, call, createHousehold, menu, openPage, origin, person, signIn, storage, throughProvider } from './accountPages.ts';
 import { textProblems } from './textProblems.ts';
 
-// CM-097: signing in and out against the real gateway with test sign-in (scripts/e2e.sh). The app cannot make lists of
-// a household yet (CM-099), so the tests register them with the calls of accounts-v1.md.
+// CM-097: signing in and out against the real gateway with test sign-in (scripts/e2e.sh). The lists of a
+// household are registered with the calls of accounts-v1.md; making them in the app is documents.e2e.ts.
 
 test.use({ baseURL: origin });
 
@@ -33,7 +33,7 @@ async function openHouseholdList(page: Page, householdId: string): Promise<strin
 }
 
 async function goToList(page: Page, listId: string): Promise<void> {
-  await expect(page).toHaveURL(/#\/l\//);
+  await expect(page).toHaveURL(/#\/(l\/|lists$)/);
   await page.evaluate((id) => (window.location.hash = `#/l/${id}`), listId);
 }
 
