@@ -4,7 +4,6 @@ export const texts = {
   'stores.opening': 'Opening stores',
   'stores.leave': 'Back to the shopping list',
   'stores.back': 'Back to the stores',
-  'stores.close': 'Close',
 
   'stores.none': 'No stores yet. Make one, or open the link of a store someone shares with you.',
   'stores.known': 'Stores on this device',
@@ -32,9 +31,6 @@ export const texts = {
   'stores.share.onlyHere': 'The link works for others once this device has been online.',
   'stores.share.qr': 'QR code with the link to this store',
   'stores.share.qrHint': 'Scan the code with another phone to open this store there.',
-  'stores.share.copy': 'Copy link',
-  'stores.share.copied': 'Link copied.',
-  'stores.share.send': 'Send link',
 
   'stores.forget': 'Forget store',
   'stores.forget.title': 'Forget “{name}” on this device?',

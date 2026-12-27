@@ -7,6 +7,7 @@ import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
 import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
+import { parseInvitation } from '../account/route';
 import { useTexts } from '../i18n/context';
 import { parseListRef } from '../routing/shareLink';
 import { ScanToOpen } from '../scan/ScanToOpen';
@@ -18,10 +19,12 @@ interface OpenListDialogProps {
   readonly onOpen: (listId: string) => void;
   /** A store's code was scanned instead of a list's; absent where the app has no stores. */
   readonly onOpenStore?: (storeId: string) => void;
+  /** An invitation to a household was scanned or entered; gets its token. Absent where the app has no accounts. */
+  readonly onInvitation?: (token: string) => void;
   readonly onClose: () => void;
 }
 
-export function OpenListDialog({ currentLink, onOpen, onOpenStore, onClose }: OpenListDialogProps) {
+export function OpenListDialog({ currentLink, onOpen, onOpenStore, onInvitation, onClose }: OpenListDialogProps) {
   const { t } = useTexts();
   const [ref, setRef] = useState('');
   const [error, setError] = useState(false);
@@ -29,6 +32,11 @@ export function OpenListDialog({ currentLink, onOpen, onOpenStore, onClose }: Op
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
+    const invitation = parseInvitation(ref);
+    if (invitation !== null && onInvitation !== undefined) {
+      onInvitation(invitation);
+      return;
+    }
     const listId = parseListRef(ref);
     if (listId === null) {
       setError(true);
@@ -84,7 +92,13 @@ export function OpenListDialog({ currentLink, onOpen, onOpenStore, onClose }: Op
         </form>
       </Dialog>
       {__FEATURE_SCAN__ && scanning && (
-        <ScanToOpen expected="list" onOpenList={onOpen} onOpenStore={onOpenStore} onClose={() => setScanning(false)} />
+        <ScanToOpen
+          expected="list"
+          onOpenList={onOpen}
+          onOpenStore={onOpenStore}
+          onInvitation={onInvitation}
+          onClose={() => setScanning(false)}
+        />
       )}
     </>
   );

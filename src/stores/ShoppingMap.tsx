@@ -278,7 +278,7 @@ export function ShoppingMap({ map, sections, groups, rowsOf, notice }: ShoppingM
             )}
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setOpened(null)}>{t('stores.close')}</Button>
+            <Button onClick={() => setOpened(null)}>{t('common.close')}</Button>
           </DialogActions>
         </Dialog>
       )}

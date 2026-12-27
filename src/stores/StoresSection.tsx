@@ -118,10 +118,12 @@ interface StoresSectionProps {
   readonly onLeave: () => void;
   /** A list's code was scanned where a store's was expected. */
   readonly onScannedList: (listId: string) => void;
+  /** An invitation to a household was scanned; gets its token. Without it the app has no accounts. */
+  readonly onInvitation: ((token: string) => void) | undefined;
 }
 
 /** The stores (PLAN.md D16): the ones this device knows, one store with its sections, and its map. */
-export function StoresSection({ page, stores, onLeave, onScannedList }: StoresSectionProps) {
+export function StoresSection({ page, stores, onLeave, onScannedList, onInvitation }: StoresSectionProps) {
   const { t } = useTexts();
   const storeId = page.kind === 'overview' ? null : page.id;
   useShown(stores, storeId ?? 'all');
@@ -155,7 +157,7 @@ export function StoresSection({ page, stores, onLeave, onScannedList }: StoresSe
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
         {views !== null && storeId === null ? (
-          <StoresOverview stores={stores} views={views} onScannedList={onScannedList} />
+          <StoresOverview stores={stores} views={views} onScannedList={onScannedList} onInvitation={onInvitation} />
         ) : store === undefined || store.state === 'loading' ? (
           <Opening />
         ) : store.state !== 'ready' ? (

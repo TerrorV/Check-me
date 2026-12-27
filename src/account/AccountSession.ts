@@ -1,5 +1,19 @@
 import { setDeviceOwner } from '../deviceOwner';
-import { signInUrl, type AccountFailure, type AccountResult, type AccountsApi, type FetchImpl, type Household, type Me, type Provider } from './api';
+import {
+  signInUrl,
+  type AccountFailure,
+  type AccountResult,
+  type AccountsApi,
+  type FetchImpl,
+  type Household,
+  type Invitation,
+  type InvitationPreview,
+  type Me,
+  type NewInvitation,
+  type Party,
+  type Provider,
+  type Role,
+} from './api';
 import type { DeviceData, OpenDeviceData } from './deviceData';
 import {
   accountKey,
@@ -9,12 +23,15 @@ import {
   markForRemoval,
   readAccount,
   readHousehold,
+  readInvitation,
   takeReturn,
   writeAccount,
   writeHousehold,
+  writeInvitation,
   writeReturn,
   unmarkForRemoval,
 } from './deviceStorage';
+import { invitationFromHash } from './route';
 
 /**
  * `unknown`: the server has not answered yet. `off`: it has no accounts. `ended`: someone was signed in on this
@@ -36,6 +53,8 @@ export interface AccountState {
   readonly signInProblem: 'cancelled' | 'failed' | null;
   /** Someone else signed in after a session ended: what the one before had not sent yet, and still waits here. */
   readonly leftBehind: { readonly name: string; readonly count: number } | null;
+  /** The token of an invitation that was opened and waits for an answer. */
+  readonly invitation: string | null;
 }
 
 /** What deleting the account does to its households, by name. */
@@ -77,6 +96,18 @@ function setHash(hash: string): void {
   window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
 }
 
+/** Takes the token of an invitation out of the address, before anything else sees it, and puts `hash` there instead. */
+function takeInvitation(hash = ''): string | null {
+  const token = invitationFromHash(window.location.hash);
+  if (token !== null) {
+    setHash(hash);
+    writeInvitation(token);
+  }
+  return token;
+}
+
+const noAnswer: AccountFailure = { ok: false, status: 0 };
+
 /**
  * Who is signed in (PLAN.md D21, accounts-v1.md), and whose data the app shows. Each account has its own databases on
  * the device, so switching the person switches everything on screen, and signing out removes that person's data only.
@@ -111,6 +142,7 @@ export class AccountSession {
       data: null,
       signInProblem: takeSignInProblem(),
       leftBehind: null,
+      invitation: takeInvitation() ?? readInvitation(),
     };
     if (this.returning === null && !hasRemovals()) {
       this.state = { ...this.state, data: this.open(me?.id ?? null) };
@@ -128,6 +160,7 @@ export class AccountSession {
 
   /** Asks the server who is signed in, and follows other tabs, the connection and the user coming back to the page. */
   async start(): Promise<void> {
+    window.addEventListener('hashchange', this.onHashChange);
     window.addEventListener('storage', this.onStorage);
     window.addEventListener('online', this.onReturn);
     document.addEventListener('visibilitychange', this.onReturn);
@@ -162,6 +195,7 @@ export class AccountSession {
   /** Stops following and closes the data; for tests. */
   stop(): void {
     this.epoch += 1;
+    window.removeEventListener('hashchange', this.onHashChange);
     window.removeEventListener('storage', this.onStorage);
     window.removeEventListener('online', this.onReturn);
     document.removeEventListener('visibilitychange', this.onReturn);
@@ -217,6 +251,87 @@ export class AccountSession {
       writeHousehold(me.id, id);
       this.publish({ household: this.chosenHousehold(me) });
     }
+  }
+
+  /** The household with its members, as the server has it now. */
+  loadHousehold(id: string): Promise<AccountResult<Party>> {
+    return this.ask(
+      this.options.api.party(id),
+      (party) => this.keepParty(party),
+      (failure) => {
+        if (failure.code === 'not_found') {
+          this.dropParty(id); // removed by an owner, or the household is gone
+        }
+      },
+    );
+  }
+
+  setRole(id: string, accountId: string, role: Role): Promise<AccountResult<Party>> {
+    return this.ask(this.options.api.setRole(id, accountId, role), (party) => this.keepParty(party));
+  }
+
+  removeMember(id: string, accountId: string): Promise<AccountResult<null>> {
+    return this.ask(this.options.api.removeMember(id, accountId));
+  }
+
+  async leaveHousehold(id: string): Promise<AccountFailure | null> {
+    const { me } = this.state;
+    if (me === null) {
+      return noAnswer;
+    }
+    const result = await this.ask(this.options.api.removeMember(id, me.id), () => this.dropParty(id));
+    if (!result.ok && result.code === 'not_found') {
+      this.dropParty(id); // out of it already, such as when an earlier answer got lost
+      return null;
+    }
+    return result.ok ? null : result;
+  }
+
+  /** The answer has the token; the server does not show it again. */
+  invite(id: string): Promise<AccountResult<NewInvitation>> {
+    return this.ask(this.options.api.invite(id));
+  }
+
+  invitations(id: string): Promise<AccountResult<readonly Invitation[]>> {
+    return this.ask(this.options.api.invitations(id));
+  }
+
+  withdraw(id: string, invitationId: string): Promise<AccountResult<null>> {
+    return this.ask(this.options.api.withdraw(id, invitationId));
+  }
+
+  /** An invitation was scanned or entered. */
+  openInvitation(token: string): void {
+    writeInvitation(token);
+    this.publish({ invitation: token });
+  }
+
+  dismissInvitation(): void {
+    writeInvitation(null);
+    this.publish({ invitation: null });
+  }
+
+  /** Which household the open invitation is for, and who invites. */
+  lookAtInvitation(): Promise<AccountResult<InvitationPreview>> {
+    return this.ask(this.options.api.look(this.state.invitation ?? ''));
+  }
+
+  /** Joins the household of the open invitation and switches to it. */
+  async acceptInvitation(): Promise<AccountFailure | null> {
+    const { me, invitation } = this.state;
+    if (me === null || invitation === null) {
+      return noAnswer;
+    }
+    // The one who joins is the one on screen, not someone who signed in meanwhile.
+    if ((await this.askWho()) !== me.id) {
+      return noAnswer;
+    }
+    const result = await this.ask(this.options.api.accept(invitation), (party) => {
+      writeHousehold(me.id, party.id);
+      this.keepParty(party);
+      this.dismissInvitation();
+    });
+    return result.ok ? null : result;
   }
 
   /** Asks the server, so that the warning before deleting the account is right. */
@@ -281,6 +396,14 @@ export class AccountSession {
     if (document.visibilityState === 'visible') {
       this.followStorage(); // a page that slept has not heard what other tabs did
       void this.check();
+    }
+  };
+
+  /** An invitation was opened in a page that is there already: the page stays as it is. */
+  private readonly onHashChange = (event: HashChangeEvent): void => {
+    const token = takeInvitation(new URL(event.oldURL).hash);
+    if (token !== null) {
+      this.publish({ invitation: token });
     }
   };
 
@@ -388,6 +511,25 @@ export class AccountSession {
     this.publish({ status: this.state.me === null ? 'signedOut' : 'ended' });
   }
 
+  /** Waits for an answer to the account that is signed in now. One that comes after the person changed changes nothing. */
+  private async ask<T>(
+    call: Promise<AccountResult<T>>,
+    onOk?: (value: T) => void,
+    onFailure?: (failure: AccountFailure) => void,
+  ): Promise<AccountResult<T>> {
+    const epoch = this.epoch;
+    const result = await call;
+    if (epoch === this.epoch) {
+      if (result.ok) {
+        onOk?.(result.value);
+      } else {
+        this.failureOf(result);
+        onFailure?.(result);
+      }
+    }
+    return result;
+  }
+
   private failureOf(result: AccountResult<unknown>): AccountFailure | null {
     if (result.ok) {
       return null;
@@ -468,6 +610,24 @@ export class AccountSession {
       writeAccount(me);
     }
     this.publish({ status: 'signedIn', me, household: this.chosenHousehold(me) });
+  }
+
+  /** Takes over the name of a household, and the role in it, of the account that is signed in. */
+  private keepParty({ id, name, members }: Party): void {
+    const { me } = this.state;
+    if (me !== null) {
+      const household: Household = { id, name, role: members.find((member) => member.accountId === me.id)?.role ?? 'member' };
+      const isKnown = me.parties.some((party) => party.id === id);
+      const parties = isKnown ? me.parties.map((party) => (party.id === id ? household : party)) : [...me.parties, household];
+      this.keep({ ...me, parties });
+    }
+  }
+
+  private dropParty(id: string): void {
+    const { me } = this.state;
+    if (me !== null) {
+      this.keep({ ...me, parties: me.parties.filter((party) => party.id !== id) });
+    }
   }
 
   private chosenHousehold(me: Me | null): Household | null {

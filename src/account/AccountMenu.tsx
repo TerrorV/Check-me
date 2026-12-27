@@ -11,6 +11,7 @@ import AddHomeRounded from '@mui/icons-material/AddHomeRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import DeleteForeverRounded from '@mui/icons-material/DeleteForeverRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
+import GroupRounded from '@mui/icons-material/GroupRounded';
 import LoginRounded from '@mui/icons-material/LoginRounded';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
 import { useTexts } from '../i18n/context';
@@ -20,6 +21,7 @@ import type { AccountSession } from './AccountSession';
 import { maxAccountNameLength, type AccountFailure } from './api';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { describeAccountFailure } from './failures';
+import { householdHash } from './route';
 import { SignInDialog } from './SignInDialog';
 import { SignOutDialog } from './SignOutDialog';
 import { useAccount } from './useAccount';
@@ -91,6 +93,14 @@ export function AccountMenu({ account }: { readonly account: AccountSession }) {
               </MenuItem>
             ))}
             {status === 'signedIn' && [
+              household !== null && (
+                <MenuItem key="members" onClick={() => (window.location.hash = householdHash)}>
+                  <ListItemIcon>
+                    <GroupRounded />
+                  </ListItemIcon>
+                  <ListItemText primary={t('account.members')} />
+                </MenuItem>
+              ),
               <MenuItem key="household" onClick={() => choose('household')}>
                 <ListItemIcon>
                   <AddHomeRounded />

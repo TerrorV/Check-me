@@ -14,10 +14,12 @@ interface OpenStoreDialogProps {
   readonly onOpen: (storeId: string) => void;
   /** A list's code was scanned instead of a store's. */
   readonly onOpenList: (listId: string) => void;
+  /** An invitation to a household was scanned; gets its token. */
+  readonly onInvitation: ((token: string) => void) | undefined;
   readonly onClose: () => void;
 }
 
-export function OpenStoreDialog({ onOpen, onOpenList, onClose }: OpenStoreDialogProps) {
+export function OpenStoreDialog({ onOpen, onOpenList, onInvitation, onClose }: OpenStoreDialogProps) {
   const { t } = useTexts();
   const [ref, setRef] = useState('');
   const [error, setError] = useState(false);
@@ -68,7 +70,19 @@ export function OpenStoreDialog({ onOpen, onOpenList, onClose }: OpenStoreDialog
         </form>
       </Dialog>
       {__FEATURE_SCAN__ && scanning && (
-        <ScanToOpen expected="store" onOpenList={onOpenList} onOpenStore={onOpen} onClose={() => setScanning(false)} />
+        <ScanToOpen
+          expected="store"
+          onOpenList={onOpenList}
+          onOpenStore={onOpen}
+          onInvitation={
+            onInvitation &&
+            ((token) => {
+              onClose();
+              onInvitation(token);
+            })
+          }
+          onClose={() => setScanning(false)}
+        />
       )}
     </>
   );

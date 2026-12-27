@@ -23,10 +23,32 @@ export interface Me {
   readonly parties: readonly Household[];
 }
 
+export interface Member {
+  readonly accountId: string;
+  readonly displayName: string;
+  readonly role: Role;
+}
+
 export interface Party {
   readonly id: string;
   readonly name: string;
-  readonly members: readonly { readonly accountId: string; readonly displayName: string; readonly role: Role }[];
+  readonly members: readonly Member[];
+}
+
+export interface Invitation {
+  readonly id: string;
+  readonly expiresAt: string;
+  readonly usesLeft: number;
+}
+
+/** Only the answer that makes an invitation has its token. */
+export interface NewInvitation extends Invitation {
+  readonly token: string;
+}
+
+export interface InvitationPreview {
+  readonly partyName: string;
+  readonly invitedBy: string;
 }
 
 export interface AccountFailure {
@@ -52,6 +74,14 @@ export interface AccountsApi {
   rename(displayName: string): Promise<AccountResult<Me>>;
   createParty(id: string, name: string): Promise<AccountResult<Party>>;
   party(id: string): Promise<AccountResult<Party>>;
+  setRole(partyId: string, accountId: string, role: Role): Promise<AccountResult<Party>>;
+  removeMember(partyId: string, accountId: string): Promise<AccountResult<null>>;
+  invite(partyId: string): Promise<AccountResult<NewInvitation>>;
+  invitations(partyId: string): Promise<AccountResult<readonly Invitation[]>>;
+  withdraw(partyId: string, invitationId: string): Promise<AccountResult<null>>;
+  /** What an invitation is for. */
+  look(token: string): Promise<AccountResult<InvitationPreview>>;
+  accept(token: string): Promise<AccountResult<Party>>;
   signOut(): Promise<AccountResult<null>>;
   deleteMe(): Promise<AccountResult<null>>;
 }
@@ -80,7 +110,37 @@ export function isMe(value: unknown): value is Me {
 }
 
 function isParty(value: unknown): value is Party {
-  return isNamed(value) && Array.isArray((value as { members?: unknown }).members);
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { members } = value;
+  return (
+    isNamed(value) &&
+    Array.isArray(members) &&
+    members.every((x) => isRecord(x) && typeof x.accountId === 'string' && typeof x.displayName === 'string' && typeof x.role === 'string')
+  );
+}
+
+function isInvitation(value: unknown): value is Invitation {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.usesLeft === 'number' &&
+    typeof value.expiresAt === 'string' &&
+    !Number.isNaN(Date.parse(value.expiresAt))
+  );
+}
+
+function isInvitations(value: unknown): value is readonly Invitation[] {
+  return Array.isArray(value) && value.every(isInvitation);
+}
+
+function isNewInvitation(value: unknown): value is NewInvitation {
+  return isInvitation(value) && typeof (value as { readonly token?: unknown }).token === 'string';
+}
+
+function isPreview(value: unknown): value is InvitationPreview {
+  return isRecord(value) && typeof value.partyName === 'string' && typeof value.invitedBy === 'string';
 }
 
 function isProviders(value: unknown): value is readonly Provider[] {
@@ -138,6 +198,9 @@ export function createAccountsApi(
     return isValue(value) ? { ok: true, value } : noAnswer;
   };
 
+  const partyPath = (id: string, rest = ''): string => `/parties/${encodeURIComponent(id)}${rest}`;
+  const memberPath = (id: string, accountId: string): string => partyPath(id, `/members/${encodeURIComponent(accountId)}`);
+
   /** For calls that answer `204`. Any other 2xx is not the gateway's answer. */
   const run = async (method: string, path: string, body?: unknown): Promise<AccountResult<null>> => {
     const response = await send(method, path, body);
@@ -166,7 +229,14 @@ export function createAccountsApi(
     me: () => call('GET', '/me', isMe),
     rename: (displayName) => call('PATCH', '/me', isMe, { displayName }),
     createParty: (id, name) => call('POST', '/parties', isParty, { id, name }),
-    party: (id) => call('GET', `/parties/${encodeURIComponent(id)}`, isParty),
+    party: (id) => call('GET', partyPath(id), isParty),
+    setRole: (id, accountId, role) => call('PATCH', memberPath(id, accountId), isParty, { role }),
+    removeMember: (id, accountId) => run('DELETE', memberPath(id, accountId)),
+    invite: (id) => call('POST', partyPath(id, '/invitations'), isNewInvitation),
+    invitations: (id) => call('GET', partyPath(id, '/invitations'), isInvitations),
+    withdraw: (id, invitationId) => run('DELETE', partyPath(id, `/invitations/${encodeURIComponent(invitationId)}`)),
+    look: (token) => call('POST', '/invitations/look', isPreview, { token }),
+    accept: (token) => call('POST', '/invitations/accept', isParty, { token }),
     signOut: () => run('POST', '/signout', {}),
     deleteMe: () => run('DELETE', '/me'),
   };

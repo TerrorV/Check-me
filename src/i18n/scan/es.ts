@@ -50,6 +50,7 @@ export const texts = {
   'scan.qrTitle': 'Escanea un código QR',
   'scan.qrAim': 'Apunta con la cámara al código QR de una lista.',
   'scan.qrNoList': 'En ese código no hay ninguna lista. El otro móvil muestra el código QR de su lista en «Abrir lista».',
+  'scan.qrInvitation': 'O en la aplicación: «Abrir lista» y después «Escanear un código».',
   'scan.qrProblem.insecure':
     'La cámara solo funciona con HTTPS. Abre esta página en su dirección https://, o cierra el escáner y escribe el enlace.',
   'scan.qrProblem.unsupported': 'Este navegador no puede usar la cámara. Cierra el escáner y escribe el enlace.',

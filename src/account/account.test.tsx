@@ -1,93 +1,26 @@
 // Signing in and out, the account menu, and what happens to the data on the device (CM-097), in the whole app with the
 // real stores on IndexedDB. A "page load" is a new session on the same browser storage, as after coming back from the
 // provider or after a reload.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { languageKey, type Language } from '../i18n/languages';
 import { lastListKey } from '../routing/lastList';
 import { rememberBarcode } from '../scan/knownBarcodes';
-import { FakeGateway } from '../test/fakeAccounts';
-import { AccountApp } from './AccountApp';
-import { AccountSession } from './AccountSession';
-import { createAccountsApi } from './api';
-import { openDeviceData, type DeviceData } from './deviceData';
+import { button, choose, confirm, freshBrowserPerTest, gateway, item, openMenu, openPage, signInAs, user } from '../test/accountPages';
+import type { AccountSession } from './AccountSession';
 import { accountKey } from './deviceStorage';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
 
 const storeId = '9b2f3c1e-6d4a-4e8b-9f10-2a3b4c5d6e7f';
 
-let gateway: FakeGateway;
-const pages: { readonly close: () => void }[] = [];
-
-/** Opens the app in this browser. `hash` null: the address stays what it is. */
-function openPage(hash: string | null = null, options: { readonly answerWithinMs?: number } = {}) {
-  if (hash !== null) {
-    window.history.replaceState(null, '', `/${hash}`);
-  }
-  const data: DeviceData[] = [];
-  const goTo = vi.fn();
-  const account = new AccountSession({
-    api: createAccountsApi(gateway.checkme.baseUrl, gateway.fetch),
-    openData: (owner, fetchImpl) => {
-      const opened = openDeviceData(gateway.checkme.baseUrl, owner, fetchImpl);
-      data.push(opened);
-      return opened;
-    },
-    fetchImpl: gateway.fetch,
-    goTo,
-    ...options,
-  });
-  const started = account.start();
-  const view = render(<AccountApp account={account} />);
-  const page = {
-    account,
-    goTo,
-    started,
-    data,
-    close: () => {
-      view.unmount();
-      account.stop();
-    },
-  };
-  pages.push(page);
-  return page;
-}
-
-/** Leaves for the provider, signs in there under this name, and comes back. */
-async function signInAs(name: string, page = openPage('')) {
-  await page.started;
-  page.account.signIn('test');
-  page.close();
-  gateway.signIn(name);
-  window.history.replaceState(null, '', '/');
-  const next = openPage();
-  await next.started;
-  return next;
-}
-
-const user = userEvent.setup();
-const button = (name: string) => screen.findByRole('button', { name });
-const item = (name: string) => screen.findByRole('checkbox', { name });
 const nothingLeft = () => waitFor(() => expect(screen.getByText('Nothing left to get.')).toBeInTheDocument());
-/** Confirms a dialog, once it lets one. */
-const confirm = async (name: string) => {
-  const found = await button(name);
-  await waitFor(() => expect(found).toBeEnabled());
-  await user.click(found);
-};
 /** Opens the household's list, once the app has opened one of its own, and waits for an item. */
 const openList = async (name: string) => {
   await waitFor(() => expect(window.location.hash).toMatch(/^#\/l\//));
   window.location.hash = `#/l/${listId}`;
   await item(name);
 };
-const openMenu = async () => {
-  await user.click(await button('Account'));
-  return screen.findByRole('menu', { name: 'Account' });
-};
-const choose = async (name: string) => user.click(within(await openMenu()).getByRole('menuitem', { name }));
 const add = async (name: string) => user.type(await screen.findByLabelText('Add or search'), `${name}{Enter}`);
 const serverNames = () => gateway.checkme.items(listId).map((x) => x.name);
 const unsent = (page: { readonly account: AccountSession }) => page.account.unsent();
@@ -121,22 +54,7 @@ async function browserStorage(): Promise<string> {
   return JSON.stringify([databases, { ...localStorage }, { ...sessionStorage }]);
 }
 
-beforeEach(() => {
-  gateway = new FakeGateway();
-  vi.spyOn(console, 'warn').mockImplementation(() => {}); // the stores log every refused call
-});
-
-afterEach(async () => {
-  pages.splice(0).forEach((page) => page.close());
-  vi.restoreAllMocks();
-  for (const { name = '' } of await indexedDB.databases()) {
-    await new Promise((resolve) => {
-      const request = indexedDB.deleteDatabase(name);
-      request.onsuccess = resolve;
-      request.onblocked = resolve;
-    });
-  }
-});
+freshBrowserPerTest();
 
 describe('without accounts', () => {
   it.each(['missing', 'page'] as const)('shows nothing of them (%s)', async (accounts) => {

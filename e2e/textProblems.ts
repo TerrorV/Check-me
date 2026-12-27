@@ -19,6 +19,19 @@ export function textProblems(page: Page): Promise<string[]> {
       texts.push({ text, parent, boxes: [...range.getClientRects()] });
     }
 
+    /** The part of a text's box that is not scrolled out of sight. */
+    const inSight = (box: DOMRect, parent: Element): { left: number; right: number; top: number; bottom: number } => {
+      let { top, bottom } = box;
+      for (let around: Element | null = parent; around !== null; around = around.parentElement) {
+        if (['auto', 'scroll'].includes(getComputedStyle(around).overflowY)) {
+          const frame = around.getBoundingClientRect();
+          top = Math.max(top, frame.top);
+          bottom = Math.min(bottom, frame.bottom);
+        }
+      }
+      return { left: box.left, right: box.right, top, bottom };
+    };
+
     const problems: string[] = [];
     for (const { text, parent, boxes } of texts) {
       for (let around: Element | null = parent; around !== null; around = around.parentElement) {
@@ -30,8 +43,9 @@ export function textProblems(page: Page): Promise<string[]> {
         }
       }
     }
-    texts.forEach((one, i) => {
-      for (const other of texts.slice(i + 1)) {
+    const seen = texts.map(({ text, parent, boxes }) => ({ text, boxes: boxes.map((box) => inSight(box, parent)) }));
+    seen.forEach((one, i) => {
+      for (const other of seen.slice(i + 1)) {
         const over = one.boxes.some((a) =>
           other.boxes.some(
             (b) =>

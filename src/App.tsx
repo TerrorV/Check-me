@@ -16,7 +16,11 @@ import PlaylistAddRounded from '@mui/icons-material/PlaylistAddRounded';
 import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
 import { AccountMenu } from './account/AccountMenu';
 import type { AccountSession } from './account/AccountSession';
+import { HouseholdSection } from './account/HouseholdSection';
+import { JoinDialog } from './account/JoinDialog';
+import { isHouseholdHash } from './account/route';
 import { SessionNotice } from './account/SessionNotice';
+import { useAccountIfAny } from './account/useAccount';
 import { brand } from './brand';
 import { useTexts } from './i18n/context';
 import { LanguageMenu } from './i18n/LanguageMenu';
@@ -55,8 +59,8 @@ function useLocationHash(): string {
 
 /**
  * The location hash `#/l/{id}` names the open list. Without one, the last list is opened,
- * or a new list is created, and the hash is set to match. While an inventory or stores page is shown
- * (`active` false) no list is opened or created.
+ * or a new list is created, and the hash is set to match. While another page is shown (`active` false) no list is
+ * opened or created.
  */
 function useListFromLocation(store: ListStore, active: boolean): void {
   const started = useRef(false);
@@ -86,9 +90,10 @@ function useListFromLocation(store: ListStore, active: boolean): void {
       started.current = true;
       if (!follow()) {
         const last = readLastListId();
+        const { hash } = window.location;
         void (last === null ? store.create() : store.open(last)).then((list) => {
-          // Someone may have signed in or out meanwhile: the address then belongs to their list.
-          if (mounted.current) {
+          // Someone may have signed in or out meanwhile, or gone to another page: the address is no longer ours then.
+          if (mounted.current && window.location.hash === hash) {
             window.history.replaceState(null, '', listHash(list.id));
           }
         });
@@ -133,7 +138,17 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
   // Without a feature its routes are unknown hashes like any other.
   const inventoryPage = __FEATURE_INVENTORY__ ? inventoryPageFromHash(hash) : null;
   const storesPage = __FEATURE_STORES__ && stores !== undefined ? storesPageFromHash(hash) : null;
-  useListFromLocation(store, inventoryPage === null && storesPage === null);
+  const who = useAccountIfAny(account);
+  /** Whose household is on screen; null while another page is. */
+  const householdOf = isHouseholdHash(hash) ? (who?.me ?? null) : null;
+  useListFromLocation(store, inventoryPage === null && storesPage === null && householdOf === null);
+  const openInvitation =
+    account === undefined || who?.status === 'off'
+      ? undefined
+      : (token: string): void => {
+          setOpenDialog(false);
+          account.openInvitation(token);
+        };
 
   const listId = list?.id;
   useEffect(() => {
@@ -166,6 +181,9 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
     />
   );
 
+  if (account !== undefined && who !== null && householdOf !== null) {
+    return <HouseholdSection account={account} me={householdOf} household={who.household} onLeave={backToList} />;
+  }
   if (InventorySection !== null && inventoryPage !== null) {
     return (
       <Suspense fallback={<Loading label={t('inventory.opening')} />}>
@@ -181,6 +199,7 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
           stores={stores}
           onLeave={backToList}
           onScannedList={(id) => openInstead('list', listHash(id))}
+          onInvitation={openInvitation}
         />
         {openedInsteadMessage}
       </Suspense>
@@ -235,6 +254,7 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
             window.location.hash = listHash(id);
           }}
           onOpenStore={__FEATURE_STORES__ && stores !== undefined ? (id) => openInstead('store', storeHash(id)) : undefined}
+          onInvitation={openInvitation}
           onClose={() => setOpenDialog(false)}
         />
       )}
@@ -281,6 +301,7 @@ export default function App({ store, updates, inventoryApi = defaultInventoryApi
         <ListStoreProvider store={store}>
           {account !== undefined && <SessionNotice account={account} />}
           <Shell inventoryApi={inventoryApi} stores={stores} account={account} />
+          {account !== undefined && <JoinDialog account={account} />}
           {updates !== undefined && <UpdatePrompt updates={updates} />}
         </ListStoreProvider>
       </BrandTheme>

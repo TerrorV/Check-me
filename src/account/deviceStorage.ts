@@ -13,6 +13,8 @@ const removalsKey = 'checkme.accountRemovals';
 const householdKey = 'checkme.household';
 /** Where the user was when they left to sign in. For this tab only, and gone once they are back. */
 const returnKey = 'checkme.signInReturn';
+/** An invitation that was opened and not answered yet; for this tab only, so that it outlives signing in and a reload. */
+const invitationKey = 'checkme.invitation';
 
 export const listsDatabase = 'checkme';
 export const storesDatabase = 'checkme-stores';
@@ -69,6 +71,15 @@ export function takeReturn(): string | null {
   const hash = readJson(session, returnKey);
   write(session, returnKey, null);
   return typeof hash === 'string' ? hash : null;
+}
+
+export function readInvitation(): string | null {
+  const token = readJson(session, invitationKey);
+  return typeof token === 'string' ? token : null;
+}
+
+export function writeInvitation(token: string | null): void {
+  write(session, invitationKey, token);
 }
 
 /** Changes of an account that the server does not have yet, those of other tabs included. */

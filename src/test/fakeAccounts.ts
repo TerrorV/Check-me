@@ -1,6 +1,6 @@
 // In-memory gateway with accounts (docs/accounts-v1.md in Checkme.API) in front of FakeCheckmeServer: test sign-in,
 // sessions, households, and lists that only the members of a household may open.
-import type { Household, Me, Role } from '../account/api';
+import type { Household, Me, Party, Role } from '../account/api';
 import { FakeCheckmeServer } from './fakeServer';
 
 interface Account {
@@ -11,6 +11,14 @@ interface Account {
 interface FakeParty {
   name: string;
   readonly members: Map<string, Role>;
+}
+
+interface FakeInvitation {
+  readonly partyId: string;
+  readonly invitedBy: string;
+  readonly id: string;
+  readonly expiresAt: string;
+  usesLeft: number;
 }
 
 function json(status: number, body: unknown): Response {
@@ -45,6 +53,8 @@ export class FakeGateway {
   private readonly people = new Map<string, Account>();
   private readonly parties = new Map<string, FakeParty>();
   private readonly documents = new Map<string, string>();
+  /** Open invitations by token. */
+  private readonly invitations = new Map<string, FakeInvitation>();
 
   /** As the test provider does: the same name is the same account. Sets the cookie. */
   signIn(name: string): string {
@@ -66,6 +76,33 @@ export class FakeGateway {
     return id;
   }
 
+  /** An open invitation by an owner of the household; gives its token. */
+  invite(partyId: string): string {
+    const [invitedBy] = [...(this.parties.get(partyId) as FakeParty).members].find(([, role]) => role === 'owner') as [string, Role];
+    return this.newInvitation(partyId, invitedBy).token;
+  }
+
+  /** The members of a household, by name. */
+  members(partyId: string): Readonly<Record<string, Role>> {
+    const { members } = this.party(partyId) as Party;
+    return Object.fromEntries(members.map((x) => [x.displayName, x.role]));
+  }
+
+  /** What another device does: gives this person, by name, a role, or takes them out for null. */
+  setMember(partyId: string, name: string, role: Role | null): void {
+    const { members } = this.parties.get(partyId) as FakeParty;
+    const id = this.accountId(name);
+    if (role === null) {
+      members.delete(id);
+    } else {
+      members.set(id, role);
+    }
+  }
+
+  openInvitations(): readonly string[] {
+    return [...this.invitations.keys()];
+  }
+
   /** A list on the server that only the members of the household may open. */
   list(listId: string, partyId: string, names: readonly string[] = []): void {
     this.checkme.seed(listId, names);
@@ -76,6 +113,10 @@ export class FakeGateway {
   store(storeId: string, partyId: string, name: string): void {
     this.checkme.seedStore(storeId, name);
     this.documents.set(storeId, partyId);
+  }
+
+  accountId(name: string): string {
+    return (this.people.get(name) as Account).id;
   }
 
   hasAccount(accountId: string): boolean {
@@ -163,8 +204,90 @@ export class FakeGateway {
         }
         return json(201, this.party(body.id));
     }
-    const id = /^GET \/parties\/([^/]+)$/.exec(call)?.[1];
-    return id !== undefined && this.parties.get(id)?.members.has(account.id) ? json(200, this.party(id)) : problem(404, 'not_found');
+    if (method === 'POST' && path.startsWith('/invitations/')) {
+      return this.answerInvitation(path, account.id, body.token);
+    }
+    const [, id, part, target] = /^\/parties\/([^/]+)(?:\/(members|invitations)(?:\/([^/]+))?)?$/.exec(path) ?? [];
+    const role = this.parties.get(id ?? '')?.members.get(account.id);
+    if (id === undefined || role === undefined) {
+      return problem(404, 'not_found');
+    }
+    if (part === undefined) {
+      return method === 'GET' ? json(200, this.party(id)) : problem(404, 'not_found');
+    }
+    if (role !== 'owner' && !(method === 'DELETE' && target === account.id)) {
+      return problem(403, 'owner_only');
+    }
+    return part === 'members' ? this.changeMember(method, id, target, account.id, body.role as Role) : this.ownInvitations(method, id, target, account.id);
+  }
+
+  private changeMember(method: string, partyId: string, target: string, by: string, role: Role): Response {
+    const { members } = this.parties.get(partyId) as FakeParty;
+    if (!members.has(target)) {
+      return problem(404, 'not_found');
+    }
+    const isOwnerAfter = method === 'PATCH' && role === 'owner';
+    if (!isOwnerAfter && ![...members].some(([id, x]) => id !== target && x === 'owner')) {
+      return problem(409, 'last_owner');
+    }
+    if (method === 'PATCH') {
+      members.set(target, role);
+      return json(200, this.party(partyId));
+    }
+    members.delete(target);
+    if (target !== by) {
+      this.withdrawAll(partyId);
+    }
+    return new Response(null, { status: 204 });
+  }
+
+  private ownInvitations(method: string, partyId: string, target: string | undefined, by: string): Response {
+    const ofParty = [...this.invitations].filter(([, x]) => x.partyId === partyId);
+    if (method === 'GET') {
+      return json(200, ofParty.map(([, { id, expiresAt, usesLeft }]) => ({ id, expiresAt, usesLeft })));
+    }
+    if (method === 'POST') {
+      const { token, id, expiresAt, usesLeft } = this.newInvitation(partyId, by);
+      return json(201, { id, expiresAt, usesLeft, token });
+    }
+    const token = ofParty.find(([, x]) => x.id === target)?.[0];
+    return token !== undefined && this.invitations.delete(token) ? new Response(null, { status: 204 }) : problem(404, 'not_found');
+  }
+
+  private newInvitation(partyId: string, invitedBy: string): FakeInvitation & { readonly token: string } {
+    const id = guid();
+    const token = `tok-_${id.replaceAll('-', '')}`;
+    const invitation = { partyId, invitedBy, id, expiresAt: '2027-01-03T10:00:00.000Z', usesLeft: 20 };
+    this.invitations.set(token, invitation);
+    return { ...invitation, token };
+  }
+
+  private withdrawAll(partyId: string): void {
+    for (const [token, invitation] of this.invitations) {
+      if (invitation.partyId === partyId) {
+        this.invitations.delete(token);
+      }
+    }
+  }
+
+  private answerInvitation(path: string, accountId: string, token: string): Response {
+    const invitation = this.invitations.get(token);
+    const party = this.parties.get(invitation?.partyId ?? '');
+    if (invitation === undefined || party === undefined) {
+      return problem(404, 'invitation_invalid');
+    }
+    if (path === '/invitations/look') {
+      return json(200, { partyName: party.name, invitedBy: this.nameOf(invitation.invitedBy) });
+    }
+    if (!party.members.has(accountId)) {
+      invitation.usesLeft -= 1;
+      party.members.set(accountId, 'member');
+    }
+    return json(200, this.party(invitation.partyId));
+  }
+
+  private nameOf(accountId: string): string | undefined {
+    return [...this.people.values()].find((x) => x.id === accountId)?.displayName;
   }
 
   private deleteAccount(account: Account): Response {
@@ -198,7 +321,6 @@ export class FakeGateway {
 
   private party(id: string): unknown {
     const { name, members } = this.parties.get(id) as FakeParty;
-    const nameOf = (accountId: string) => [...this.people.values()].find((x) => x.id === accountId)?.displayName;
-    return { id, name, members: [...members].map(([accountId, role]) => ({ accountId, displayName: nameOf(accountId), role })) };
+    return { id, name, members: [...members].map(([accountId, role]) => ({ accountId, displayName: this.nameOf(accountId), role })) };
   }
 }

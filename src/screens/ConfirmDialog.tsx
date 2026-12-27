@@ -32,7 +32,7 @@ export function ConfirmDialog({ title, lines, confirmLabel, problem = null, disa
       </DialogTitle>
       <DialogContent id={`${id}-text`}>
         {lines.map((line) => (
-          <DialogContentText key={line} sx={{ mb: 1 }}>
+          <DialogContentText key={line} sx={{ mb: 1, overflowWrap: 'anywhere' }}>
             {line}
           </DialogContentText>
         ))}

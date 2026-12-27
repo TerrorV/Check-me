@@ -22,10 +22,12 @@ interface StoresOverviewProps {
   readonly views: readonly StoreView[];
   /** A list's code was scanned where a store's was expected. */
   readonly onScannedList: (listId: string) => void;
+  /** An invitation to a household was scanned; gets its token. Without it the app has no accounts. */
+  readonly onInvitation: ((token: string) => void) | undefined;
 }
 
 /** The stores this device knows; there is no list of stores on the server. */
-export function StoresOverview({ stores, views, onScannedList }: StoresOverviewProps) {
+export function StoresOverview({ stores, views, onScannedList, onInvitation }: StoresOverviewProps) {
   const { t, language } = useTexts();
   const [dialog, setDialog] = useState<'new' | 'open' | null>(null);
   const known = views
@@ -77,7 +79,9 @@ export function StoresOverview({ stores, views, onScannedList }: StoresOverviewP
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog === 'open' && <OpenStoreDialog onOpen={go} onOpenList={onScannedList} onClose={() => setDialog(null)} />}
+      {dialog === 'open' && (
+        <OpenStoreDialog onOpen={go} onOpenList={onScannedList} onInvitation={onInvitation} onClose={() => setDialog(null)} />
+      )}
     </Stack>
   );
 }

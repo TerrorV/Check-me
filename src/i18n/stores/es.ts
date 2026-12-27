@@ -6,7 +6,6 @@ export const texts = {
   'stores.opening': 'Abriendo las tiendas',
   'stores.leave': 'Volver a la lista de la compra',
   'stores.back': 'Volver a las tiendas',
-  'stores.close': 'Cerrar',
 
   'stores.none': 'Todavía no hay tiendas. Crea una o abre el enlace de una tienda que alguien comparta contigo.',
   'stores.known': 'Tiendas en este dispositivo',
@@ -34,9 +33,6 @@ export const texts = {
   'stores.share.onlyHere': 'El enlace funcionará para los demás cuando este dispositivo se haya conectado.',
   'stores.share.qr': 'Código QR con el enlace de esta tienda',
   'stores.share.qrHint': 'Escanea el código con otro móvil para abrir la tienda en él.',
-  'stores.share.copy': 'Copiar enlace',
-  'stores.share.copied': 'Enlace copiado.',
-  'stores.share.send': 'Enviar enlace',
 
   'stores.forget': 'Olvidar tienda',
   'stores.forget.title': '¿Olvidar «{name}» en este dispositivo?',
