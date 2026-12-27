@@ -30,6 +30,7 @@ export const texts = {
   'stores.share': 'Share store',
   'stores.share.text': 'Anyone with this link can see and change the store:',
   'stores.share.onlyHere': 'The link works for others once this device has been online.',
+  'stores.share.needsAccount': 'The link does not work for others: only this device has the store. To share stores, you need an account.',
   'stores.share.qr': 'QR code with the link to this store',
   'stores.share.qrHint': 'Scan the code with another phone to open this store there.',
 

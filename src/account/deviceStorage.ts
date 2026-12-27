@@ -11,6 +11,8 @@ import { isDocuments, isMe, type HouseholdDocument, type Me } from './api';
 export const accountKey = 'checkme.account';
 /** Accounts whose data is being removed; what a closed page left undone is finished at the next start. */
 const removalsKey = 'checkme.accountRemovals';
+/** Set once the server was seen to have accounts, so that the app can say offline what needs one. */
+const hadAccountsKey = 'checkme.hadAccounts';
 const householdKey = 'checkme.household';
 const documentsKey = 'checkme.documents';
 /** Where the user was when they left to sign in. For this tab only, and gone once they are back. */
@@ -51,6 +53,14 @@ export function readAccount(): Me | null {
 
 export function writeAccount(me: Me | null): void {
   write(local, accountKey, me);
+}
+
+export function hadAccounts(): boolean {
+  return readJson(local, hadAccountsKey) === true;
+}
+
+export function writeHadAccounts(value: boolean): void {
+  write(local, hadAccountsKey, value ? true : null);
 }
 
 /** The household chosen on this device by this account. */

@@ -1,6 +1,7 @@
 import { setDeviceOwner } from '../deviceOwner';
 import type { HouseholdInventory } from '../inventory/client';
 import { clearInventorySettings } from '../inventory/settings';
+import type { KnownList } from '../store/SyncedListStore';
 import {
   documentEnded,
   signInUrl,
@@ -23,6 +24,7 @@ import {
   accountKey,
   countUnsent,
   finishRemovals,
+  hadAccounts,
   hasRemovals,
   markForRemoval,
   readAccount,
@@ -33,6 +35,7 @@ import {
   takeReturn,
   writeAccount,
   writeDocuments,
+  writeHadAccounts,
   writeHousehold,
   writeInvitation,
   writeReturn,
@@ -77,6 +80,15 @@ export interface LooseDocument {
   readonly items: readonly string[];
   /** Never sent: nobody else can have it. */
   readonly onlyHere: boolean;
+}
+
+function listsWithItems(lists: readonly KnownList[]): readonly LooseDocument[] {
+  return lists
+    .filter((list) => list.items.length > 0)
+    .map(({ id, items, onlyHere }) => {
+      const names = [...items.filter((x) => x.state === 'outstanding'), ...items.filter((x) => x.state === 'done')].map((x) => x.name);
+      return { id, kind: 'list', name: '', items: names, onlyHere };
+    });
 }
 
 /** Whether the server is known to have accounts. */
@@ -149,6 +161,11 @@ function takeInvitation(hash = ''): string | null {
 
 const noAnswer: AccountFailure = { ok: false, status: 0 };
 
+/** A call that makes a list or a store. */
+function makesDocument({ method, url }: Request): boolean {
+  return method === 'POST' && /\/api\/v2\/(lists|stores)$/.test(new URL(url).pathname);
+}
+
 /** The `code` of a problem document; null for any other body. */
 async function codeOf(response: Response): Promise<unknown> {
   try {
@@ -168,6 +185,9 @@ const recheckMs = 60_000;
  * Changes are sent only while the server says that the session belongs to the account that made them: before every
  * changing call the session is checked (`fetchAs`). Once it has ended they wait, and go out when the same account signs
  * in again; another account gets its own data and never sends them.
+ *
+ * With nobody signed in, a list or a store made here stays on the device (PLAN.md D24): with accounts the server takes
+ * new ones only from someone signed in, so it is not asked.
  */
 export class AccountSession {
   private readonly options: AccountSessionOptions;
@@ -427,14 +447,25 @@ export class AccountSession {
     const own = await data.store.known();
     // Those of the device that never reached the server are copied, not added (PLAN.md D24).
     const fromBefore = (await readDeviceLists()).filter((list) => !list.onlyHere && !own.some((x) => x.id === list.id));
-    const lists = [...own, ...fromBefore].map(({ id, items, onlyHere }): LooseDocument => {
-      const names = [...items.filter((x) => x.state === 'outstanding'), ...items.filter((x) => x.state === 'done')].map((x) => x.name);
-      return { id, kind: 'list', name: '', items: names, onlyHere };
-    });
     const stores = (data.stores?.getStores() ?? [])
       .filter((store) => store.state === 'ready' && !store.gone)
       .map(({ id, name, onlyHere }): LooseDocument => ({ id, kind: 'store', name, items: [], onlyHere }));
-    return [...lists.filter((list) => list.items.length > 0), ...stores].filter(({ id }) => findDocument(this.state, id) === null);
+    return [...listsWithItems([...own, ...fromBefore]), ...stores].filter(({ id }) => findDocument(this.state, id) === null);
+  }
+
+  /** The lists only this device has, made here with nobody signed in. Those without items are left out, as above. */
+  async deviceLists(): Promise<readonly LooseDocument[]> {
+    const { data } = this.state;
+    return data === null || data.owner !== null ? [] : listsWithItems((await data.store.known()).filter((list) => list.onlyHere));
+  }
+
+  /**
+   * What is missing before a list or a store that only this device has can be shared by someone who is not signed in:
+   * an account, or an answer of the server, which may have none. Null: nothing, it is sent as soon as possible.
+   */
+  sharingNeeds(): 'account' | 'server' | null {
+    const { me, status } = this.state;
+    return me !== null || status === 'off' ? null : hasAccounts(this.state) || hadAccounts() ? 'account' : 'server';
   }
 
   /** Adds a list or a store this device has to a household, with what this device had not sent of it. */
@@ -631,6 +662,7 @@ export class AccountSession {
       if (__FEATURE_INVENTORY__) {
         clearInventorySettings(); // with accounts the gateway has the key; one entered here before must not stay
       }
+      writeHadAccounts(true);
       this.publish({ providers: answer.value });
     }
     await this.askWho();
@@ -686,6 +718,7 @@ export class AccountSession {
   }
 
   private goOff(): void {
+    writeHadAccounts(false);
     const { data } = this.state;
     if (data !== null && data.owner === null) {
       this.publish({ status: 'off' });
@@ -778,7 +811,9 @@ export class AccountSession {
   private fetchAs(owner: string | null): FetchImpl {
     return async (request) => {
       if (owner === null) {
-        return this.fetchImpl(request);
+        return makesDocument(request) && (await this.keepsNewHere())
+          ? Response.json({ code: 'not_registered' }, { status: 403 }) // what someone signed in hears: it waits here
+          : this.fetchImpl(request);
       }
       if (this.state.data !== null && this.state.data.owner !== owner) {
         throw new Error('Someone else is signed in by now');
@@ -792,6 +827,17 @@ export class AccountSession {
       }
       return response;
     };
+  }
+
+  /** Whether what is made with nobody signed in stays on the device. Fails, to be asked again, while the server has not said. */
+  private async keepsNewHere(): Promise<boolean> {
+    if (!hasAccounts(this.state)) {
+      await this.check();
+    }
+    if (!hasAccounts(this.state) && this.state.status !== 'off') {
+      throw new Error('It is not known whether the server has accounts');
+    }
+    return hasAccounts(this.state);
   }
 
   /** Takes over what the server says about the account that is signed in already. */

@@ -32,6 +32,7 @@ export const texts = {
   'stores.share': 'Compartir tienda',
   'stores.share.text': 'Cualquiera con este enlace puede ver y cambiar la tienda:',
   'stores.share.onlyHere': 'El enlace funcionará para los demás cuando este dispositivo se haya conectado.',
+  'stores.share.needsAccount': 'El enlace no funciona para los demás: la tienda solo está en este dispositivo. Para compartir tiendas necesitas una cuenta.',
   'stores.share.qr': 'Código QR con el enlace de esta tienda',
   'stores.share.qrHint': 'Escanea el código con otro móvil para abrir la tienda en él.',
 

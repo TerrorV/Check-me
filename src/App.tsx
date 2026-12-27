@@ -17,6 +17,7 @@ import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
 import { AccountMenu } from './account/AccountMenu';
 import { findDocument, hasAccounts, type AccountSession, type AccountState } from './account/AccountSession';
 import { ClosedList } from './account/ClosedList';
+import { DeviceLists } from './account/DeviceLists';
 import { DocumentsScreen } from './account/DocumentsScreen';
 import { describeAccountFailure } from './account/failures';
 import { HouseholdSection } from './account/HouseholdSection';
@@ -25,6 +26,7 @@ import { ListHeading } from './account/ListHeading';
 import { NewDocumentDialog } from './account/NewDocumentDialog';
 import { documentsHash, isDocumentsHash, isHouseholdHash } from './account/route';
 import { SessionNotice } from './account/SessionNotice';
+import { SignInDialog } from './account/SignInDialog';
 import { useAccountIfAny } from './account/useAccount';
 import { brand } from './brand';
 import { useTexts } from './i18n/context';
@@ -181,6 +183,7 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
   const texts = useTexts();
   const { t } = texts;
   const [openDialog, setOpenDialog] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [newListDialog, setNewListDialog] = useState(false);
   /** What a scanned code opened although the user was asked for the other kind; said while that is on screen. */
   const [openedInstead, setOpenedInstead] = useState<{ readonly kind: 'list' | 'store'; readonly hash: string } | null>(null);
@@ -232,6 +235,10 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
   const showsStores = __FEATURE_STORES__ && stores !== undefined && !(isGuest && !knowsStores);
   const registered = who === null || listId === undefined ? null : findDocument(who, listId);
 
+  /** What stands between sharing and a list that only this device has. */
+  const sharingNeeds = who === null ? null : (account?.sharingNeeds() ?? null);
+  const isUnshared = sharingNeeds !== null && list?.onlyHere === true;
+
   /** The session once the server is known to have accounts: from then on no address or key of this device is used. */
   const signedInAt = account !== undefined && who !== null && hasAccounts(who) ? account : null;
   const ownInventory = useInventory(inventoryApi, signedInAt, householdId ?? null);
@@ -262,6 +269,11 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
       return;
     }
     window.location.hash = id === null ? '' : listHash(id);
+  };
+
+  const openList = (id: string): void => {
+    setOpenDialog(false);
+    window.location.hash = listHash(id);
   };
 
   const openInstead = (kind: 'list' | 'store', target: string): void => {
@@ -333,6 +345,7 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
           stores={stores}
           onLeave={backToList}
           household={householdStores}
+          needsAccount={sharingNeeds === 'account'}
           onScannedList={(id) => openInstead('list', listHash(id))}
           onInvitation={openInvitation}
         />
@@ -390,7 +403,7 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
       </Container>
       {openDialog && (
         <OpenListDialog
-          currentLink={listId === undefined || closed !== null || showsDocuments ? null : shareLink(listId)}
+          currentLink={listId === undefined || closed !== null || showsDocuments || isUnshared ? null : shareLink(listId)}
           linkNote={
             registered !== null
               ? registered.document.access === 'members'
@@ -400,15 +413,26 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
                 ? t('documents.share.notAdded')
                 : undefined
           }
-          onOpen={(id) => {
-            setOpenDialog(false);
-            window.location.hash = listHash(id);
-          }}
+          onOpen={openList}
           onOpenStore={__FEATURE_STORES__ && stores !== undefined ? (id) => openInstead('store', storeHash(id)) : undefined}
           onInvitation={openInvitation}
           onClose={() => setOpenDialog(false)}
-        />
+        >
+          {account === undefined || sharingNeeds === null ? undefined : (
+            <DeviceLists
+              account={account}
+              openId={listId}
+              sharingNeeds={isUnshared ? sharingNeeds : null}
+              onOpen={openList}
+              onSignIn={() => {
+                setOpenDialog(false);
+                setSigningIn(true);
+              }}
+            />
+          )}
+        </OpenListDialog>
       )}
+      {signingIn && account !== undefined && <SignInDialog account={account} onClose={() => setSigningIn(false)} />}
       {newListDialog && account !== undefined && household !== null && (
         <NewDocumentDialog
           account={account}

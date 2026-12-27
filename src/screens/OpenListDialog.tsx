@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
@@ -18,6 +18,8 @@ interface OpenListDialogProps {
   readonly currentLink: string | null;
   /** Who can open that link, where it is not simply everyone who has it. */
   readonly linkNote?: string;
+  /** Above the field: what to say instead of the link, and other lists to choose from. */
+  readonly children?: ReactNode;
   readonly onOpen: (listId: string) => void;
   /** A store's code was scanned instead of a list's; absent where the app has no stores. */
   readonly onOpenStore?: (storeId: string) => void;
@@ -26,7 +28,7 @@ interface OpenListDialogProps {
   readonly onClose: () => void;
 }
 
-export function OpenListDialog({ currentLink, linkNote, onOpen, onOpenStore, onInvitation, onClose }: OpenListDialogProps) {
+export function OpenListDialog({ currentLink, linkNote, children, onOpen, onOpenStore, onInvitation, onClose }: OpenListDialogProps) {
   const { t } = useTexts();
   const [ref, setRef] = useState('');
   const [error, setError] = useState(false);
@@ -69,9 +71,10 @@ export function OpenListDialog({ currentLink, linkNote, onOpen, onOpenStore, onI
                 </DialogContentText>
               </>
             )}
+            {children}
             <TextField
               // On a phone the focus opens the keyboard, which would cover the code.
-              autoFocus={currentLink === null}
+              autoFocus={currentLink === null && children === undefined}
               fullWidth
               margin="dense"
               label={t('openList.field')}

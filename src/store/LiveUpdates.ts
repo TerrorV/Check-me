@@ -11,7 +11,8 @@ export interface EventStream {
 /** What live updates drive: SyncedListStore. */
 export interface LiveTarget {
   subscribe(listener: () => void): () => void;
-  getList(): { readonly id: string } | null;
+  /** `onlyHere`: the server does not have it yet, so there is nothing to follow. */
+  getList(): { readonly id: string; readonly onlyHere?: boolean } | null;
   /** The server reports `version` for a list; the target fetches changes when it is behind. */
   onServerVersion(listId: string, version: number): void;
   sync(): Promise<void>;
@@ -67,7 +68,8 @@ function parseVersion(data: unknown): number | null {
  * Keeps one event stream open for the list the target shows. A `version` event goes to the target,
  * which fetches changes when it is behind (the server sends the current version on connect, so a
  * reconnect also catches up). When the stream fails it is reopened with exponential backoff, at once
- * when the browser comes back online, and until it delivers again the target syncs every 30 s.
+ * when the browser comes back online, and until it delivers again the target syncs every 30 s. A list the server does not
+ * have is not asked for; it gets its stream once it was sent.
  */
 export class LiveUpdates {
   private readonly target: LiveTarget;
@@ -131,7 +133,8 @@ export class LiveUpdates {
   }
 
   private readonly onTargetChange = (): void => {
-    const id = this.target.getList()?.id ?? null;
+    const list = this.target.getList();
+    const id = list === null || list.onlyHere === true ? null : list.id;
     if (id !== this.listId) {
       this.watch(id);
     }

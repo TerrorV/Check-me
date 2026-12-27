@@ -45,10 +45,11 @@ interface StoreActionsProps {
   readonly stores: SyncedStores;
   readonly store: StoreView;
   readonly household: HouseholdStores | undefined;
+  readonly needsAccount: boolean;
 }
 
 /** Share, rename and forget: the app bar buttons of a store. */
-function StoreActions({ stores, store, household }: StoreActionsProps) {
+function StoreActions({ stores, store, household, needsAccount }: StoreActionsProps) {
   const { t } = useTexts();
   const [menuAt, setMenuAt] = useState<HTMLElement | null>(null);
   const [dialog, setDialog] = useState<'share' | 'rename' | 'forget' | null>(null);
@@ -78,7 +79,7 @@ function StoreActions({ stores, store, household }: StoreActionsProps) {
         <MenuItem onClick={() => choose('rename')}>{t('stores.rename')}</MenuItem>
         <MenuItem onClick={() => choose('forget')}>{t('stores.forget')}</MenuItem>
       </Menu>
-      {dialog === 'share' && <ShareStoreDialog store={store} household={inHousehold} onClose={close} />}
+      {dialog === 'share' && <ShareStoreDialog store={store} household={inHousehold} needsAccount={needsAccount} onClose={close} />}
       {dialog === 'rename' && (
         <NameDialog
           title={t('stores.rename')}
@@ -147,6 +148,8 @@ interface StoresSectionProps {
   readonly stores: SyncedStores;
   /** Undefined for someone without a household. */
   readonly household: HouseholdStores | undefined;
+  /** Nobody is signed in, and what is made here can only be shared with an account. */
+  readonly needsAccount: boolean;
   /** Back to the shopping list. */
   readonly onLeave: () => void;
   /** A list's code was scanned where a store's was expected. */
@@ -156,7 +159,7 @@ interface StoresSectionProps {
 }
 
 /** The stores (PLAN.md D16): the ones this device knows, one store with its sections, and its map. */
-export function StoresSection({ page, stores, household, onLeave, onScannedList, onInvitation }: StoresSectionProps) {
+export function StoresSection({ page, stores, household, needsAccount, onLeave, onScannedList, onInvitation }: StoresSectionProps) {
   const { t } = useTexts();
   const storeId = page.kind === 'overview' ? null : page.id;
   useShown(stores, storeId ?? 'all');
@@ -185,7 +188,9 @@ export function StoresSection({ page, stores, household, onLeave, onScannedList,
           <Typography variant="h6" component="h1" sx={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
             {name === null ? t('stores.open') : page.kind === 'map' ? t('stores.map.title', { name }) : name}
           </Typography>
-          {store?.state === 'ready' && page.kind === 'store' && <StoreActions key={store.id} stores={stores} store={store} household={household} />}
+          {store?.state === 'ready' && page.kind === 'store' && (
+            <StoreActions key={store.id} stores={stores} store={store} household={household} needsAccount={needsAccount} />
+          )}
         </Toolbar>
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">

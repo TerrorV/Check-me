@@ -28,7 +28,7 @@ import type { StoreView } from '../stores/types';
 import { AccessDialog } from './AccessDialog';
 import type { AccountSession, LooseDocument } from './AccountSession';
 import { AddToHouseholdDialog } from './AddToHouseholdDialog';
-import { describeDocument } from './describeDocument';
+import { describeDocument, describeItems } from './describeDocument';
 import { maxDocumentNameLength, type AccountFailure, type Household, type HouseholdDocument } from './api';
 import { describeAccountFailure } from './failures';
 import { FeedsDialog } from './FeedsDialog';
@@ -48,9 +48,6 @@ type DocumentsDialog =
   /** The list for an event that was just made: afterwards it opens. */
   | { readonly kind: 'created'; readonly id: string; readonly name: string }
   | { readonly kind: 'add'; readonly document: LooseDocument };
-
-/** Items of a list named to tell it from the others. */
-const namedItems = 3;
 
 const noStores: readonly StoreView[] = [];
 const never = (): (() => void) => () => {};
@@ -82,7 +79,7 @@ function Section({ id, title, children }: SectionProps) {
 /** The lists and stores of the chosen household. What was heard last also shows offline; changing something needs a connection. */
 export function DocumentsScreen({ account, household, stores }: DocumentsScreenProps) {
   const texts = useTexts();
-  const { t, formatList } = texts;
+  const { t } = texts;
   const { documents: all, data } = useAccount(account);
   const known = useKnownStores(stores);
   const documents = all[household.id];
@@ -209,10 +206,6 @@ export function DocumentsScreen({ account, household, stores }: DocumentsScreenP
       })}
     </List>
   );
-  const describeItems = (items: readonly string[]): string =>
-    items.length <= namedItems
-      ? formatList(items)
-      : t('documents.loose.more', { items: items.slice(0, namedItems).join(', '), count: items.length - namedItems });
 
   return (
     <Stack spacing={2} sx={{ p: 2 }}>
@@ -265,7 +258,7 @@ export function DocumentsScreen({ account, household, stores }: DocumentsScreenP
           </Typography>
           <List aria-labelledby="household-loose" disablePadding>
             {loose.map((document) => {
-              const label = document.kind === 'store' ? document.name : describeItems(document.items);
+              const label = document.kind === 'store' ? document.name : describeItems(document.items, texts);
               return (
                 <ListItem key={document.id} disableGutters sx={{ gap: 1 }}>
                   <ListItemIcon sx={{ minWidth: 32 }}>

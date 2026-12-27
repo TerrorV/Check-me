@@ -116,6 +116,23 @@ describe('LiveUpdates with a fake event stream', () => {
     expect(pending('reconnect')).toHaveLength(0);
   });
 
+  it('opens the stream of a list made here only once the server has the list', async () => {
+    const { server, store, live, connectivity, settle, pending } = setup();
+    server.online = false;
+    live.start();
+    const { id } = await store.create();
+    await settle();
+    connectivity.dispatchEvent(new Event('online'));
+    await settle();
+    expect(server.streamUrls).toEqual([]);
+    expect(pending('poll')).toHaveLength(0);
+
+    server.online = true;
+    await store.sync();
+    await settle();
+    expect(server.streamUrls).toEqual([`${server.baseUrl}/api/v2/lists/${id}/events`]);
+  });
+
   it('fetches nothing for a version the store already has, including the one its own ops made', async () => {
     const { server, store, live, settle, names, changeCalls } = setup();
     server.seed(listId, ['milk']);

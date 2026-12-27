@@ -9,10 +9,12 @@ interface ShareStoreDialogProps {
   readonly store: StoreView;
   /** The household it belongs to; null for none of this account. */
   readonly household: StoreHousehold | null;
+  /** Nobody is signed in, and without that the server does not take a store. */
+  readonly needsAccount: boolean;
   readonly onClose: () => void;
 }
 
-export function ShareStoreDialog({ store, household, onClose }: ShareStoreDialogProps) {
+export function ShareStoreDialog({ store, household, needsAccount, onClose }: ShareStoreDialogProps) {
   const { t } = useTexts();
   return (
     <ShareLinkDialog
@@ -27,7 +29,7 @@ export function ShareStoreDialog({ store, household, onClose }: ShareStoreDialog
     >
       {store.onlyHere && (
         <Alert severity="info" sx={{ mb: 1 }}>
-          {t('stores.share.onlyHere')}
+          {t(needsAccount ? 'stores.share.needsAccount' : 'stores.share.onlyHere')}
         </Alert>
       )}
     </ShareLinkDialog>
