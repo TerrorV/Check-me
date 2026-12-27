@@ -11,7 +11,6 @@ import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
 import { useTexts } from '../i18n/context';
 import type { InventoryApi } from '../inventory/client';
-import { readInventorySettings, type InventorySettings } from '../inventory/settings';
 import { useRecognition } from '../photo/useRecognition';
 import { ScanToTick } from '../scan/ScanToTick';
 import { useListStore } from '../store/StoreContext';
@@ -33,24 +32,24 @@ function newestFirst(a: Item, b: Item): number {
 
 interface ListScreenProps {
   readonly list: ListView;
-  /** Makes the InventoryService client from the saved settings, for scanned barcodes and photos. */
-  readonly inventoryApi: (settings: InventorySettings) => InventoryApi;
+  /** The inventory as it is now, for scanned barcodes and photos; it gives null when there is none. */
+  readonly inventory: () => InventoryApi | null;
   /** The stores this device knows, to shop by section; undefined without the feature. */
   readonly stores: SyncedStores | undefined;
 }
 
-/** What the scanner was opened with; `inventory` is null when the inventory section is not configured. */
+/** What the scanner was opened with; `inventory` is null when there is none. */
 interface ScanSession {
   readonly inventory: InventoryApi | null;
 }
 
-export function ListScreen({ list, inventoryApi, stores }: ListScreenProps) {
+export function ListScreen({ list, inventory, stores }: ListScreenProps) {
   const { t } = useTexts();
   const store = useListStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [doneOpen, setDoneOpen] = useState(true);
   const [scan, setScan] = useState<ScanSession | null>(null);
-  const recognition = useRecognition(inventoryApi);
+  const recognition = useRecognition(inventory);
   /** InventoryService as it was when the photo dialog was opened; null while that is closed. */
   const [photoWith, setPhotoWith] = useState<InventoryApi | null>(null);
   const [searching, setSearching] = useState(false);
@@ -62,11 +61,7 @@ export function ListScreen({ list, inventoryApi, stores }: ListScreenProps) {
   const toggle = (item: Item): void => {
     void store.setState(item.id, item.state === 'done' ? 'outstanding' : 'done');
   };
-  const openScanner = (): void => {
-    // Settings saved by a build with the inventory section are not used without it.
-    const settings = __FEATURE_INVENTORY__ ? readInventorySettings() : null;
-    setScan({ inventory: settings === null ? null : inventoryApi(settings) });
-  };
+  const openScanner = (): void => setScan({ inventory: inventory() });
   const edit = (item: Item): void => setEditingId(item.id);
 
   const plainItems =

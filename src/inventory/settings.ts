@@ -1,6 +1,5 @@
 // The InventoryService address and API key, kept in this browser's localStorage only (PLAN.md D11).
-// They are never sent anywhere but to that address, in the X-Api-Key header.
-import { ownedName } from '../deviceOwner';
+// They are never sent anywhere but to that address, in the X-Api-Key header. With accounts there are none (D21).
 
 export interface InventorySettings {
   /** e.g. http://openclaw-engineering:5190, without a trailing slash. */
@@ -12,7 +11,7 @@ export const inventorySettingsKey = 'checkme.inventory.settings';
 
 export function readInventorySettings(): InventorySettings | null {
   try {
-    const raw = localStorage.getItem(ownedName(inventorySettingsKey));
+    const raw = localStorage.getItem(inventorySettingsKey);
     if (raw === null) {
       return null;
     }
@@ -32,16 +31,21 @@ export function readInventorySettings(): InventorySettings | null {
 /** False when the browser refused to store them (private mode, storage full). */
 export function writeInventorySettings(settings: InventorySettings): boolean {
   try {
-    localStorage.setItem(ownedName(inventorySettingsKey), JSON.stringify({ baseUrl: settings.baseUrl, apiKey: settings.apiKey }));
+    localStorage.setItem(inventorySettingsKey, JSON.stringify({ baseUrl: settings.baseUrl, apiKey: settings.apiKey }));
     return true;
   } catch {
     return false;
   }
 }
 
+/** Also those an account had of its own (`checkme.inventory.settings@<account ID>`), as earlier versions kept them. */
 export function clearInventorySettings(): void {
   try {
-    localStorage.removeItem(ownedName(inventorySettingsKey));
+    for (const key of Object.keys(localStorage)) {
+      if (key === inventorySettingsKey || key.startsWith(`${inventorySettingsKey}@`)) {
+        localStorage.removeItem(key);
+      }
+    }
   } catch {
     // Nothing stored then.
   }

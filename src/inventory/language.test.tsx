@@ -475,6 +475,7 @@ describe.each(['bg', 'es'] as const)('in %s', (language) => {
         enteredUnit: 'ml',
         reason: 'consumption',
         sourceRef: null,
+        memberId: null,
         note: null,
         createdAt: '2026-12-14T12:00:00Z',
         amountAfter: 1.75,

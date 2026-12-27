@@ -50,3 +50,24 @@ export function proposalTitle({ kind, note }: Pick<ConsumptionProposal, 'kind' |
 export function movementNote({ note, sourceRef }: Pick<StockMovement, 'note' | 'sourceRef'>, texts: Texts): string | null {
   return note !== null && sourceRef?.startsWith('consumption:') === true ? recipeTitle(note, texts) : note;
 }
+
+/** The household's members, of whom one is `me`: who can have made a movement. */
+export interface People {
+  readonly me: string;
+  readonly members: readonly { readonly accountId: string; readonly displayName: string }[];
+}
+
+/** Asks for them; null when there was no answer. */
+export type LoadPeople = () => Promise<People | null>;
+
+/** "by Ana": who made a movement. Null when nobody did (a job, or before there were accounts) or people are not known. */
+export function movementMaker({ memberId }: Pick<StockMovement, 'memberId'>, people: People | null, { t }: Texts): string | null {
+  if (memberId === null || people === null) {
+    return null;
+  }
+  const name = people.members.find((member) => member.accountId === memberId)?.displayName;
+  if (name === undefined) {
+    return t('inventory.stock.byFormer');
+  }
+  return t('inventory.stock.by', { name: memberId === people.me ? t('household.you', { name }) : name });
+}

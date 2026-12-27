@@ -16,7 +16,7 @@ import type { InventoryApi, InventoryFailure, StockItem } from './client';
 import { describeFailure } from './failures';
 import { ProblemAlert } from './ProblemAlert';
 import { StockItemView } from './StockItemView';
-import { formatQuantity } from './stockFormat';
+import { formatQuantity, type LoadPeople } from './stockFormat';
 
 type Load =
   | { readonly kind: 'loading' }
@@ -31,8 +31,14 @@ function searchItems(items: readonly StockItem[], query: string): StockItem[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+interface StockScreenProps {
+  readonly api: InventoryApi;
+  /** Who can have made a movement; undefined without accounts. */
+  readonly loadPeople?: LoadPeople;
+}
+
 /** All items with their amount and locations; search by name and open one to record a movement or see its history. */
-export function StockScreen({ api }: { readonly api: InventoryApi }) {
+export function StockScreen({ api, loadPeople }: StockScreenProps) {
   const texts = useTexts();
   const { t } = texts;
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -85,6 +91,7 @@ export function StockScreen({ api }: { readonly api: InventoryApi }) {
       <StockItemView
         item={open}
         api={api}
+        loadPeople={loadPeople}
         onBack={() => setOpenId(null)}
         onChange={(changed) =>
           setLoad((current) =>

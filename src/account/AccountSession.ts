@@ -1,4 +1,6 @@
 import { setDeviceOwner } from '../deviceOwner';
+import type { HouseholdInventory } from '../inventory/client';
+import { clearInventorySettings } from '../inventory/settings';
 import {
   documentEnded,
   signInUrl,
@@ -77,6 +79,11 @@ export interface LooseDocument {
   readonly onlyHere: boolean;
 }
 
+/** Whether the server is known to have accounts. */
+export function hasAccounts({ status, providers }: Pick<AccountState, 'status' | 'providers'>): boolean {
+  return providers !== null || (status !== 'off' && status !== 'unknown');
+}
+
 /** The household a list or a store is known to belong to; null when it is not known to be in one. */
 export function findDocument(
   { me, documents }: Pick<AccountState, 'me' | 'documents'>,
@@ -141,6 +148,15 @@ function takeInvitation(hash = ''): string | null {
 }
 
 const noAnswer: AccountFailure = { ok: false, status: 0 };
+
+/** The `code` of a problem document; null for any other body. */
+async function codeOf(response: Response): Promise<unknown> {
+  try {
+    return ((await response.json()) as { readonly code?: unknown } | null)?.code ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /** How often the open list is asked for although its event stream is up: the stream does not say that a list has ended. */
 const recheckMs = 60_000;
@@ -375,8 +391,12 @@ export class AccountSession {
     return null;
   }
 
-  /** Changes the name of a list or a store, or who may open it. */
-  async changeDocument(householdId: string, id: string, change: Partial<Pick<HouseholdDocument, 'name' | 'access'>>): Promise<AccountFailure | null> {
+  /** Changes the name of a list or a store, who may open it, or whether what is ticked on it goes to the inventory. */
+  async changeDocument(
+    householdId: string,
+    id: string,
+    change: Partial<Pick<HouseholdDocument, 'name' | 'access' | 'feedsInventory'>>,
+  ): Promise<AccountFailure | null> {
     // The call replaces all of it: what another member changed since must stay.
     const now = await this.loadDocuments(householdId);
     if (!now.ok) {
@@ -467,6 +487,29 @@ export class AccountSession {
       this.dismissInvitation();
     });
     return result.ok ? null : result;
+  }
+
+  /** The way to the inventory of a household, for the account that is signed in now and nobody after it. */
+  inventoryOf(householdId: string): HouseholdInventory {
+    const owner = this.state.me?.id ?? null;
+    const fetchAs = this.fetchAs(owner);
+    const send: FetchImpl = async (request) => {
+      let response: Response;
+      try {
+        response = await fetchAs(request);
+      } catch (error) {
+        // A change that was not sent because the session is over: that is what the user has to know, not "no connection".
+        if (this.state.status === 'ended' && this.state.me?.id === owner) {
+          return Response.json({ code: 'signed_out' }, { status: 401 });
+        }
+        throw error;
+      }
+      if (response.status === 404 && (await codeOf(response.clone())) === 'not_found') {
+        void this.check(); // perhaps no longer a member
+      }
+      return response;
+    };
+    return { householdId, send };
   }
 
   /** Asks the server, so that the warning before deleting the account is right. */
@@ -584,6 +627,9 @@ export class AccountSession {
       }
       if (!answer.ok) {
         return; // no answer: what the device knows still counts
+      }
+      if (__FEATURE_INVENTORY__) {
+        clearInventorySettings(); // with accounts the gateway has the key; one entered here before must not stay
       }
       this.publish({ providers: answer.value });
     }

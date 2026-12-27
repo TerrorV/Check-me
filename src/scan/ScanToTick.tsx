@@ -31,7 +31,7 @@ interface Scanned {
 }
 
 interface ScanToTickProps {
-  /** InventoryService, when the inventory section is configured. */
+  /** InventoryService; null when there is no inventory. */
   readonly inventory: InventoryApi | null;
   readonly onClose: () => void;
 }

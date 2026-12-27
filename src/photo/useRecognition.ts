@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { InventoryApi } from '../inventory/client';
-import { readInventorySettings, type InventorySettings } from '../inventory/settings';
 
 /**
- * InventoryService when it can recognise photos (PLAN.md D14), else null: the inventory section is not configured,
- * it has no engine, or it has not answered, or the brand has recognition switched off. Asked when the screen opens and when the connection comes back.
+ * InventoryService when it can recognise photos (PLAN.md D14), else null: there is no inventory, it has no engine, it has
+ * not answered, or the brand has recognition switched off. Asked when the screen opens, when the connection comes back and
+ * when it is another inventory.
  */
-export function useRecognition(inventoryApi: (settings: InventorySettings) => InventoryApi): InventoryApi | null {
-  const [api, setApi] = useState<InventoryApi | null>(null);
+export function useRecognition(inventory: () => InventoryApi | null): InventoryApi | null {
+  const [found, setFound] = useState<{ readonly by: typeof inventory; readonly api: InventoryApi } | null>(null);
 
   useEffect(() => {
     if (!__FEATURE_RECOGNITION__) {
@@ -15,14 +15,13 @@ export function useRecognition(inventoryApi: (settings: InventorySettings) => In
     }
     let stopped = false;
     const ask = async (): Promise<void> => {
-      const settings = readInventorySettings();
-      if (settings === null || !navigator.onLine) {
+      const api = navigator.onLine ? inventory() : null;
+      if (api === null) {
         return;
       }
-      const inventory = inventoryApi(settings);
-      const capabilities = await inventory.getCapabilities();
+      const capabilities = await api.getCapabilities();
       if (!stopped && capabilities.ok) {
-        setApi(capabilities.value.recognition ? inventory : null);
+        setFound(capabilities.value.recognition ? { by: inventory, api } : null);
       }
     };
     const onOnline = (): void => void ask();
@@ -32,7 +31,7 @@ export function useRecognition(inventoryApi: (settings: InventorySettings) => In
       stopped = true;
       window.removeEventListener('online', onOnline);
     };
-  }, [inventoryApi]);
+  }, [inventory]);
 
-  return api;
+  return found?.by === inventory ? found.api : null;
 }

@@ -2,12 +2,15 @@
 # End-to-end check (CM-037): builds Checkme.API and this client, starts the API on a temporary
 # SQLite database and serves the built client on one origin with /api proxied to it, then runs the
 # Playwright tests in e2e/ (two browser contexts on one list; an offline add arrives once; scanning with a fake camera).
-# A second origin is Checkme.Gateway with accounts and test sign-in in front of the same API (CM-097).
+# A second origin is Checkme.Gateway with accounts and test sign-in in front of the same API (CM-097) and of
+# InventoryService with a database for each household (CM-100).
 # Everything runs on 127.0.0.1 and in a temporary directory; nothing talks to production.
 #
 # Environment (all optional):
 #   CHECKME_API_DIR   Checkme.API checkout (default ../Checkme.API)
 #   CHECKME_API_REF   git revision of it to build (default HEAD; "WORKTREE" builds the working tree)
+#   INVENTORY_DIR     InventoryService checkout (default ../InventoryService), built from its HEAD; without one the
+#                     tests of a household's inventory are skipped
 #   BRAND             brand to build and test (default "default"); tests of a switched-off feature are skipped
 #   CHECKME_E2E_KEEP  1 keeps the temporary directory (logs, database, traces) after the run
 # Arguments go to Playwright, e.g. `scripts/e2e.sh accounts` runs only the files with that in their name.
@@ -18,6 +21,11 @@ root="$PWD"
 
 api_dir="$(cd "${CHECKME_API_DIR:-../Checkme.API}" && pwd)"
 api_ref="${CHECKME_API_REF:-HEAD}"
+inventory_dir="${INVENTORY_DIR:-../InventoryService}"
+if [[ ! -d "$inventory_dir" ]]; then
+  echo "e2e: InventoryService is not checked out at $inventory_dir; the tests that need it are skipped" >&2
+  inventory_dir=""
+fi
 work="$(mktemp -d "${TMPDIR:-/tmp}/checkme-e2e.XXXXXX")"
 pids=()
 status=1
@@ -28,7 +36,7 @@ cleanup() {
   done
   wait 2>/dev/null || true
   if [[ $status -ne 0 ]]; then
-    for log in "$work"/api.log "$work"/gateway.log "$work"/preview.log; do
+    for log in "$work"/api.log "$work"/inventory.log "$work"/gateway.log "$work"/preview.log; do
       [[ -f "$log" ]] && { echo "---- $log (last 60 lines)" >&2; tail -n 60 "$log" >&2; }
     done
   fi
@@ -44,9 +52,9 @@ free_port() {
   node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close();});'
 }
 
-wait_for() { # url, name, pid
+wait_for() { # url, name, pid, more arguments for curl
   for _ in $(seq 1 120); do
-    if curl -fsS -o /dev/null "$1" 2>/dev/null; then
+    if curl -fsS -o /dev/null "${@:4}" "$1" 2>/dev/null; then
       return 0
     fi
     if ! kill -0 "$3" 2>/dev/null; then
@@ -76,6 +84,13 @@ fi
 dotnet publish "$work/api-src/Checkme.API/Checkme.API.csproj" -c Release -o "$work/api-bin" --nologo -v quiet
 dotnet publish "$work/api-src/Checkme.Gateway/Checkme.Gateway.csproj" -c Release -o "$work/gateway-bin" --nologo -v quiet
 
+if [[ -n "$inventory_dir" ]]; then
+  echo "==> build inventory ($inventory_dir @ HEAD)"
+  mkdir -p "$work/inventory-src"
+  git -C "$inventory_dir" archive HEAD | tar -xf - -C "$work/inventory-src"
+  dotnet publish "$work/inventory-src/InventoryService/InventoryService.csproj" -c Release -o "$work/inventory-bin" --nologo -v quiet -p:WarningLevel=0 -p:NuGetAudit=false
+fi
+
 echo "==> build client"
 # Empty VITE_API_BASE: the client calls its own origin (overrides .env.production's production URL).
 vite="node_modules/vite/bin/vite.js"
@@ -88,9 +103,11 @@ fi
 api_port="$(free_port)"
 web_port="$(free_port)"
 accounts_port="$(free_port)"
+inventory_port="$(free_port)"
 api_url="http://127.0.0.1:$api_port"
 web_url="http://127.0.0.1:$web_port"
 accounts_url="http://127.0.0.1:$accounts_port"
+inventory_url="http://127.0.0.1:$inventory_port"
 
 echo "==> start api on $api_url (database $work/checkme.db)"
 (
@@ -113,6 +130,24 @@ wait_for "$web_url/" preview "${pids[-1]}"
 curl -fsS -o /dev/null -X POST "$web_url/api/v2/lists" -H 'content-type: application/json' -d '{}' \
   || { echo "e2e: POST $web_url/api/v2/lists through the proxy failed" >&2; exit 1; }
 
+inventory_key=""
+if [[ -n "$inventory_dir" ]]; then
+  echo "==> start inventory on $inventory_url"
+  inventory_key="e2e-key-of-the-inventory-service"
+  (
+    cd "$work"
+    ASPNETCORE_ENVIRONMENT=Production \
+    ASPNETCORE_URLS="$inventory_url" \
+    Access__ApiKey="$inventory_key" \
+    Parties__Folder="$work/parties" \
+    Checkme__BaseUrl="$api_url" \
+    Intake__PollInterval=00:00:01 \
+    exec dotnet "$work/inventory-bin/InventoryService.dll"
+  ) >"$work/inventory.log" 2>&1 &
+  pids+=($!)
+  wait_for "$inventory_url/api/health" inventory "${pids[-1]}" -H "X-Api-Key: $inventory_key"
+fi
+
 echo "==> start gateway with accounts on $accounts_url"
 (
   cd "$work"
@@ -120,6 +155,8 @@ echo "==> start gateway with accounts on $accounts_url"
   ASPNETCORE_URLS="$accounts_url" \
   Gateway__ClientRoot="$work/dist" \
   ReverseProxy__Clusters__checkme__Destinations__local__Address="$api_url/" \
+  ReverseProxy__Clusters__inventory__Destinations__local__Address="$inventory_url/" \
+  Accounts__InventoryApiKey="$inventory_key" \
   ConnectionStrings__Accounts="Data Source=$work/accounts.db" \
   Accounts__Enabled=true \
   Accounts__PublicOrigin="$accounts_url" \
@@ -132,7 +169,7 @@ pids+=($!)
 wait_for "$accounts_url/accounts/v1/providers" gateway "${pids[-1]}"
 
 echo "==> playwright"
-CHECKME_E2E_BASE_URL="$web_url" CHECKME_E2E_ACCOUNTS_URL="$accounts_url" CHECKME_E2E_OUTPUT_DIR="$work/test-results" \
+CHECKME_E2E_BASE_URL="$web_url" CHECKME_E2E_ACCOUNTS_URL="$accounts_url" CHECKME_E2E_INVENTORY="${inventory_dir:+1}" CHECKME_E2E_OUTPUT_DIR="$work/test-results" \
   node node_modules/@playwright/test/cli.js test --config "$root/playwright.config.ts" "$@"
 
 status=0

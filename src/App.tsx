@@ -15,7 +15,7 @@ import Inventory2Rounded from '@mui/icons-material/Inventory2Rounded';
 import PlaylistAddRounded from '@mui/icons-material/PlaylistAddRounded';
 import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
 import { AccountMenu } from './account/AccountMenu';
-import { findDocument, type AccountSession, type AccountState } from './account/AccountSession';
+import { findDocument, hasAccounts, type AccountSession, type AccountState } from './account/AccountSession';
 import { ClosedList } from './account/ClosedList';
 import { DocumentsScreen } from './account/DocumentsScreen';
 import { describeAccountFailure } from './account/failures';
@@ -30,9 +30,11 @@ import { brand } from './brand';
 import { useTexts } from './i18n/context';
 import { LanguageMenu } from './i18n/LanguageMenu';
 import { LanguageProvider } from './i18n/LanguageProvider';
-import { createInventoryApi, type InventoryApi } from './inventory/client';
+import { createInventoryApi, type InventoryApi, type InventoryConnection } from './inventory/client';
+import type { InventoryHousehold } from './inventory/InventorySection';
 import { inventoryHash, inventoryPageFromHash } from './inventory/route';
-import { readInventorySettings, type InventorySettings } from './inventory/settings';
+import { readInventorySettings } from './inventory/settings';
+import type { LoadPeople } from './inventory/stockFormat';
 import { forgetLastListId, readLastListId, writeLastListId } from './routing/lastList';
 import { listHash, listIdFromHash, shareLink } from './routing/shareLink';
 import { ListScreen } from './screens/ListScreen';
@@ -148,8 +150,27 @@ function closedReason(who: AccountState, list: ListView): 'refused' | 'membersOn
   return list.missing === true && list.items.length === 0 && !canBeMade ? 'missing' : null;
 }
 
+type MakeInventoryApi = (connection: InventoryConnection) => InventoryApi;
+
+/**
+ * The inventory, asked for each time it is needed. With accounts it is that of a household; null for none. Without them it
+ * is the one whose address and key this device has, which can be entered at any time.
+ */
+function useInventory(makeApi: MakeInventoryApi, account: AccountSession | null, householdId: string | null): () => InventoryApi | null {
+  const ofHousehold = useMemo(
+    () => (!__FEATURE_INVENTORY__ || account === null || householdId === null ? null : makeApi(account.inventoryOf(householdId))),
+    [makeApi, account, householdId],
+  );
+  const hasAccount = account !== null;
+  return useCallback(() => {
+    // Settings saved by a build with the inventory section are not used without it.
+    const settings = !__FEATURE_INVENTORY__ || hasAccount ? null : readInventorySettings();
+    return settings === null ? ofHousehold : makeApi(settings);
+  }, [makeApi, hasAccount, ofHousehold]);
+}
+
 interface ShellProps {
-  readonly inventoryApi: (settings: InventorySettings) => InventoryApi;
+  readonly inventoryApi: MakeInventoryApi;
   readonly stores: SyncedStores | undefined;
   readonly account: AccountSession | undefined;
 }
@@ -179,11 +200,12 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
   useListFromLocation(store, inventoryPage === null && storesPage === null && householdOf === null && !showsDocuments, household !== null);
   const knowsStores = useKnowsStores(stores);
   const householdId = household?.id;
+  const showsInventoryPage = inventoryPage !== null;
   useEffect(() => {
     if (householdId !== undefined) {
-      void account?.loadDocuments(householdId); // the list on screen shows its name
+      void account?.loadDocuments(householdId); // the list on screen shows its name, the inventory whether one feeds it
     }
-  }, [account, householdId]);
+  }, [account, householdId, showsInventoryPage]);
   const openInvitation =
     account === undefined || who?.status === 'off'
       ? undefined
@@ -206,9 +228,23 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
   }, [listId, closed]);
   /** Someone who opened a shared list without an account sees that list, and what this device has of their own. */
   const isGuest = who?.status === 'signedOut' && list !== null && list.onlyHere !== true && !showsDocuments;
-  const showsInventory = __FEATURE_INVENTORY__ && !(isGuest && readInventorySettings() === null);
+  const showsInventory = __FEATURE_INVENTORY__ && !isGuest;
   const showsStores = __FEATURE_STORES__ && stores !== undefined && !(isGuest && !knowsStores);
   const registered = who === null || listId === undefined ? null : findDocument(who, listId);
+
+  /** The session once the server is known to have accounts: from then on no address or key of this device is used. */
+  const signedInAt = account !== undefined && who !== null && hasAccounts(who) ? account : null;
+  const ownInventory = useInventory(inventoryApi, signedInAt, householdId ?? null);
+  // What is ticked on a list goes to the inventory of its own household, which need not be the chosen one.
+  const listInventory = useInventory(inventoryApi, signedInAt, registered?.household.id ?? householdId ?? null);
+  const myId = who?.me?.id;
+  const loadPeople = useCallback<LoadPeople>(async () => {
+    if (account === undefined || myId === undefined || householdId === undefined) {
+      return null;
+    }
+    const result = await account.loadHousehold(householdId);
+    return result.ok ? { me: myId, members: result.value.members } : null;
+  }, [account, myId, householdId]);
 
   const createList = async (): Promise<void> => {
     if (household !== null) {
@@ -266,9 +302,26 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
     return <HouseholdSection account={account} me={householdOf} household={who.household} onLeave={backToList} />;
   }
   if (InventorySection !== null && inventoryPage !== null) {
+    const api = signedInAt === null ? null : ownInventory();
+    const inventoryHousehold: InventoryHousehold | null =
+      who === null || household === null || api === null
+        ? null
+        : {
+            api,
+            name: (who.me?.parties.length ?? 0) > 1 ? household.name : null,
+            loadPeople,
+            hasList: who.documents[household.id]?.some((x) => x.feedsInventory && !x.ended) ?? null,
+          };
     return (
       <Suspense fallback={<Loading label={t('inventory.opening')} />}>
-        <InventorySection page={inventoryPage} apiFor={inventoryApi} onLeave={backToList} />
+        {/* A key for each household: nothing of one stays on screen when it is another's turn. */}
+        <InventorySection
+          key={signedInAt === null ? 'device' : (household?.id ?? 'none')}
+          page={inventoryPage}
+          apiFor={inventoryApi}
+          onLeave={backToList}
+          accounts={signedInAt === null ? undefined : { account: signedInAt, household: inventoryHousehold }}
+        />
       </Suspense>
     );
   }
@@ -331,7 +384,7 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
         ) : (
           <Fragment key={list.id}>
             {account !== undefined && <ListHeading account={account} list={list} />}
-            <ListScreen list={list} inventoryApi={inventoryApi} stores={stores} />
+            <ListScreen list={list} inventory={listInventory} stores={stores} />
           </Fragment>
         )}
       </Container>
@@ -386,19 +439,19 @@ export interface AppProps {
   readonly store: ListStore;
   /** The installed app's service worker (main.tsx); without it no "new version" prompt shows. */
   readonly updates?: AppUpdates;
-  /** Makes the InventoryService client from the saved settings; tests pass a fake. */
-  readonly inventoryApi?: (settings: InventorySettings) => InventoryApi;
+  /** Makes the InventoryService client for the saved settings or a household; tests pass a fake. */
+  readonly inventoryApi?: MakeInventoryApi;
   /** The stores this device knows; without them the app has no stores section. */
   readonly stores?: SyncedStores;
   /** Who is signed in; without it the app has no accounts. */
   readonly account?: AccountSession;
 }
 
-const defaultInventoryApi = (settings: InventorySettings): InventoryApi => {
+const defaultInventoryApi: MakeInventoryApi = (connection) => {
   if (!__FEATURE_INVENTORY__) {
     throw new Error('This build has no inventory section');
   }
-  return createInventoryApi(settings);
+  return createInventoryApi(connection);
 };
 
 export default function App({ store, updates, inventoryApi = defaultInventoryApi, stores, account }: AppProps) {

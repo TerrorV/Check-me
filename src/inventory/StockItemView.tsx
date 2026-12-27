@@ -19,7 +19,7 @@ import { MovementForm } from './MovementForm';
 import { ProblemAlert } from './ProblemAlert';
 import { describeReorder } from './reorderFormat';
 import { ReorderSettingsForm } from './ReorderSettingsForm';
-import { formatChange, formatQuantity, formatWhen, movementNote } from './stockFormat';
+import { formatChange, formatQuantity, formatWhen, movementMaker, movementNote, type LoadPeople, type People } from './stockFormat';
 
 type History =
   | { readonly kind: 'loading' }
@@ -29,6 +29,8 @@ type History =
 interface StockItemViewProps {
   readonly item: StockItem;
   readonly api: InventoryApi;
+  /** Who can have made a movement; undefined without accounts. */
+  readonly loadPeople?: LoadPeople;
   readonly onBack: () => void;
   /** The item changed here (new amount, narrowed units, reorder settings). */
   readonly onChange: (item: StockItem) => void;
@@ -37,10 +39,12 @@ interface StockItemViewProps {
 }
 
 /** One item: amount, locations, a form to record a movement, its reorder settings and its history, newest first. */
-export function StockItemView({ item, api, onBack, onChange, onGone }: StockItemViewProps) {
+export function StockItemView({ item, api, loadPeople, onBack, onChange, onGone }: StockItemViewProps) {
   const texts = useTexts();
   const { t } = texts;
   const [history, setHistory] = useState<History>({ kind: 'loading' });
+  /** Null while they are not known: the history then does not say who made what. */
+  const [people, setPeople] = useState<People | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   // The latest onGone, so a new closure from the parent does not reload the history.
@@ -63,10 +67,15 @@ export function StockItemView({ item, api, onBack, onChange, onGone }: StockItem
         setHistory({ kind: 'failed', failure: result });
       }
     });
+    void loadPeople?.().then((result) => {
+      if (live) {
+        setPeople(result);
+      }
+    });
     return () => {
       live = false;
     };
-  }, [api, item.id, attempt]);
+  }, [api, loadPeople, item.id, attempt]);
 
   const recorded = (movement: StockMovement, message: string): void => {
     setNotice(message);
@@ -84,7 +93,7 @@ export function StockItemView({ item, api, onBack, onChange, onGone }: StockItem
         </Button>
       </Box>
       <Box>
-        <Typography id={titleId} variant="h5" component="h2">
+        <Typography id={titleId} variant="h5" component="h2" sx={{ overflowWrap: 'anywhere' }}>
           {item.name}
         </Typography>
         <Typography variant="h6" component="p" aria-label={t('inventory.stock.amount')}>
@@ -159,6 +168,7 @@ export function StockItemView({ item, api, onBack, onChange, onGone }: StockItem
           <List dense disablePadding aria-labelledby={`${titleId}-history`}>
             {history.movements.map((movement) => {
               const note = movementNote(movement, texts);
+              const maker = movementMaker(movement, people, texts);
               const change = formatChange(movement.enteredQuantity, movement.enteredUnit, texts);
               return (
                 <ListItem key={movement.id} divider disableGutters>
@@ -167,6 +177,7 @@ export function StockItemView({ item, api, onBack, onChange, onGone }: StockItem
                     secondary={[
                       formatWhen(movement.createdAt, texts),
                       t('inventory.stock.after', { stock: formatQuantity(movement.amountAfter, item.baseUnit, texts) }),
+                      ...(maker !== null ? [maker] : []),
                       ...(note !== null ? [note] : []),
                     ].join(' · ')}
                   />

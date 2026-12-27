@@ -14,6 +14,15 @@ export const texts = {
   'inventory.tab.reorder': 'Reorder',
   'inventory.notSet': 'Set the InventoryService address and API key first.',
 
+  // With accounts: the inventory of a household, and the switch on its lists.
+  'inventory.signIn': 'The inventory belongs to a household. Sign in to see it.',
+  'inventory.noLists': 'No list of this household is connected to the inventory yet, so nothing that is ticked off arrives here. Under “Lists and stores”, open the options of a list, choose “Inventory” and switch it on.',
+  'inventory.feeds': 'Ticked items go to the inventory',
+  'inventory.feeds.title': '“{name}” and the inventory',
+  'inventory.feeds.text': 'What is ticked off on this list then waits under “Put away” in the inventory of {household}. What was ticked off before arrives there too.',
+  'inventory.feeds.reorder': 'Items to reorder are put on the oldest list that has this switched on.',
+  'inventory.feeds.guests': 'Anyone with the link can open this list. What they tick off goes to the inventory too.',
+
   'inventory.refresh': 'Refresh',
   'inventory.tryAgain': 'Try again',
   'inventory.dismiss': 'Dismiss',
@@ -33,6 +42,7 @@ export const texts = {
   'inventory.failure.notThere': 'There is no InventoryService at this address, or it is an older version. Check the settings.',
   'inventory.failure.server': 'InventoryService has a problem at the moment. Try again later.',
   'inventory.failure.other': 'That did not work: InventoryService answered with error {status}.',
+  'inventory.failure.noHousehold': 'The inventory of this household cannot be opened. Either you are no longer a member, or this server has no inventory.',
   'inventory.failure.unit': '{name} cannot be measured in {unit}. Use {units}.',
   'inventory.failure.unitOnly': '{name} cannot be measured in {unit}.',
   'inventory.failure.unitOfSome': 'One of the items cannot be measured in {unit}.',
@@ -87,6 +97,8 @@ export const texts = {
   'inventory.stock.historyLoading': 'Loading history',
   'inventory.stock.historyEmpty': 'No movements yet.',
   'inventory.stock.after': 'then {stock}',
+  'inventory.stock.by': 'by {name}',
+  'inventory.stock.byFormer': 'by a former member',
 
   'inventory.movement.title': 'Record a movement',
   'inventory.movement.reason': 'Reason',

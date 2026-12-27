@@ -102,6 +102,23 @@ describe.each(languages)('in %s', (language) => {
   });
 });
 
+describe('with accounts', () => {
+  it.each([
+    [{ status: 0 }, 'The server cannot be reached. Check the connection and try again.', undefined],
+    [{ status: 401, code: 'signed_out' }, 'You are no longer signed in. Sign in again first.', undefined],
+    [
+      { status: 404, code: 'not_found', title: 'Not found.' },
+      'The inventory of this household cannot be opened. Either you are no longer a member, or this server has no inventory.',
+      undefined,
+    ],
+    [{ status: 404, title: 'Item not found.' }, 'That did not work: InventoryService answered with error 404.', 'Item not found.'],
+    [{ status: 502 }, 'InventoryService has a problem at the moment. Try again later.', undefined],
+  ])('words %o without an address or a key to check', async (failure, text, details) => {
+    const texts = await loadLanguage('en');
+    expect(describeFailure({ ok: false, ofHousehold: true, ...failure }, texts)).toEqual({ text, ...(details !== undefined && { details }) });
+  });
+});
+
 it('falls back to the title behind "Details", and to the general sentence when a field is missing', async () => {
   const texts = await loadLanguage('en');
   expect(describeFailure({ ok: false, status: 409, code: 'barcode-taken', title: 'Barcode belongs to another item.' }, texts)).toEqual({

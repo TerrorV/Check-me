@@ -28,8 +28,10 @@ import type { StoreView } from '../stores/types';
 import { AccessDialog } from './AccessDialog';
 import type { AccountSession, LooseDocument } from './AccountSession';
 import { AddToHouseholdDialog } from './AddToHouseholdDialog';
+import { describeDocument } from './describeDocument';
 import { maxDocumentNameLength, type AccountFailure, type Household, type HouseholdDocument } from './api';
 import { describeAccountFailure } from './failures';
+import { FeedsDialog } from './FeedsDialog';
 import { NewDocumentDialog } from './NewDocumentDialog';
 import { ShareDocumentDialog } from './ShareDocumentDialog';
 import { useAccount } from './useAccount';
@@ -42,7 +44,7 @@ interface DocumentsScreenProps {
 
 type DocumentsDialog =
   | { readonly kind: 'new'; readonly what: 'list' | 'store' | 'event' }
-  | { readonly kind: 'share' | 'rename' | 'access' | 'end'; readonly document: HouseholdDocument }
+  | { readonly kind: 'share' | 'rename' | 'access' | 'feeds' | 'end'; readonly document: HouseholdDocument }
   /** The list for an event that was just made: afterwards it opens. */
   | { readonly kind: 'created'; readonly id: string; readonly name: string }
   | { readonly kind: 'add'; readonly document: LooseDocument };
@@ -144,7 +146,7 @@ export function DocumentsScreen({ account, household, stores }: DocumentsScreenP
   };
   // Its document stays while the menu fades out.
   const closeMenu = (): void => setMenu(menu && { ...menu, isOpen: false });
-  const pick = (kind: 'share' | 'rename' | 'access' | 'end'): void => {
+  const pick = (kind: 'share' | 'rename' | 'access' | 'feeds' | 'end'): void => {
     closeMenu();
     if (menu !== null) {
       setDialog({ kind, document: menu.document });
@@ -198,7 +200,7 @@ export function DocumentsScreen({ account, household, stores }: DocumentsScreenP
               <ListItemIcon sx={{ minWidth: 40 }}>{isStore ? <StorefrontRounded /> : <ChecklistRounded />}</ListItemIcon>
               <ListItemText
                 primary={name}
-                secondary={t(document.access === 'link' ? 'documents.link' : 'documents.members')}
+                secondary={describeDocument(document, texts)}
                 sx={{ overflowWrap: 'anywhere' }}
               />
             </ListItemButton>
@@ -283,6 +285,7 @@ export function DocumentsScreen({ account, household, stores }: DocumentsScreenP
       <Menu anchorEl={menu?.at} open={menu?.isOpen ?? false} onClose={closeMenu}>
         <MenuItem onClick={() => pick('share')}>{t('documents.share')}</MenuItem>
         <MenuItem onClick={() => pick('access')}>{t('documents.access')}</MenuItem>
+        {__FEATURE_INVENTORY__ && chosen?.kind === 'list' && <MenuItem onClick={() => pick('feeds')}>{t('inventory.open')}</MenuItem>}
         <MenuItem onClick={() => pick('rename')}>{t('documents.rename')}</MenuItem>
         <MenuItem onClick={() => pick('end')}>{t(chosen?.kind === 'store' ? 'documents.end.store' : 'documents.end.list')}</MenuItem>
       </Menu>
@@ -338,6 +341,14 @@ export function DocumentsScreen({ account, household, stores }: DocumentsScreenP
           name={nameOf(dialog.document)}
           householdName={household.name}
           onSave={async (access) => worded(await account.changeDocument(id, dialog.document.id, { access }))}
+          onClose={close}
+        />
+      )}
+      {__FEATURE_INVENTORY__ && dialog?.kind === 'feeds' && (
+        <FeedsDialog
+          document={dialog.document}
+          householdName={household.name}
+          onSave={async (feedsInventory) => worded(await account.changeDocument(id, dialog.document.id, { feedsInventory }))}
           onClose={close}
         />
       )}

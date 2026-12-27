@@ -1,10 +1,21 @@
-// Typed InventoryService client (PLAN.md D11: the client talks to InventoryService directly with its API key).
+// Typed InventoryService client. Without accounts it talks to InventoryService directly with its API key (PLAN.md D11);
+// with accounts to the gateway, which adds the key and says who is calling (D21, accounts-v1.md "Forwarded calls").
 // Types come from src/inventory/schema.ts, generated from api/inventory-swagger.json (a copy of
 // InventoryService.Client/swagger.json in the InventoryService repo) by `npm run gen:inventory-api`.
 import createClient from 'openapi-fetch';
 import { units, type Unit } from '../store/types';
 import type { components, paths } from './schema';
 import type { InventorySettings } from './settings';
+
+/** With accounts: the inventory of one household. */
+export interface HouseholdInventory {
+  readonly householdId: string;
+  /** Sends a call in the name of whoever is signed in; there is no key in the browser. */
+  readonly send: (request: Request) => Promise<Response>;
+}
+
+/** Where the inventory is and what opens it. */
+export type InventoryConnection = InventorySettings | HouseholdInventory;
 
 type Schemas = components['schemas'];
 export type AssignIntakeRequest = Schemas['AssignIntakeRequest'];
@@ -40,6 +51,8 @@ export interface StockMovement {
   readonly createdAt: string;
   /** The item's amount after this movement, in its base unit. */
   readonly amountAfter: number;
+  /** The account that made it; null for a job, and for what was made without accounts. */
+  readonly memberId: string | null;
 }
 
 /** A purchase read from the shopping list, waiting to be put away. */
@@ -245,6 +258,8 @@ export interface ReorderSuggestion {
 export interface InventoryFailure {
   readonly ok: false;
   readonly status: number;
+  /** It was a call for a household: there is no address or key to check. */
+  readonly ofHousehold?: true;
   readonly title?: string;
   readonly detail?: string;
   /** 422: the units the item accepts. */
@@ -466,6 +481,7 @@ function toMovement(movement: Schemas['StockMovement']): StockMovement {
     note: text(movement.note) ?? null,
     createdAt: movement.createdAt ?? '',
     amountAfter: movement.amountAfter ?? 0,
+    memberId: text(movement.memberId) ?? null,
   };
 }
 
@@ -559,30 +575,35 @@ export function failureFrom(status: number, body: unknown): InventoryFailure {
   };
 }
 
-async function call<T, R>(
-  request: () => Promise<{ data?: T; error?: unknown; response: Response }>,
-  map: (data: T) => R,
-): Promise<InventoryResult<R>> {
-  let result: { data?: T; error?: unknown; response: Response };
-  try {
-    result = await request();
-  } catch {
-    return { ok: false, status: 0 };
-  }
-  if (result.response.ok && result.data !== undefined) {
-    return { ok: true, value: map(result.data) };
-  }
-  return failureFrom(result.response.status, result.error);
-}
-
-/** A call that answers 204, without a body. */
-async function callEmpty(request: () => Promise<{ error?: unknown; response: Response }>): Promise<InventoryResult<void>> {
-  try {
-    const { error, response } = await request();
-    return response.ok ? { ok: true, value: undefined } : failureFrom(response.status, error);
-  } catch {
-    return { ok: false, status: 0 };
-  }
+/** Makes the calls; a failure says when it was one for a household. */
+function callsFor(ofHousehold: boolean) {
+  const failed = (failure: InventoryFailure): InventoryFailure => (ofHousehold ? { ...failure, ofHousehold } : failure);
+  return {
+    call: async <T, R>(
+      request: () => Promise<{ data?: T; error?: unknown; response: Response }>,
+      map: (data: T) => R,
+    ): Promise<InventoryResult<R>> => {
+      let result: { data?: T; error?: unknown; response: Response };
+      try {
+        result = await request();
+      } catch {
+        return failed({ ok: false, status: 0 });
+      }
+      if (result.response.ok && result.data !== undefined) {
+        return { ok: true, value: map(result.data) };
+      }
+      return failed(failureFrom(result.response.status, result.error));
+    },
+    /** A call that answers 204, without a body. */
+    callEmpty: async (request: () => Promise<{ error?: unknown; response: Response }>): Promise<InventoryResult<void>> => {
+      try {
+        const { error, response } = await request();
+        return response.ok ? { ok: true, value: undefined } : failed(failureFrom(response.status, error));
+      } catch {
+        return failed({ ok: false, status: 0 });
+      }
+    },
+  };
 }
 
 /** The server's address without trailing slashes. */
@@ -591,18 +612,24 @@ export function normalizeBaseUrl(url: string): string {
 }
 
 /**
- * @param settings Address and API key from the settings screen (kept in this browser only).
- * @param fetchImpl Injected in tests; defaults to the browser's fetch.
+ * @param connection Address and API key from the settings screen (kept in this browser only), or a household.
+ * @param fetchImpl For the first kind; injected in tests, defaults to the browser's fetch.
  */
 export function createInventoryApi(
-  settings: InventorySettings,
+  connection: InventoryConnection,
   fetchImpl: (input: Request) => Promise<Response> = (input) => fetch(input),
 ): InventoryApi {
-  const client = createClient<paths>({
-    baseUrl: normalizeBaseUrl(settings.baseUrl),
-    headers: { 'X-Api-Key': settings.apiKey },
-    fetch: fetchImpl,
-  });
+  const ofHousehold = 'householdId' in connection;
+  const { call, callEmpty } = callsFor(ofHousehold);
+  const client = createClient<paths>(
+    ofHousehold
+      ? {
+          baseUrl: `${window.location.origin}/parties/${encodeURIComponent(connection.householdId)}/inventory`,
+          cache: 'no-store',
+          fetch: connection.send,
+        }
+      : { baseUrl: normalizeBaseUrl(connection.baseUrl), headers: { 'X-Api-Key': connection.apiKey }, fetch: fetchImpl },
+  );
   return {
     getPendingIntake: () =>
       call(

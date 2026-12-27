@@ -49,6 +49,37 @@ describe('InventoryService client', () => {
     });
   });
 
+  it('reaches the inventory of a household on this origin, without a key', async () => {
+    const requests: Request[] = [];
+    const answers = [json(200, []), json(404, { status: 404, code: 'not_found' }), new Response(null, { status: 401 })];
+    const send = async (request: Request): Promise<Response> => {
+      requests.push(request);
+      const answer = answers.shift();
+      if (answer === undefined) {
+        throw new TypeError('Failed to fetch');
+      }
+      return answer;
+    };
+    const own = vi.fn();
+    const api = createInventoryApi({ householdId: 'a1b2', send }, own);
+
+    expect(await api.getItems()).toEqual({ ok: true, value: [] });
+    // Each failure says that there is no address or key to check.
+    expect(await api.getItems()).toEqual({ ok: false, status: 404, code: 'not_found', ofHousehold: true });
+    expect(await api.dismissIntake(7)).toEqual({ ok: false, status: 401, ofHousehold: true });
+    expect(await api.getLocations()).toEqual({ ok: false, status: 0, ofHousehold: true });
+
+    expect(requests.map((x) => new URL(x.url).pathname)).toEqual([
+      '/parties/a1b2/inventory/api/Items',
+      '/parties/a1b2/inventory/api/Items',
+      '/parties/a1b2/inventory/api/intake/7/dismiss',
+      '/parties/a1b2/inventory/api/Locations',
+    ]);
+    expect(requests.every((x) => new URL(x.url).origin === window.location.origin && x.cache === 'no-store')).toBe(true);
+    expect(requests.some((x) => x.headers.has('X-Api-Key'))).toBe(false);
+    expect(own).not.toHaveBeenCalled();
+  });
+
   it('posts an assignment and returns the item the purchase went into', async () => {
     const { requests, api } = recording(() => json(200, { entry: { id: 7, status: 'assigned' }, movement: { id: 1, itemId: 42 } }));
 
@@ -220,6 +251,7 @@ describe('InventoryService client', () => {
       enteredUnit: 'ml',
       reason: 'consumption',
       sourceRef: null,
+      memberId: 'acc1',
       note: 'cereal',
       idempotencyKey: 'k-1',
       createdAt: '2026-12-14T09:00:00Z',
@@ -234,6 +266,7 @@ describe('InventoryService client', () => {
       enteredUnit: 'ml',
       reason: 'consumption',
       sourceRef: null,
+      memberId: 'acc1',
       note: 'cereal',
       createdAt: '2026-12-14T09:00:00Z',
       amountAfter: 1.75,

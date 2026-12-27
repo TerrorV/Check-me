@@ -41,6 +41,19 @@ export function describeShortStock(name: string, itemUnit: string, failure: Inve
 export function describeFailure(failure: InventoryFailure, texts: Texts): Problem {
   const { t } = texts;
   const { status, code } = failure;
+  if (failure.ofHousehold === true) {
+    // The gateway's own answers, and no answer.
+    if (status === 0) {
+      return { text: t('account.problem.offline') };
+    }
+    if (status === 401) {
+      return { text: t('account.problem.signedOut') };
+    }
+    if (status === 404) {
+      const isGateways = code === 'not_found' || (failure.title === undefined && failure.detail === undefined);
+      return isGateways ? { text: t('inventory.failure.noHousehold') } : general(t('inventory.failure.other', { status: String(status) }), failure);
+    }
+  }
   if (status === 0) {
     return { text: t('inventory.failure.unreachable') };
   }

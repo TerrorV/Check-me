@@ -5,6 +5,7 @@ import App from '../App';
 import { MemoryListStore } from '../store/MemoryListStore';
 import { FakeInventoryApi, stockItem } from '../test/fakeInventory';
 import type { IntakeEntry, InventoryResult, StockItem } from './client';
+import type { InventoryConnection } from './client';
 import { inventorySettingsKey, type InventorySettings } from './settings';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
@@ -31,7 +32,7 @@ function renderInventory(
   }
   window.history.replaceState(null, '', `/${hash}`);
   const store = new MemoryListStore({ lists: [{ id: listId, items: [] }] });
-  const usedSettings: InventorySettings[] = [];
+  const usedSettings: InventoryConnection[] = [];
   const user = userEvent.setup();
   render(
     <App

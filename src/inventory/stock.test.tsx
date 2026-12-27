@@ -25,6 +25,7 @@ function movement(id: number, extra: Partial<StockMovement>): StockMovement {
     enteredUnit: 'l',
     reason: 'intake',
     sourceRef: null,
+    memberId: null,
     note: null,
     createdAt: '2026-12-14T08:00:00Z',
     amountAfter: 0,

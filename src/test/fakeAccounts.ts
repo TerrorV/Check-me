@@ -1,6 +1,7 @@
 // In-memory gateway with accounts (docs/accounts-v1.md in Checkme.API) in front of FakeCheckmeServer: test sign-in,
-// sessions, households with their lists and stores, and who may open those.
+// sessions, households with their lists, stores and stock, and who may open those.
 import type { Household, HouseholdDocument, Me, Party, Role } from '../account/api';
+import type { StockMovement } from '../inventory/client';
 import { FakeCheckmeServer } from './fakeServer';
 
 interface Account {
@@ -24,6 +25,11 @@ interface FakeInvitation {
 interface FakeDocument {
   readonly partyId: string;
   document: HouseholdDocument;
+}
+
+interface FakeStock {
+  readonly item: { readonly id: number; readonly name: string; amount: number };
+  readonly movements: StockMovement[];
 }
 
 function json(status: number, body: unknown): Response {
@@ -60,6 +66,16 @@ export class FakeGateway {
   private readonly people = new Map<string, Account>();
   private readonly parties = new Map<string, FakeParty>();
   private readonly documents = new Map<string, FakeDocument>();
+  /** What each household has in stock. */
+  private readonly stock = new Map<string, FakeStock[]>();
+  /** The installation has an InventoryService; without one its addresses are unknown. */
+  hasInventory = true;
+  /** Names of barcodes, the same in every household. */
+  readonly barcodes = new Map<string, string>();
+  /** Answers about the stock of a household wait for this on their way. */
+  readonly slowStock = new Map<string, Promise<void>>();
+  /** API keys that came from the browser; there must be none. */
+  readonly keysSent: string[] = [];
   /** Open invitations by token. */
   private readonly invitations = new Map<string, FakeInvitation>();
 
@@ -141,6 +157,21 @@ export class FakeGateway {
     this.documents.set(document.id, { partyId, document });
   }
 
+  /** Something in the household's stock, with one movement by this person (by name), a job (null), or someone unknown. */
+  inStock(partyId: string, name: string, amount: number, by: string | null = null): void {
+    const stock = this.stock.get(partyId) ?? [];
+    const item = { id: stock.length + 1, name, amount };
+    const movement = this.movement(item, amount, 'intake', by === null ? null : (this.people.get(by)?.id ?? by));
+    this.stock.set(partyId, [...stock, { item, movements: [movement] }]);
+  }
+
+  private movement(item: FakeStock['item'], quantity: number, reason: StockMovement['reason'], memberId: string | null): StockMovement {
+    return {
+      ...{ id: Number(guid().slice(-6)), itemId: item.id, delta: quantity, enteredQuantity: quantity, enteredUnit: 'pcs', reason, note: null },
+      ...{ sourceRef: null, createdAt: '2026-12-27T08:00:00Z', amountAfter: item.amount, memberId },
+    };
+  }
+
   accountId(name: string): string {
     return (this.people.get(name) as Account).id;
   }
@@ -161,6 +192,15 @@ export class FakeGateway {
     const { pathname } = new URL(request.url);
     const by = this.cookie;
     this.calls.push({ method: request.method, path: pathname, by });
+    const key = request.headers.get('X-Api-Key');
+    if (key !== null) {
+      this.keysSent.push(key);
+    }
+    if (this.accounts === 'on' && pathname.startsWith('/parties/')) {
+      const answer = await this.answerInventory(request, pathname, by);
+      await this.slowStock.get(pathname.split('/')[2]);
+      return answer;
+    }
     if (!pathname.startsWith('/accounts/')) {
       const refusal = this.accounts === 'on' ? await this.gate(request, pathname, by) : null;
       return refusal ?? this.checkme.fetch(request);
@@ -186,6 +226,46 @@ export class FakeGateway {
     }
     return answer;
   };
+
+  /** The gateway's checks, and as much of InventoryService as the screens need to show the stock. */
+  private async answerInventory(request: Request, path: string, by: string | null): Promise<Response> {
+    const [, partyId, call] = /^\/parties\/([^/]+)\/inventory\/api\/(.+)$/.exec(path) ?? [];
+    if (!this.hasInventory || call === undefined) {
+      return new Response(null, { status: 404 });
+    }
+    if (by === null) {
+      return problem(401, 'signed_out');
+    }
+    if (this.parties.get(partyId)?.members.has(by) !== true) {
+      return problem(404, 'not_found');
+    }
+    const stock = this.stock.get(partyId) ?? [];
+    const toItem = ({ item }: FakeStock): unknown => ({ ...item, baseUnit: 'pcs', allowedUnits: ['pcs'], locations: [] });
+    const [, id, rest] = /^Items\/([^/]+)(?:\/(.+))?$/.exec(call) ?? [];
+    if (call === 'Items') {
+      return json(200, stock.map(toItem));
+    }
+    if (call === 'capabilities') {
+      return json(200, { productLookup: false, recognition: stock.length > 0 });
+    }
+    const found = stock.find(({ item }) => (id === 'by-barcode' ? item.name === this.barcodes.get(rest) : String(item.id) === id));
+    if (id === undefined) {
+      return json(200, []); // intake, locations, proposals, recipes, suggestions: none
+    }
+    if (found === undefined) {
+      return json(404, { title: 'Item not found.', status: 404 });
+    }
+    if (rest !== 'movements') {
+      return json(200, toItem(found));
+    }
+    if (request.method === 'POST') {
+      const { quantity, reason } = (await request.json()) as Pick<StockMovement, 'reason'> & { readonly quantity: number };
+      found.item.amount += quantity;
+      found.movements.push(this.movement(found.item, quantity, reason, by));
+      return json(200, found.movements.at(-1));
+    }
+    return json(200, found.movements);
+  }
 
   private async gate(request: Request, path: string, by: string | null): Promise<Response | null> {
     const id = path.split('/')[4];

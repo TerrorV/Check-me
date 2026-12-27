@@ -250,7 +250,7 @@ for (const { code, signIn: signInLabel, options, event, open } of [
     await page.goto('/#/lists');
     await expect(page.getByRole('button', { name: options })).toHaveCount(features.stores ? 3 : 2);
     await fits('overview');
-    for (const [index, name] of ['share', 'access', 'rename', 'end'].entries()) {
+    for (const [index, name] of ['share', 'access', ...(features.inventory ? ['inventory'] : []), 'rename', 'end'].entries()) {
       await page.getByRole('button', { name: options }).first().click();
       if (index === 0) {
         await fits('options');

@@ -7,12 +7,14 @@ import { useTexts } from '../i18n/context';
 import type { ListView } from '../store/types';
 import { findDocument, type AccountSession } from './AccountSession';
 import { AddToHouseholdDialog } from './AddToHouseholdDialog';
+import { describeDocument } from './describeDocument';
 import { documentsHash } from './route';
 import { useAccount } from './useAccount';
 
 /** Above the open list of someone with an account: which one it is, and who else can open it. */
 export function ListHeading({ account, list }: { readonly account: AccountSession; readonly list: ListView }) {
-  const { t } = useTexts();
+  const texts = useTexts();
+  const { t } = texts;
   const state = useAccount(account);
   const [adding, setAdding] = useState(false);
   const { me, household } = state;
@@ -34,7 +36,7 @@ export function ListHeading({ account, list }: { readonly account: AccountSessio
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
                   {me.parties.length > 1 && `${found.household.name} · `}
-                  {t(found.document.access === 'link' ? 'documents.link' : 'documents.members')}
+                  {describeDocument(found.document, texts)}
                 </Typography>
               </>
             )}

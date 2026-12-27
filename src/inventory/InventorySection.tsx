@@ -14,8 +14,11 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import SettingsRounded from '@mui/icons-material/SettingsRounded';
 import { useTexts } from '../i18n/context';
+import type { AccountSession } from '../account/AccountSession';
+import { documentsHash } from '../account/route';
 import type { InventoryApi } from './client';
 import { DeductionsScreen } from './DeductionsScreen';
+import { NoInventory } from './NoInventory';
 import { PutAwayScreen } from './PutAwayScreen';
 import { ReorderScreen } from './ReorderScreen';
 import { inventoryHash, type InventoryPage } from './route';
@@ -26,6 +29,7 @@ import {
   type InventorySettings,
 } from './settings';
 import { SettingsScreen } from './SettingsScreen';
+import type { LoadPeople } from './stockFormat';
 import { StockScreen } from './StockScreen';
 
 // Its own chunk: few people ever open it, and a brand can leave it out.
@@ -33,18 +37,37 @@ const RecognitionSettingsScreen = __FEATURE_RECOGNITION__
   ? lazy(() => import('../photo/RecognitionSettingsScreen').then((module) => ({ default: module.RecognitionSettingsScreen })))
   : null;
 
+/** With accounts: the household whose inventory shows. Give the section a key of its own for each. */
+export interface InventoryHousehold {
+  readonly api: InventoryApi;
+  /** To tell it from the others; null when there is only one. */
+  readonly name: string | null;
+  readonly loadPeople: LoadPeople;
+  /** Whether a list of the household feeds the inventory; null while that is not known. */
+  readonly hasList: boolean | null;
+}
+
 interface InventorySectionProps {
   readonly page: InventoryPage;
   /** Back to the shopping list. */
   readonly onLeave: () => void;
   readonly apiFor: (settings: InventorySettings) => InventoryApi;
+  /** With accounts: then there is no address and no key to set. */
+  readonly accounts?: { readonly account: AccountSession; readonly household: InventoryHousehold | null };
 }
 
-/** Inventory screens (PLAN.md D11): settings, "Put away", stock, deductions, reorder and the settings of photo recognition. */
-export function InventorySection({ page, onLeave, apiFor }: InventorySectionProps) {
+/**
+ * Inventory screens (PLAN.md D11): "Put away", stock, deductions and reorder. Without accounts also its settings and those
+ * of photo recognition; with accounts (D21) it is the household's inventory.
+ */
+export function InventorySection({ page: asked, onLeave, apiFor, accounts }: InventorySectionProps) {
+  // With accounts the pages of the settings are not there: their addresses open the first page.
+  const page = accounts !== undefined && (asked === 'settings' || asked === 'recognition') ? 'putAway' : asked;
+  const household = accounts?.household ?? null;
   const { t } = useTexts();
   const [settings, setSettings] = useState<InventorySettings | null>(readInventorySettings);
-  const api = useMemo(() => (settings === null ? null : apiFor(settings)), [settings, apiFor]);
+  const ownApi = useMemo(() => (accounts !== undefined || settings === null ? null : apiFor(settings)), [accounts, settings, apiFor]);
+  const api = accounts === undefined ? ownApi : (household?.api ?? null);
   const go = (next: InventoryPage): void => {
     window.location.hash = inventoryHash(next);
   };
@@ -84,16 +107,23 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
           >
             <ArrowBackRounded />
           </IconButton>
-          <Typography variant="h6" component="h1" sx={{ flexGrow: 1 }}>
-            {above?.title ?? t('inventory.open')}
-          </Typography>
-          {above === null && (
+          <Box sx={{ flexGrow: 1, minWidth: 0, py: 0.5 }}>
+            <Typography variant="h6" component="h1">
+              {above?.title ?? t('inventory.open')}
+            </Typography>
+            {household !== null && household.name !== null && (
+              <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                {household.name}
+              </Typography>
+            )}
+          </Box>
+          {above === null && accounts === undefined && (
             <IconButton color="inherit" edge="end" aria-label={t('inventory.settings.title')} onClick={() => go('settings')}>
               <SettingsRounded />
             </IconButton>
           )}
         </Toolbar>
-        {above === null && (
+        {above === null && (accounts === undefined || api !== null) && (
           <Tabs
             value={page}
             textColor="inherit"
@@ -112,12 +142,27 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
         )}
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
-        {page !== 'settings' && api === null && (
+        {household?.hasList === false && (page === 'putAway' || page === 'reorder') && (
+          <Alert
+            severity="info"
+            sx={{ m: 2, mb: 0, flexWrap: 'wrap' }}
+            action={
+              <Button color="inherit" size="small" component="a" href={documentsHash}>
+                {t('account.documents')}
+              </Button>
+            }
+          >
+            {t('inventory.noLists')}
+          </Alert>
+        )}
+        {accounts === undefined && page !== 'settings' && api === null && (
           <Alert severity="info" sx={{ m: 2, mb: 0 }}>
             {t('inventory.notSet')}
           </Alert>
         )}
-        {showSettings ? (
+        {accounts !== undefined && api === null ? (
+          <NoInventory account={accounts.account} />
+        ) : showSettings ? (
           <>
             <SettingsScreen settings={settings} onSave={save} onForget={forget} apiFor={apiFor} />
             {__FEATURE_RECOGNITION__ && page === 'settings' && api !== null && (
@@ -141,7 +186,7 @@ export function InventorySection({ page, onLeave, apiFor }: InventorySectionProp
             </Suspense>
           )
         ) : page === 'stock' ? (
-          <StockScreen api={api} />
+          <StockScreen api={api} loadPeople={household?.loadPeople} />
         ) : page === 'deductions' ? (
           <DeductionsScreen api={api} />
         ) : page === 'reorder' ? (
