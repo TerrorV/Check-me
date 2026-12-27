@@ -135,6 +135,18 @@ export function applyOp(list: ListState, op: Op, now: string): { list: ListState
       }
       return { list: bump(replace(changed)), result: result('applied') };
     }
+    case 'setPicture': {
+      if (op.picture === item.picture) {
+        return { list, result: result('noop') };
+      }
+      const changed: { -readonly [K in keyof Item]: Item[K] } = { ...item, updatedAt: now };
+      if (op.picture === undefined) {
+        delete changed.picture;
+      } else {
+        changed.picture = op.picture;
+      }
+      return { list: bump(replace(changed)), result: result('applied') };
+    }
     case 'remove': {
       const removedIds = new Set(list.removedIds).add(item.id);
       return {

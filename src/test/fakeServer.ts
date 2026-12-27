@@ -16,6 +16,7 @@ interface ServerList {
   /** Changes up to this version were trimmed from the log. */
   trimmedThrough: number;
   results: Map<string, OpResultDto>;
+  readonly pictures: Map<string, Uint8Array>;
 }
 
 interface ServerStore {
@@ -98,6 +99,7 @@ function changeKind(op: Op, before: Item | undefined, after: Item): ChangeDto['k
       return 'stateChanged';
     case 'setQuantity':
     case 'setBarcode': // no kind of its own (api-v2.md)
+    case 'setPicture':
       return 'quantityChanged';
     case 'remove':
       return 'removed';
@@ -120,6 +122,8 @@ export class FakeCheckmeServer {
   private clock = Date.parse('2026-12-13T12:00:00.000Z');
   /** False: new event streams fail at once (like a `404`, a `429` or a proxy that refuses them). */
   streamsUp = true;
+  /** Bytes the pictures of a list may take together. */
+  maxPictureBytes = 50 * 1024 * 1024;
   /** Every stream URL a client asked for, in order. */
   readonly streamUrls: string[] = [];
   private readonly streams = new Set<FakeEventStream>();
@@ -163,7 +167,7 @@ export class FakeCheckmeServer {
 
   /** A list that exists on the server, e.g. made by another browser. */
   seed(listId: string, names: readonly string[] = []): void {
-    this.lists.set(listId, { state: emptyListState(listId), changes: [], trimmedThrough: 0, results: new Map() });
+    this.lists.set(listId, { state: emptyListState(listId), changes: [], trimmedThrough: 0, results: new Map(), pictures: new Map() });
     this.apply(
       listId,
       names.map((name) => ({ opId: crypto.randomUUID(), type: 'add', itemId: crypto.randomUUID(), name })),
@@ -186,6 +190,26 @@ export class FakeCheckmeServer {
 
   items(listId: string): readonly Item[] {
     return this.lists.get(listId)?.state.items ?? [];
+  }
+
+  /** The picture of the item with this name, as its bytes. */
+  pictureOf(listId: string, name: string): Uint8Array | undefined {
+    const id = this.items(listId).find((item) => item.name === name)?.picture;
+    return id === undefined ? undefined : this.lists.get(listId)?.pictures.get(id);
+  }
+
+  /** The IDs of all pictures it keeps of a list. */
+  pictureIds(listId: string): readonly string[] {
+    return [...(this.lists.get(listId)?.pictures.keys() ?? [])];
+  }
+
+  /** Another client gives an item a picture. */
+  givePicture(listId: string, name: string, bytes: Uint8Array): string {
+    const picture = crypto.randomUUID();
+    this.lists.get(listId)?.pictures.set(picture, bytes);
+    const itemId = this.items(listId).find((item) => item.name === name)?.id as string;
+    this.apply(listId, [{ opId: crypto.randomUUID(), type: 'setPicture', itemId, picture }]);
+    return picture;
   }
 
   has(listId: string): boolean {
@@ -240,8 +264,9 @@ export class FakeCheckmeServer {
 
   readonly fetch = async (input: Request): Promise<Response> => {
     const url = new URL(input.url);
-    const text = await input.text();
-    const body: unknown = text === '' ? undefined : JSON.parse(text);
+    const isPicture = url.pathname.includes('/pictures/');
+    const bytes = new Uint8Array(await input.arrayBuffer());
+    const body: unknown = isPicture || bytes.length === 0 ? undefined : JSON.parse(new TextDecoder().decode(bytes));
     const ifNoneMatch = input.headers.get('If-None-Match');
     const call: RecordedCall = {
       method: input.method,
@@ -259,7 +284,7 @@ export class FakeCheckmeServer {
       const headers: Record<string, string> = fault.retryAfter === undefined ? {} : { 'Retry-After': fault.retryAfter };
       return json(fault.status, { status: fault.status, title: 'injected', ...(fault.code !== undefined && { code: fault.code }) }, headers);
     }
-    const response = url.pathname.startsWith('/api/v2/stores') ? this.handleStore(call) : this.handle(call.method, url, body);
+    const response = url.pathname.startsWith('/api/v2/stores') ? this.handleStore(call) : isPicture ? this.handlePicture(call, bytes) : this.handle(call.method, url, body);
     const lost = this.lost.find((l) => l.remaining > 0 && l.method === call.method && l.path.test(call.path));
     if (lost !== undefined) {
       lost.remaining -= 1;
@@ -311,6 +336,30 @@ export class FakeCheckmeServer {
       return json(200, { version: list.state.version, changes: list.changes.filter((c) => c.version > since) });
     }
     return problem(405, 'Method Not Allowed');
+  }
+
+  private handlePicture({ method, path }: RecordedCall, bytes: Uint8Array): Response {
+    const [listId, , id] = path.split('/').slice(4); // '', api, v2, lists, {id}, pictures, {id}
+    const pictures = this.lists.get(listId)?.pictures;
+    const known = pictures?.get(id);
+    if (pictures === undefined || (method === 'GET' && known === undefined)) {
+      return problem(404, 'Not Found');
+    }
+    if (method === 'GET') {
+      return new Response(Uint8Array.from(known as Uint8Array), { status: 200, headers: { 'Content-Type': 'image/jpeg' } });
+    }
+    if (known !== undefined) {
+      return new Response(null, { status: 200 });
+    }
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+      return problem(415, 'Unsupported Media Type');
+    }
+    const used = [...pictures.values()].reduce((sum, x) => sum + x.length, 0);
+    if (used + bytes.length > this.maxPictureBytes) {
+      return json(409, { status: 409, title: 'Conflict', reason: 'pictures_full' });
+    }
+    pictures.set(id, bytes);
+    return new Response(null, { status: 201 });
   }
 
   private handleStore({ method, path, body, ifNoneMatch }: RecordedCall): Response {
@@ -376,12 +425,22 @@ export class FakeCheckmeServer {
     this.clock += 1000;
     const at = new Date(this.clock).toISOString();
     const before = list.state;
-    const { list: after, result } = applyOp(before, op, at);
+    const isUnknownPicture = op.type === 'setPicture' && op.picture !== undefined && !list.pictures.has(op.picture);
+    const { list: after, result } =
+      isUnknownPicture && before.items.some((x) => x.id === op.itemId)
+        ? { list: before, result: { opId: op.opId, status: 'rejected', itemId: op.itemId, reason: 'picture_not_found' } as const }
+        : applyOp(before, op, at);
+    if (op.type === 'setPicture' || op.type === 'remove') {
+      const old = before.items.find((x) => x.id === op.itemId)?.picture;
+      if (old !== undefined && !after.items.some((x) => x.picture === old)) {
+        list.pictures.delete(old);
+      }
+    }
     list.results.set(op.opId, result);
     list.state = after;
     if (after !== before) {
       const item =
-        after.items.find((x) => x.id === result.itemId) ?? (before.items.find((x) => x.id === result.itemId) as Item);
+        after.items.find((x) => x.id === result.itemId) ?? ({ ...before.items.find((x) => x.id === result.itemId), picture: undefined } as Item);
       const kind = changeKind(op, before.items.find((x) => x.id === result.itemId), item);
       list.changes.push({ changeId: `${before.id}:${after.version}`, version: after.version, kind, item, at });
     }

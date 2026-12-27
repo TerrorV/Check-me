@@ -6,6 +6,8 @@ import { languageKey } from '../i18n/languages';
 import { lastListKey, readLastListId } from '../routing/lastList';
 import type { Item } from '../store/types';
 import { button, choose, confirm, freshBrowserPerTest, gateway, item, openPage, signInAs, user } from '../test/accountPages';
+import { openPicturesDb } from '../store/picturesDb';
+import { jpegBytes } from '../test/fakePictures';
 import { openDeviceData } from './deviceData';
 import { readDeviceLists } from './deviceStorage';
 
@@ -19,7 +21,7 @@ type Page = ReturnType<typeof openPage>;
 const dialog = (name = title) => screen.findByRole('dialog', { name });
 const noDialog = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 /** What has to be the same before and after; the server has its own times. */
-const plain = (items: readonly Item[]) => items.map(({ id, name, state, quantity, unit, barcode }) => ({ id, name, state, quantity, unit, barcode }));
+const plain = (items: readonly Item[]) => items.map(({ id, name, state, quantity, unit, barcode, picture }) => ({ id, name, state, quantity, unit, barcode, picture }));
 const deviceIds = async () => (await readDeviceLists()).filter((list) => list.items.length > 0).map((list) => list.id);
 const check = (page: Page) => act(() => page.account.check());
 
@@ -383,6 +385,74 @@ describe('a copy that breaks off', () => {
     await waitFor(async () => expect(await deviceIds()).toEqual([]), { timeout: 5000 });
     expect(gateway.checkme.items(list.id).map((x) => x.name)).toEqual(['oat milk', 'bread', 'green tea', 'salt', 'eggs']);
     expect(gateway.documentsOf(home)).toHaveLength(1);
+  });
+});
+
+describe('the pictures of the items', () => {
+  const pictures = async (name: string) => (await indexedDB.databases()).some((x) => x.name === name) && (await openPicturesDb(name)).listIds();
+
+  /** A list with a picture of milk, and of bread one that was replaced. */
+  async function signInWithPictures() {
+    const home = gateway.household('Home', ['Ana']);
+    const data = openDeviceData(gateway.checkme.baseUrl, null, () => Promise.reject(new Error('No request is made for it')));
+    const { store } = data;
+    const { id } = await store.create();
+    const milk = await store.add('milk');
+    const bread = await store.add('bread');
+    for (const [n, { itemId }] of [milk, bread, bread].entries()) {
+      await store.setPicture(itemId, new Blob([jpegBytes(n)], { type: 'image/jpeg' }));
+    }
+    data.close();
+    const page = await signInAs('Ana');
+    await dialog();
+    return { home, id, page };
+  }
+
+  async function areCopied(id: string): Promise<void> {
+    await waitFor(async () => expect(await deviceIds()).toEqual([]), { timeout: 5000 });
+    expect(gateway.checkme.pictureOf(id, 'milk')).toEqual(jpegBytes(0));
+    expect(gateway.checkme.pictureOf(id, 'bread')).toEqual(jpegBytes(2));
+    expect(gateway.checkme.pictureIds(id)).toHaveLength(2);
+    await waitFor(async () => expect(await pictures('checkme-pictures')).toEqual(new Set())); // the device's own
+  }
+
+  it('are copied with it', async () => {
+    const { home, id, page } = await signInWithPictures();
+    expect(await copy(page, home, id)).toBeNull();
+    await areCopied(id);
+    expect(gateway.calls.filter(({ method, path }) => method === 'PUT' && path.includes('/pictures/'))).toHaveLength(2);
+  });
+
+  it.each([
+    ['answer', 7, 'POST ops with the items'],
+    ['call', 10, 'PUT the first picture'],
+    ['answer', 10, 'PUT the first picture'],
+    ['answer', 12, 'POST ops that names it'],
+    ['answer', 16, 'PUT the second picture'],
+    ['call', 18, 'POST ops that names it'],
+    ['answer', 18, 'POST ops that names it'],
+  ] as const)('are all there after a copy broke off, the %s of request %i lost (%s)', async (loses, n, step) => {
+    const cut = cuttableLine();
+    const { home, id, page } = await signInWithPictures();
+    cut(n, loses);
+    const before = gateway.calls.length;
+    expect(await copy(page, home, id)).not.toBeNull();
+    expect(await deviceIds()).toEqual([id]);
+    if (loses === 'answer') {
+      const { method, path } = gateway.calls[before + n - 1];
+      expect([method, path.includes('/pictures/')]).toEqual([step.split(' ')[0], step.includes('picture')]);
+    }
+    page.close();
+    await tryAgain(home, id);
+    await areCopied(id);
+  });
+
+  it('that found no room keep the whole list on the device', async () => {
+    const { home, id, page } = await signInWithPictures();
+    gateway.checkme.maxPictureBytes = 5;
+    expect(await copy(page, home, id)).toMatchObject({ code: 'copy_incomplete' });
+    expect(await deviceIds()).toEqual([id]);
+    expect(await pictures('checkme-pictures')).toEqual(new Set([id]));
   });
 });
 

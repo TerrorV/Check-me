@@ -188,7 +188,7 @@ export class SyncLoop {
 /** Most ops in one `POST …/ops` (api-v2.md, stores-v2.md). */
 const maxBatch = 100;
 
-interface Sent<Result> {
+export interface Sent<Result> {
   /** Ops the server answered for, or will never accept: they leave the outbox. */
   readonly confirmed: ReadonlySet<string>;
   readonly results: readonly Result[];
@@ -207,12 +207,14 @@ export async function sendOutbox<Op, Result>(options: {
   readonly pending: () => readonly { readonly opId: string; readonly op: Op }[];
   readonly post: (ops: readonly Op[]) => Promise<ApiResult<{ readonly results: readonly Result[] }>>;
   readonly onUnknown?: () => Promise<Outcome>;
+  /** Fewer ops in one call than the server takes. */
+  readonly batchSize?: number;
   readonly log: Log;
 }): Promise<Sent<Result>> {
   const confirmed = new Set<string>();
   const results: Result[] = [];
   const malformed: string[] = [];
-  let limit = maxBatch;
+  let limit = options.batchSize ?? maxBatch;
   let onUnknown = options.onUnknown;
   for (;;) {
     const batch = options.pending().filter((record) => !confirmed.has(record.opId)).slice(0, limit);

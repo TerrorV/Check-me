@@ -2,12 +2,13 @@ import { createCheckmeApi } from '../api/client';
 import { ownedName } from '../deviceOwner';
 import { LiveUpdates } from '../store/LiveUpdates';
 import { openLocalDb } from '../store/localDb';
+import { openPicturesDb } from '../store/picturesDb';
 import { SyncedListStore } from '../store/SyncedListStore';
 import { createStoresApi } from '../stores/api';
 import { openStoresDb } from '../stores/storesDb';
 import { SyncedStores } from '../stores/SyncedStores';
 import type { FetchImpl } from './api';
-import { countUnsent, listsDatabase, storesDatabase } from './deviceStorage';
+import { countUnsent, listsDatabase, picturesDatabase, storesDatabase } from './deviceStorage';
 
 /** The lists and stores the app works with: those of one account, or those of the device when nobody is signed in. */
 export interface DeviceData {
@@ -34,6 +35,7 @@ export function openDeviceData(baseUrl: string, owner: string | null, fetchImpl:
   const store = new SyncedListStore({
     api: createCheckmeApi(baseUrl, fetchImpl),
     db: openLocalDb(ownedName(listsDatabase, owner)),
+    pictures: openPicturesDb(ownedName(picturesDatabase, owner)),
     signedOut: owner === null,
   });
   // The open list's event stream tells the store when another browser changed it (PLAN.md D6).

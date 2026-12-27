@@ -4,6 +4,7 @@ import { brand } from '../brand';
 import { ownedName } from '../deviceOwner';
 import { forgetLastListId } from '../routing/lastList';
 import { openLocalDb, type OutboxRecord } from '../store/localDb';
+import { openPicturesDb, type PictureRecord } from '../store/picturesDb';
 import { withOutbox, type KnownList } from '../store/SyncedListStore';
 import { openStoresDb } from '../stores/storesDb';
 import { isDocuments, isMe, type HouseholdDocument, type Me } from './api';
@@ -24,6 +25,7 @@ const returnKey = 'checkme.signInReturn';
 const invitationKey = 'checkme.invitation';
 
 export const listsDatabase = 'checkme';
+export const picturesDatabase = 'checkme-pictures';
 export const storesDatabase = 'checkme-stores';
 
 function readJson(storage: () => Storage, key: string): unknown {
@@ -138,6 +140,21 @@ export async function readDeviceLists(): Promise<readonly DeviceList[]> {
   }));
 }
 
+/** The pictures of such a list, one after the other: together they can be large. */
+export async function* readDevicePictures(listId: string): AsyncGenerator<PictureRecord> {
+  const db = await openPicturesDb(picturesDatabase);
+  try {
+    for (const id of await db.idsOf(listId)) {
+      const picture = await db.get(id);
+      if (picture !== undefined) {
+        yield picture;
+      }
+    }
+  } finally {
+    db.close();
+  }
+}
+
 /** Drops a list the device had from before anyone signed in. False, and it stays, when it has changes besides these. */
 export async function dropDeviceList(listId: string, opIds: ReadonlySet<string>): Promise<boolean> {
   const db = await openLocalDb(listsDatabase);
@@ -145,6 +162,8 @@ export async function dropDeviceList(listId: string, opIds: ReadonlySet<string>)
     const isDropped = await db.forgetIfOnly(listId, opIds);
     if (isDropped) {
       forgetLastListId(listId, null); // the device's own data must not open it any more
+      const pictures = await openPicturesDb(picturesDatabase);
+      await pictures.dropList(listId).finally(() => pictures.close());
     }
     return isDropped;
   } finally {
@@ -222,6 +241,7 @@ export async function finishRemovals(): Promise<void> {
       }
       if (globalThis.indexedDB !== undefined) {
         await removeDatabase(ownedName(listsDatabase, accountId));
+        await removeDatabase(ownedName(picturesDatabase, accountId));
         if (__FEATURE_STORES__) {
           await removeDatabase(ownedName(storesDatabase, accountId));
         }

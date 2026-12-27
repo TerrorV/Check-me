@@ -9,6 +9,7 @@ import CheckBoxOutlineBlankRounded from '@mui/icons-material/CheckBoxOutlineBlan
 import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
 import { useTexts } from '../i18n/context';
+import { ItemPicture } from '../pictures/ItemPicture';
 import type { Item } from '../store/types';
 import { formatAmount } from './amount';
 
@@ -20,16 +21,18 @@ interface ItemRowProps {
   readonly action?: ReactNode;
 }
 
-/** One item: a tap ticks it off or puts it back. */
+/** One item: a tap ticks it off or puts it back; one on its picture shows that. */
 export function ItemRow({ item, onToggle, onEdit, action }: ItemRowProps) {
   const texts = useTexts();
   const done = item.state === 'done';
   const amount = formatAmount(item, texts);
+  const buttons = 1 + (action === undefined ? 0 : 1) + (item.picture === undefined ? 0 : 1);
   return (
     <ListItem
       disablePadding
       secondaryAction={
         <>
+          {item.picture !== undefined && <ItemPicture key={item.picture} name={item.name} pictureId={item.picture} />}
           {action}
           <IconButton edge="end" aria-label={texts.t('list.edit', { name: item.name })} onClick={() => onEdit(item)}>
             <EditRounded />
@@ -37,7 +40,7 @@ export function ItemRow({ item, onToggle, onEdit, action }: ItemRowProps) {
         </>
       }
       // MUI keeps room for one icon button there.
-      sx={action === undefined ? undefined : { '& > .MuiListItemButton-root': { pr: 11 } }}
+      sx={buttons === 1 ? undefined : { '& > .MuiListItemButton-root': { pr: 1 + 5 * buttons } }}
     >
       <ListItemButton role="checkbox" aria-checked={done} onClick={() => onToggle(item)}>
         <ListItemIcon>{done ? <CheckBoxRounded /> : <CheckBoxOutlineBlankRounded />}</ListItemIcon>

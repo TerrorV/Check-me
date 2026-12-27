@@ -3,13 +3,27 @@ import { isRefusedByGateway, waitsForHousehold, type ApiFailure, type CheckmeApi
 import { brand } from '../brand';
 import { amountFields, applyOp, type ListState } from './applyOp';
 import type { ListRecord, LocalDb, OutboxRecord } from './localDb';
+import { MemoryPicturesDb, type PictureRecord, type PicturesDb } from './picturesDb';
 import { applyChanges, fromList, unknownServerState, type ServerState } from './serverState';
-import { ok, sendOutbox, SyncLoop, type Log, type Outcome, type RetryOptions, type SetTimer } from './sync';
-import type { Amount, ClosedReason, Item, ItemState, ListStore, ListView, Op, OpResult } from './types';
+import { ok, sendOutbox, SyncLoop, type Log, type Outcome, type RetryOptions, type Sent, type SetTimer } from './sync';
+import type {
+  Amount,
+  ClosedReason,
+  Item,
+  ItemState,
+  ListStore,
+  ListView,
+  LoadedPicture,
+  Op,
+  OpResult,
+  RefusedPicture,
+} from './types';
 
 export interface SyncedListStoreOptions {
   readonly api: CheckmeApi;
   readonly db: LocalDb | Promise<LocalDb>;
+  /** Defaults to memory only. */
+  readonly pictures?: PicturesDb | Promise<PicturesDb>;
   readonly newId?: () => string;
   readonly now?: () => string;
   readonly retry?: RetryOptions;
@@ -70,6 +84,7 @@ function sameItem(a: Item, b: Item): boolean {
     a.quantity === b.quantity &&
     a.unit === b.unit &&
     a.barcode === b.barcode &&
+    a.picture === b.picture &&
     a.updatedAt === b.updatedAt
   );
 }
@@ -82,6 +97,7 @@ function sameView(a: ListView | null, b: ListView): boolean {
     a.onlyHere === b.onlyHere &&
     a.closed === b.closed &&
     a.missing === b.missing &&
+    a.refusedPictures === b.refusedPictures &&
     a.items.length === b.items.length &&
     a.items.every((item, i) => sameItem(item, b.items[i]))
   );
@@ -110,8 +126,12 @@ export function withOutbox(
  * server applies an `opId` once (api-v2.md rule 2).
  *
  * A sync pass, per list: create it on the server if this browser made it, send the outbox, then
- * fetch changes since the stored version (`410` or never fetched: the whole list). Failures retry
+ * fetch changes since the stored version (`410` or never fetched: the whole list), then the pictures. Failures retry
  * with exponential backoff, and at once when the browser comes back online.
+ *
+ * Pictures come last, one at a time: each is uploaded right before the op that gives it to its item. So an upload that
+ * fails holds back neither other changes nor what the server has to say. Nothing else about an item depends on its
+ * picture, so the order does not matter.
  *
  * With accounts the server may let nobody open a list, or not this person (accounts-v1.md). That is an answer and not a
  * failure: the list is `closed`, and a list that was refused is removed from this browser with its unsent ops.
@@ -125,6 +145,7 @@ export class SyncedListStore implements ListStore {
   private readonly loop: SyncLoop;
   private readonly listeners = new Set<() => void>();
   private readonly lists = new Map<string, Entry>();
+  private readonly pictures: Promise<PicturesDb>;
   private readonly ready: Promise<LocalDb>;
   private outbox: OutboxRecord[] = [];
   private seq = 0;
@@ -135,6 +156,11 @@ export class SyncedListStore implements ListStore {
   private readonly reported = new Map<string, number>();
   /** Items, per list, with a change that the server did not take and never will. */
   private readonly refused = new Map<string, Set<string>>();
+  /** Pictures, per list, that were not saved and of which the user does not know yet. */
+  private readonly refusedPictures = new Map<string, readonly RefusedPicture[]>();
+  /** Ops with a picture for which the list had no room. */
+  private readonly noRoomFor = new Set<string>();
+  private readonly loading = new Map<string, Promise<LoadedPicture>>();
 
   constructor(options: SyncedListStoreOptions) {
     this.api = options.api;
@@ -142,6 +168,7 @@ export class SyncedListStore implements ListStore {
     this.now = options.now ?? (() => new Date().toISOString());
     this.log = options.log ?? ((message, detail) => console.warn(`${brand.name}: ${message}`, detail ?? ''));
     this.signedOut = options.signedOut ?? false;
+    this.pictures = Promise.resolve(options.pictures ?? new MemoryPicturesDb());
     this.ready = this.load(options.db);
     this.loop = new SyncLoop({
       targets: () => this.targets(),
@@ -162,6 +189,7 @@ export class SyncedListStore implements ListStore {
     });
     // On start: send whatever the outbox still holds, then catch up.
     void this.ready.then(() => this.sync());
+    void this.dropLostPictures();
   }
 
   subscribe(listener: () => void): () => void {
@@ -224,6 +252,42 @@ export class SyncedListStore implements ListStore {
     return this.apply({ opId: this.newId(), type: 'setBarcode', itemId, ...(barcode !== null && { barcode }) });
   }
 
+  async setPicture(itemId: string, picture: Blob | null): Promise<OpResult> {
+    if (picture === null) {
+      return this.apply({ opId: this.newId(), type: 'setPicture', itemId });
+    }
+    const listId = this.currentId;
+    if (listId === null) {
+      throw new Error('No list is open');
+    }
+    // The picture first: an op without its picture could not be sent.
+    const pictures = await this.pictures;
+    const id = this.newId();
+    await pictures.put({ id, listId, type: picture.type, bytes: await picture.arrayBuffer() });
+    const result = await this.apply({ opId: this.newId(), type: 'setPicture', itemId, picture: id });
+    if (result.status !== 'applied') {
+      await pictures.drop([id]);
+    }
+    return result;
+  }
+
+  /** From this device, or from the server, which is asked once: an ID always names the same picture (api-v2.md). */
+  loadPicture(pictureId: string): Promise<LoadedPicture> {
+    const running = this.loading.get(pictureId);
+    if (running !== undefined) {
+      return running;
+    }
+    const load = this.findPicture(pictureId).finally(() => this.loading.delete(pictureId));
+    this.loading.set(pictureId, load);
+    return load;
+  }
+
+  dismissRefusedPictures(): void {
+    if (this.currentId !== null && this.refusedPictures.delete(this.currentId)) {
+      this.refreshView();
+    }
+  }
+
   remove(itemId: string): Promise<OpResult> {
     return this.apply({ opId: this.newId(), type: 'remove', itemId });
   }
@@ -278,19 +342,23 @@ export class SyncedListStore implements ListStore {
     );
   }
 
-  /** Items the server did not add, or has without a change it called malformed; as far as sent since this page was opened. */
+  /** Items the server did not add, or has without their picture or a change it called malformed; as far as sent since this page was opened. */
   refusedItems(listId: string): ReadonlySet<string> {
     return this.refused.get(listId) ?? new Set();
   }
 
   /**
    * Takes over ops that were made elsewhere on this device and not sent, all or none. An op the server has already does
-   * no harm (rule 2).
+   * no harm (rule 2). The pictures those ops name come first; one that is taken over in vain does no harm either.
    */
-  async adopt(listId: string, records: readonly OutboxRecord[]): Promise<void> {
+  async adopt(listId: string, records: readonly OutboxRecord[], pictures: AsyncIterable<PictureRecord> | Iterable<PictureRecord>): Promise<void> {
     const db = await this.ready;
+    // Known first, so that its pictures are not taken for lost ones.
     if (!this.lists.has(listId)) {
       this.lists.set(listId, { id: listId, ...unknownServerState, needsCreate: false });
+    }
+    for await (const picture of pictures) {
+      await (await this.pictures).put(picture);
     }
     const withoutKnown = (all: readonly OutboxRecord[]): readonly OutboxRecord[] => {
       const known = new Set(this.outbox.map((record) => record.opId));
@@ -320,6 +388,8 @@ export class SyncedListStore implements ListStore {
     } else {
       this.lists.delete(listId);
     }
+    this.refusedPictures.delete(listId);
+    await (await this.pictures).dropList(listId); // first: a list that is still known when the page closes is forgotten again
     await db.forget(listId, opIds);
   }
 
@@ -340,12 +410,14 @@ export class SyncedListStore implements ListStore {
   async close(): Promise<void> {
     await this.loop.close();
     (await this.ready).close();
+    (await this.pictures).close();
   }
 
   /** Stops at once: a call in progress is not waited for, and its answer is not kept. */
   async abandon(): Promise<void> {
     void this.loop.close();
     (await this.ready).close();
+    (await this.pictures).close();
   }
 
   private async load(db: LocalDb | Promise<LocalDb>): Promise<LocalDb> {
@@ -383,7 +455,78 @@ export class SyncedListStore implements ListStore {
     this.refreshView();
     await db.putOp(record);
     void this.sync();
+    if (op.type === 'setPicture' || op.type === 'remove') {
+      await this.dropUnused(listId, [state.items.find((item) => item.id === op.itemId)?.picture]);
+    }
     return result;
+  }
+
+  /** Drops the pictures of lists this device does not have: a page that was closed at the wrong moment left them. */
+  private async dropLostPictures(): Promise<void> {
+    try {
+      const [db, pictures] = [await this.ready, await this.pictures];
+      const isLost = (listId: string): boolean => !this.lists.has(listId);
+      const lost = [...(await pictures.listIds())].filter(isLost);
+      if (lost.length === 0) {
+        return;
+      }
+      // Read anew: another tab may have made the list since.
+      const { lists, outbox } = await db.load();
+      const known = new Set([...lists.map((x) => x.id), ...outbox.map((x) => x.listId)]);
+      for (const listId of lost.filter((id) => isLost(id) && !known.has(id))) {
+        await pictures.dropList(listId);
+      }
+    } catch (error) {
+      if (!this.loop.closed) {
+        this.log('pictures could not be removed', error);
+      }
+    }
+  }
+
+  /** Drops those of the pictures from this device that no item of the list has any more. */
+  private async dropUnused(listId: string, pictureIds: readonly (string | undefined)[]): Promise<void> {
+    const candidates = pictureIds.filter((id) => id !== undefined);
+    const entry = this.lists.get(listId);
+    if (candidates.length === 0 || entry === undefined) {
+      return;
+    }
+    const used = new Set(withOutbox(entry, this.outbox).items.map((item) => item.picture));
+    const unused = candidates.filter((id) => !used.has(id));
+    if (unused.length === 0) {
+      return;
+    }
+    try {
+      await (await this.pictures).drop(unused);
+    } catch (error) {
+      this.log('pictures could not be removed', error); // they go with the list
+    }
+  }
+
+  private async findPicture(pictureId: string): Promise<LoadedPicture> {
+    const listId = this.currentId;
+    const pictures = await this.pictures;
+    try {
+      const held = await pictures.get(pictureId);
+      if (held !== undefined) {
+        return { state: 'ready', picture: new Blob([held.bytes], { type: held.type }) };
+      }
+    } catch (error) {
+      this.log('a picture could not be read', error);
+    }
+    if (listId === null || this.isOnlyHere(listId)) {
+      return { state: 'missing' };
+    }
+    const answer = await this.api.getPicture(listId, pictureId);
+    if (!answer.ok) {
+      return { state: answer.status === 404 ? 'missing' : 'unavailable' };
+    }
+    const { type, bytes } = answer.value;
+    if (this.lists.get(listId)?.items.some((item) => item.picture === pictureId)) {
+      await pictures
+        .put({ id: pictureId, listId, type, bytes })
+        .catch((error: unknown) => this.log('a picture could not be kept for offline', error));
+    }
+    return { state: 'ready', picture: new Blob([bytes], { type }) };
   }
 
   /** Recomputes the open list: server state plus queued ops. Publishes only when it differs. */
@@ -401,6 +544,7 @@ export class SyncedListStore implements ListStore {
       ...(entry.needsCreate && { onlyHere: true }),
       ...(entry.closed !== undefined && { closed: entry.closed }),
       ...(entry.missing === true && { missing: true }),
+      ...(this.refusedPictures.has(entry.id) && { refusedPictures: this.refusedPictures.get(entry.id) }),
     };
     if (force || !sameView(this.view, view)) {
       this.view = view;
@@ -445,53 +589,143 @@ export class SyncedListStore implements ListStore {
 
     // 2. Send the outbox in order. An op is confirmed once the server answered for it.
     // A list opened from a link the server does not know yet is created by its first op.
-    const { confirmed, results, malformed, failure } = await sendOutbox({
-      pending: () => this.outbox.filter((r) => r.listId === id),
+    const isPicture = ({ op }: OutboxRecord): boolean => op.type === 'setPicture';
+    const pending = (): readonly OutboxRecord[] => this.outbox.filter((r) => r.listId === id);
+    const changes = await sendOutbox({
+      pending: () => pending().filter((r) => !isPicture(r)),
       post: (ops: readonly Op[]) => this.api.postOps(id, ops),
       onUnknown: () => this.ensureCreated(db, id),
       log: this.log,
     });
-    for (const result of results) {
-      if (result.status === 'rejected') {
-        this.log(`server rejected op ${result.opId}`, result.reason);
-      }
-    }
-    this.noteRefused(id, results, malformed);
-    if (failure !== null && failure.status === 0) {
-      return failure; // offline: nothing to fetch either
+    this.noteResults(id, changes);
+    if (changes.failure !== null && changes.failure.status === 0) {
+      return changes.failure; // offline: nothing to fetch either
     }
 
     // 3. Catch up with the server, then drop the confirmed ops in the same transaction.
+    const caughtUp = await this.catchUp(db, id, changes);
+    if (!caughtUp.ok || caughtUp.closed || !pending().some(isPicture)) {
+      return caughtUp.ok ? ok : caughtUp;
+    }
+
+    // 4. The pictures. Changes made meanwhile go first: they have asked for the next pass, which also goes on with the rest.
+    const pictures = await this.sendPictures(db, id, () => (pending().every(isPicture) ? pending() : []));
+    this.noteResults(id, pictures);
+    if (pictures.confirmed.size === 0) {
+      return pictures.failure === null || waitsForHousehold(pictures.failure) ? ok : pictures.failure;
+    }
+    const withPictures = await this.catchUp(db, id, pictures);
+    return withPictures.ok ? ok : withPictures;
+  }
+
+  /** Takes over what the server has now, and drops the ops it answered for. Then the failure of sending, if any, counts. */
+  private async catchUp(
+    db: LocalDb,
+    id: string,
+    { confirmed, failure }: Pick<Sent<unknown>, 'confirmed' | 'failure'>,
+  ): Promise<{ readonly ok: true; readonly closed: boolean } | ApiFailure> {
     const fetched = await this.fetchServerState(id);
     if (!fetched.ok) {
       return fetched;
     }
     if (fetched.closed === 'refused') {
       await this.forget(id);
-      return ok;
+      return { ok: true, closed: true };
     }
     const current = this.lists.get(id);
     if (current === undefined) {
-      return ok; // forgotten meanwhile
+      return { ok: true, closed: true }; // forgotten meanwhile
     }
     const next: Entry = { ...current, ...fetched.state, closed: fetched.closed, missing: fetched.missing };
     this.lists.set(id, next);
+    const sent = this.outbox.filter((r) => confirmed.has(r.opId)).map(({ op }) => (op.type === 'setPicture' ? op.picture : undefined));
     this.outbox = this.outbox.filter((r) => !confirmed.has(r.opId));
     await db.commit(toRecord(next), [...confirmed]);
     if (id === this.currentId) {
       this.refreshView();
     }
-    return failure === null || fetched.closed !== undefined || waitsForHousehold(failure) ? ok : failure;
+    // Only pictures this list was seen to have: another tab may just be giving it one.
+    await this.dropUnused(id, [...current.items.map((item) => item.picture), ...sent]);
+    const isClosed = fetched.closed !== undefined;
+    return failure === null || isClosed || waitsForHousehold(failure) ? { ok: true, closed: isClosed || failure !== null } : failure;
   }
 
-  /** An `add` with a reason was not carried out, now or, for a duplicate, the first time (rule 2). */
-  private noteRefused(id: string, results: readonly OpResultDto[], malformed: readonly string[]): void {
+  /** Sends the ops that give an item a picture or remove it, each with its picture. */
+  private sendPictures(db: LocalDb, id: string, pending: () => readonly OutboxRecord[]): Promise<Sent<OpResultDto>> {
+    let isCreated = false;
+    return sendOutbox({
+      pending,
+      post: async (ops: readonly Op[]) => (await this.upload(id, ops[0], isCreated)) ?? this.api.postOps(id, ops),
+      onUnknown: async () => {
+        const created = await this.ensureCreated(db, id);
+        isCreated = created.ok;
+        return created;
+      },
+      batchSize: 1,
+      log: this.log,
+    });
+  }
+
+  /**
+   * Uploads the picture of an op, if it has one that is still wanted. Always again, also when an earlier pass has done it:
+   * the server keeps a picture without an item for a day only. Null: the op can be sent. After a refusal for good too; the
+   * server then rejects the op, and the item keeps the picture it had.
+   * @param isCreated The server is known to have the list, so that `404` means it knows no pictures.
+   */
+  private async upload(listId: string, op: Op, isCreated: boolean): Promise<ApiFailure | null> {
+    if (op.type !== 'setPicture' || op.picture === undefined || this.isOvertaken(listId, op)) {
+      return null;
+    }
+    const picture = await (await this.pictures).get(op.picture);
+    if (picture === undefined) {
+      return null;
+    }
+    const uploaded = await this.api.putPicture(listId, op.picture, picture);
+    if (uploaded.ok) {
+      return null;
+    }
+    const isForGood = [400, 409, 413, 415].includes(uploaded.status) || (uploaded.status === 404 && isCreated && !isRefusedByGateway(uploaded));
+    if (!isForGood) {
+      return uploaded;
+    }
+    this.log(`server refused picture ${op.picture} (${uploaded.status})`, uploaded.reason);
+    if (uploaded.reason === 'pictures_full') {
+      this.noRoomFor.add(op.opId);
+    }
+    return null;
+  }
+
+  /** A later op in the outbox gives the item another picture, or none, or removes the item. */
+  private isOvertaken(listId: string, { opId, itemId }: Op): boolean {
+    const records = this.outbox.filter((r) => r.listId === listId && r.op.itemId === itemId);
+    const own = records.findIndex((r) => r.opId === opId);
+    return records.slice(own + 1).some(({ op }) => op.type === 'setPicture' || op.type === 'remove');
+  }
+
+  /**
+   * An `add` with a reason was not carried out, now or, for a duplicate, the first time (rule 2). Nor was a picture the
+   * server says it does not have: it refused that one.
+   */
+  private noteResults(id: string, { results, malformed }: Sent<OpResultDto>): void {
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        this.log(`server rejected op ${result.opId}`, result.reason);
+      }
+    }
     const opIds = new Set([...malformed, ...results.filter((x) => x.reason !== undefined).map((x) => x.opId)]);
     if (opIds.size === 0) {
       return;
     }
     const isLost = ({ opId, op }: OutboxRecord): boolean => opIds.has(opId) && (op.type === 'add' || malformed.includes(opId));
-    const items = this.outbox.filter(isLost).map(({ op }) => op.itemId);
+    const noPicture = new Set(results.filter((x) => x.reason === 'picture_not_found').map((x) => x.opId));
+    const pictures = this.outbox
+      .filter(({ opId, op }) => (noPicture.has(opId) || malformed.includes(opId)) && op.type === 'setPicture' && !this.isOvertaken(id, op))
+      .map(({ opId, op }): RefusedPicture => ({ itemId: op.itemId, reason: this.noRoomFor.has(opId) ? 'full' : 'other' }));
+    if (pictures.length > 0) {
+      const others = (this.refusedPictures.get(id) ?? []).filter((x) => !pictures.some(({ itemId }) => itemId === x.itemId));
+      this.refusedPictures.set(id, [...others, ...pictures]);
+    }
+    const items = [...this.outbox.filter(isLost).map(({ op }) => op.itemId), ...pictures.map((x) => x.itemId)];
     this.refused.set(id, new Set([...this.refusedItems(id), ...items]));
   }
 

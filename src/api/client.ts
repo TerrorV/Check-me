@@ -18,6 +18,8 @@ export interface ApiFailure {
   readonly status: number;
   /** Only in answers of the gateway with accounts (accounts-v1.md); Checkme.API itself sends none. */
   readonly code?: string;
+  /** Why Checkme.API refused a picture (api-v2.md), such as `pictures_full`. */
+  readonly reason?: string;
   /** From `Retry-After`, when the server sent one. */
   readonly retryAfterMs?: number;
 }
@@ -29,6 +31,14 @@ export interface CheckmeApi {
   getList(listId: string): Promise<ApiResult<ListDto>>;
   postOps(listId: string, ops: readonly OpDto[]): Promise<ApiResult<OpsResponse>>;
   getChanges(listId: string, since: number): Promise<ApiResult<ChangesResponse>>;
+  putPicture(listId: string, pictureId: string, picture: PictureContent): Promise<ApiResult<null>>;
+  getPicture(listId: string, pictureId: string): Promise<ApiResult<PictureContent>>;
+}
+
+export interface PictureContent {
+  /** `image/jpeg` or `image/webp`. */
+  readonly type: string;
+  readonly bytes: ArrayBuffer;
 }
 
 export function retryAfterMs(header: string | null, now = Date.now()): number | undefined {
@@ -46,11 +56,12 @@ export function retryAfterMs(header: string | null, now = Date.now()): number | 
 /** @param problem The body of the answer, parsed. */
 export function failure(response: Response, problem?: unknown): ApiFailure {
   const wait = retryAfterMs(response.headers.get('Retry-After'));
-  const code = typeof problem === 'object' && problem !== null && 'code' in problem ? problem.code : undefined;
+  const { code, reason } = (typeof problem === 'object' && problem !== null ? problem : {}) as { code?: unknown; reason?: unknown };
   return {
     ok: false,
     status: response.status,
     ...(typeof code === 'string' && { code }),
+    ...(typeof reason === 'string' && { reason }),
     ...(wait !== undefined && { retryAfterMs: wait }),
   };
 }
@@ -96,5 +107,25 @@ export function createCheckmeApi(
       call(() =>
         client.GET('/api/v2/lists/{listId}/changes', { params: { path: { listId }, query: { since } } }),
       ),
+    putPicture: (listId, pictureId, { type, bytes }) =>
+      call(async () => {
+        const { error, response } = await client.PUT('/api/v2/lists/{listId}/pictures/{pictureId}', {
+          params: { path: { listId, pictureId } },
+          headers: { 'Content-Type': type },
+          body: '', // the schema has no type for bytes
+          bodySerializer: () => bytes,
+        });
+        return { data: null, error, response };
+      }),
+    getPicture: (listId, pictureId) =>
+      call(async () => {
+        const { data, error, response } = await client.GET('/api/v2/lists/{listId}/pictures/{pictureId}', {
+          params: { path: { listId, pictureId } },
+          parseAs: 'arrayBuffer',
+        });
+        // Never another type, whatever the answer says: a picture is not to be opened as a page of this origin.
+        const type = response.headers.get('Content-Type') === 'image/webp' ? 'image/webp' : 'image/jpeg';
+        return { data: data === undefined ? undefined : { type, bytes: data }, error, response };
+      }),
   };
 }

@@ -1,6 +1,6 @@
 import { newId } from './newId';
 import { amountFields, applyOp, emptyListState, type ListState } from './applyOp';
-import type { Amount, Item, ItemState, ListStore, ListView, Op, OpResult } from './types';
+import type { Amount, Item, ItemState, ListStore, ListView, LoadedPicture, Op, OpResult } from './types';
 
 export interface MemoryListStoreOptions {
   /** Lists the store starts with, e.g. in tests. */
@@ -15,6 +15,7 @@ export interface MemoryListStoreOptions {
  */
 export class MemoryListStore implements ListStore {
   private readonly lists = new Map<string, ListState>();
+  private readonly pictures = new Map<string, Blob>();
   private readonly listeners = new Set<() => void>();
   private readonly newId: () => string;
   private readonly now: () => string;
@@ -78,6 +79,22 @@ export class MemoryListStore implements ListStore {
   setBarcode(itemId: string, barcode: string | null): Promise<OpResult> {
     return this.apply({ opId: this.newId(), type: 'setBarcode', itemId, ...(barcode !== null && { barcode }) });
   }
+
+  setPicture(itemId: string, picture: Blob | null): Promise<OpResult> {
+    if (picture === null) {
+      return this.apply({ opId: this.newId(), type: 'setPicture', itemId });
+    }
+    const id = this.newId();
+    this.pictures.set(id, picture);
+    return this.apply({ opId: this.newId(), type: 'setPicture', itemId, picture: id });
+  }
+
+  async loadPicture(pictureId: string): Promise<LoadedPicture> {
+    const picture = this.pictures.get(pictureId);
+    return picture === undefined ? { state: 'missing' } : { state: 'ready', picture };
+  }
+
+  dismissRefusedPictures(): void {} // it has no server that refuses any
 
   remove(itemId: string): Promise<OpResult> {
     return this.apply({ opId: this.newId(), type: 'remove', itemId });

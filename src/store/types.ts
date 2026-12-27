@@ -21,8 +21,22 @@ export interface Item {
   readonly unit?: Unit;
   /** 8 to 14 digits. Two items of a list may carry the same one (api-v2.md). */
   readonly barcode?: string;
+  /** The ID of its picture, which `ListStore.loadPicture` takes. */
+  readonly picture?: string;
   readonly updatedAt: string;
 }
+
+/** A picture that was not saved: `full` when the pictures of the list take all the room there is for them. */
+export interface RefusedPicture {
+  readonly itemId: string;
+  readonly reason: 'full' | 'other';
+}
+
+/** `missing`: there is no such picture any more. `unavailable`: it cannot be loaded now; try again later. */
+export type LoadedPicture =
+  | { readonly state: 'ready'; readonly picture: Blob }
+  | { readonly state: 'missing' }
+  | { readonly state: 'unavailable' };
 
 /** Live (not removed) items in the order the list keeps them. */
 export interface ListView {
@@ -35,6 +49,8 @@ export interface ListView {
   readonly closed?: ClosedReason;
   /** The server has no list with this ID. Without accounts the first change makes it. */
   readonly missing?: true;
+  /** Pictures the server did not take, until the user has read about them; absent for none. */
+  readonly refusedPictures?: readonly RefusedPicture[];
 }
 
 /** `refused`: it has ended, or it belongs to a household this account is not in. `membersOnly`: one has to sign in first. */
@@ -56,6 +72,8 @@ export type Op =
   | { readonly opId: string; readonly type: 'setQuantity'; readonly itemId: string; readonly quantity?: number; readonly unit?: Unit }
   /** Absent clears the barcode. */
   | { readonly opId: string; readonly type: 'setBarcode'; readonly itemId: string; readonly barcode?: string }
+  /** Absent removes the picture. The server has to have it before it gets the op. */
+  | { readonly opId: string; readonly type: 'setPicture'; readonly itemId: string; readonly picture?: string }
   | { readonly opId: string; readonly type: 'remove'; readonly itemId: string };
 
 export type OpStatus = 'applied' | 'duplicate' | 'merged' | 'noop' | 'rejected';
@@ -88,5 +106,14 @@ export interface ListStore {
   setQuantity(itemId: string, amount: Amount | null): Promise<OpResult>;
   /** Sets an item's barcode; null clears it. */
   setBarcode(itemId: string, barcode: string | null): Promise<OpResult>;
+  /**
+   * Gives an item this picture instead of the one it has; null removes it. The picture is kept and sent as it is, so it
+   * must have been made small and without place and camera data (`preparePicture`). Fails when the device has no room for it.
+   */
+  setPicture(itemId: string, picture: Blob | null): Promise<OpResult>;
+  /** The picture an item of the open list names. */
+  loadPicture(pictureId: string): Promise<LoadedPicture>;
+  /** The user has read which pictures were not saved. */
+  dismissRefusedPictures(): void;
   remove(itemId: string): Promise<OpResult>;
 }

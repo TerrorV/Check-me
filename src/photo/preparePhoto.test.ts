@@ -54,6 +54,17 @@ describe('preparing a photo', () => {
     expect(revoke).toHaveBeenCalledWith('blob:photo');
   });
 
+  it('takes a lower quality until the file is small enough, and the last one in any case', async () => {
+    const sizes = new Map([[0.8, 30], [0.6, 20], [0.4, 10]]);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, _, quality) => {
+      done(new Blob(['x'.repeat(sizes.get(quality as number) ?? 0)], { type: 'image/jpeg' }));
+    });
+    const prepare = (maxBytes: number) => preparePhoto(file, { maxSide: 1280, qualities: [0.8, 0.6, 0.4], maxBytes });
+    expect((await prepare(30))?.size).toBe(30);
+    expect((await prepare(25))?.size).toBe(20);
+    expect((await prepare(5))?.size).toBe(10);
+  });
+
   it('answers null for a file that is no picture', async () => {
     decode = () => Promise.reject(new DOMException('no', 'EncodingError'));
     expect(await preparePhoto(file)).toBeNull();

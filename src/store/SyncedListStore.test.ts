@@ -497,13 +497,13 @@ describe('SyncedListStore behind a gateway with accounts', () => {
     const op = { opId: crypto.randomUUID(), type: 'add', itemId: crypto.randomUUID(), name: 'eggs' } as const;
     const store = start();
     server.online = false;
-    await store.adopt(listId, [{ opId: op.opId, listId, seq: 9, at, op }]);
-    await store.adopt(listId, [{ opId: op.opId, listId, seq: 9, at, op }]);
+    await store.adopt(listId, [{ opId: op.opId, listId, seq: 9, at, op }], []);
+    await store.adopt(listId, [{ opId: op.opId, listId, seq: 9, at, op }], []);
     expect(store.status().pendingOps).toBe(1);
     server.online = true;
     await store.sync();
     expect(serverNames(server)).toEqual(['milk', 'eggs']);
-    await store.adopt(listId, [{ opId: op.opId, listId, seq: 9, at, op }]);
+    await store.adopt(listId, [{ opId: op.opId, listId, seq: 9, at, op }], []);
     await store.idle();
     expect(serverNames(server)).toEqual(['milk', 'eggs']);
   });

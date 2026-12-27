@@ -11,6 +11,7 @@ import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
 import { useTexts } from '../i18n/context';
 import type { InventoryApi } from '../inventory/client';
+import { RefusedPictures } from '../pictures/RefusedPictures';
 import { useRecognition } from '../photo/useRecognition';
 import { ScanToTick } from '../scan/ScanToTick';
 import { useListStore } from '../store/StoreContext';
@@ -77,6 +78,7 @@ export function ListScreen({ list, inventory, stores }: ListScreenProps) {
 
   return (
     <Stack spacing={1} sx={{ p: 2 }}>
+      <RefusedPictures list={list} />
       {__FEATURE_STORES__ && stores !== undefined ? (
         <ShoppingItems stores={stores} listId={list.id} items={outstanding} onToggle={toggle} onEdit={edit}>
           {plainItems}
@@ -146,6 +148,7 @@ export function ListScreen({ list, inventory, stores }: ListScreenProps) {
           item={editing}
           onRename={(name) => store.rename(editing.id, name)}
           onSetQuantity={(amount) => store.setQuantity(editing.id, amount)}
+          onSetPicture={(picture) => store.setPicture(editing.id, picture)}
           onRemove={() => {
             void store.remove(editing.id);
             setEditingId(null);

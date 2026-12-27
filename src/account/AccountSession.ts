@@ -33,6 +33,7 @@ import {
   markForRemoval,
   readAccount,
   readDeviceLists,
+  readDevicePictures,
   readDocuments,
   readHousehold,
   readInvitation,
@@ -496,7 +497,7 @@ export class AccountSession {
     }
     const fromBefore = kind === 'list' ? (await readDeviceLists()).find((list) => list.id === id) : undefined;
     if (fromBefore !== undefined && !fromBefore.onlyHere) {
-      await data.store.adopt(id, fromBefore.unsent);
+      await data.store.adopt(id, fromBefore.unsent, readDevicePictures(id));
     }
     await data.sync();
     return null;
@@ -774,7 +775,7 @@ export class AccountSession {
         if (data !== this.state.data) {
           return copyUnfinished;
         }
-        await data.store.adopt(id, list.unsent);
+        await data.store.adopt(id, list.unsent, readDevicePictures(id));
         await data.store.idle();
         if (!data.store.isSent(id)) {
           return copyUnfinished;
