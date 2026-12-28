@@ -154,4 +154,26 @@ export const texts = {
   'recognition.settings.failure.badAnswer': 'RecognitionService gave an answer that InventoryService cannot read. It may be another version.',
   'recognition.settings.failure.timeout': 'RecognitionService did not answer in time. Try again.',
   'recognition.settings.failure.stale': 'What you see here may be out of date.',
+
+  // The same with accounts: an owner of the household manages photo recognition, a member sees whether it works.
+  'recognition.household.about':
+    'Everyone in the household takes photos with this key. Members see whether photo recognition works, but not the key or the cost.',
+  'recognition.household.keyHelp': 'It is sent to this server and not kept in this browser. Nobody can read it here again.',
+  'recognition.household.noEngines': 'This server offers no engine. Only whoever runs the server can add one.',
+  'recognition.household.works': 'Photo recognition is ready. The lists of this household have the button “Tick off from a photo”.',
+  'recognition.household.off':
+    'Photo recognition does not work at the moment. It may not be set up yet, the monthly limit may be reached, or the server cannot reach it. An owner of the household can look into it.',
+  'recognition.household.forOwners': 'Only the owners of the household see and change the key, the models and the limits.',
+  'recognition.household.failure.ownerOnly': 'Only an owner of the household can see and change this.',
+  'recognition.household.failure.noService': 'This server has no photo recognition.',
+  'recognition.household.failure.notSetUp':
+    'Photo recognition is not set up for households on this server. Only whoever runs the server can correct that.',
+  'recognition.household.failure.unreachable': 'The server cannot reach photo recognition at the moment. Try again later.',
+  'recognition.household.failure.broken':
+    'Photo recognition has a problem on this server. Try again later. If it stays, tell whoever runs the server.',
+  'recognition.household.failure.timeout': 'Photo recognition did not answer in time. Try again.',
+  'recognition.household.failure.notFound': 'This engine is no longer there. Refresh the screen.',
+  'recognition.household.failure.badRequest':
+    'This was not accepted. The engines or models may have changed: refresh the screen and try again.',
+  'recognition.household.failure.tooLarge': 'What you entered is too long. Check that you copied only the key.',
 } as const;

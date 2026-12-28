@@ -190,7 +190,8 @@ export interface RecognitionTest {
 
 /**
  * Settings and usage of photo recognition (InventoryService INV-092, which passes them on to RecognitionService). A 401
- * with the code `unauthorized` is about the admin key; one without a code is about InventoryService's own key.
+ * with the code `unauthorized` is about the admin key; one without a code is about InventoryService's own key. For a
+ * household they are its own and only its owners may call them; anyone else gets a 403 with the code `owner_only`.
  */
 export interface RecognitionAdmin {
   getSettings(): Promise<InventoryResult<RecognitionSettings>>;
@@ -310,8 +311,11 @@ export interface InventoryApi {
     candidates: readonly string[],
     signal?: AbortSignal,
   ): Promise<InventoryResult<RecognizedItem[]>>;
-  /** Settings and usage of photo recognition. The admin key goes along with each call and is kept nowhere else. */
-  recognitionAdmin(adminKey: string): RecognitionAdmin;
+  /**
+   * Settings and usage of photo recognition. The admin key goes along with each call and is kept nowhere else; null for a
+   * household, whose owners need none.
+   */
+  recognitionAdmin(adminKey: string | null): RecognitionAdmin;
   getLocations(): Promise<InventoryResult<StockLocation[]>>;
   assignIntake(entryId: number, request: AssignIntakeRequest): Promise<InventoryResult<{ readonly itemId: number }>>;
   dismissIntake(entryId: number): Promise<InventoryResult<void>>;
@@ -671,7 +675,7 @@ export function createInventoryApi(
       if (!__FEATURE_RECOGNITION__) {
         throw new Error('This build has no photo recognition');
       }
-      const headers = { 'X-Admin-Key': adminKey };
+      const headers = adminKey === null ? {} : { 'X-Admin-Key': adminKey };
       const of = (engine: string) => ({ headers, params: { path: { engine } } });
       return {
         getSettings: () => call(() => client.GET('/api/recognition/settings', { headers }), toRecognitionSettings),

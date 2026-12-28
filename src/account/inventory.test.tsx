@@ -51,14 +51,12 @@ describe('with accounts', () => {
     expect(await rows()).toEqual(['MilkNo location3 pcs']);
     expect(savedKeys()).toEqual([]);
     expect(localStorage.getItem('checkme.knownBarcodes')).toBe('[]');
-    for (const hash of ['#/inventory/settings', '#/inventory/recognition']) {
-      go(hash);
-      expect(await screen.findByText('Nothing to put away.')).toBeInTheDocument();
-      expect(screen.getByRole('tab', { name: 'Put away' })).toHaveAttribute('aria-selected', 'true');
-      expect(screen.queryByRole('button', { name: 'Inventory settings' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-      expect(screen.queryByLabelText(/key/i)).not.toBeInTheDocument();
-    }
+    go('#/inventory/settings');
+    expect(await screen.findByText('Nothing to put away.')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Put away' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: 'Inventory settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/key/i)).not.toBeInTheDocument();
     expect(gateway.keysSent).toEqual([]);
     expect(new Set(inventoryCalls().map((path) => path.split('/api/')[0]))).toEqual(new Set([`/parties/${home}/inventory`]));
   });

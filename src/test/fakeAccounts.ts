@@ -1,7 +1,8 @@
 // In-memory gateway with accounts (docs/accounts-v1.md in Checkme.API) in front of FakeCheckmeServer: test sign-in,
 // sessions, households with their lists, stores and stock, and who may open those.
 import type { Household, HouseholdDocument, Me, Party, Role } from '../account/api';
-import type { StockMovement } from '../inventory/client';
+import type { InventoryResult, RecognitionChoices, StockMovement } from '../inventory/client';
+import type { FakeRecognitionService } from './fakeRecognition';
 import { FakeCheckmeServer } from './fakeServer';
 
 interface Account {
@@ -74,7 +75,9 @@ export class FakeGateway {
   readonly barcodes = new Map<string, string>();
   /** Answers about the stock of a household wait for this on their way. */
   readonly slowStock = new Map<string, Promise<void>>();
-  /** API keys that came from the browser; there must be none. */
+  /** What RecognitionService has of each household; without an entry the installation has no such service. */
+  readonly recognition = new Map<string, FakeRecognitionService>();
+  /** API keys and admin keys that came from the browser; there must be none. */
   readonly keysSent: string[] = [];
   /** Open invitations by token. */
   private readonly invitations = new Map<string, FakeInvitation>();
@@ -192,10 +195,7 @@ export class FakeGateway {
     const { pathname } = new URL(request.url);
     const by = this.cookie;
     this.calls.push({ method: request.method, path: pathname, by });
-    const key = request.headers.get('X-Api-Key');
-    if (key !== null) {
-      this.keysSent.push(key);
-    }
+    this.keysSent.push(...['X-Api-Key', 'X-Admin-Key'].flatMap((name) => request.headers.get(name) ?? []));
     if (this.accounts === 'on' && pathname.startsWith('/parties/')) {
       const answer = await this.answerInventory(request, pathname, by);
       await this.slowStock.get(pathname.split('/')[2]);
@@ -236,8 +236,12 @@ export class FakeGateway {
     if (by === null) {
       return problem(401, 'signed_out');
     }
-    if (this.parties.get(partyId)?.members.has(by) !== true) {
+    const role = this.parties.get(partyId)?.members.get(by);
+    if (role === undefined) {
       return problem(404, 'not_found');
+    }
+    if (call.startsWith('recognition/')) {
+      return this.answerRecognition(request, call, partyId, role);
     }
     const stock = this.stock.get(partyId) ?? [];
     const toItem = ({ item }: FakeStock): unknown => ({ ...item, baseUnit: 'pcs', allowedUnits: ['pcs'], locations: [] });
@@ -246,7 +250,7 @@ export class FakeGateway {
       return json(200, stock.map(toItem));
     }
     if (call === 'capabilities') {
-      return json(200, { productLookup: false, recognition: stock.length > 0 });
+      return json(200, { productLookup: false, recognition: this.recognition.get(partyId)?.isReady ?? stock.length > 0 });
     }
     const found = stock.find(({ item }) => (id === 'by-barcode' ? item.name === this.barcodes.get(rest) : String(item.id) === id));
     if (id === undefined) {
@@ -265,6 +269,51 @@ export class FakeGateway {
       return json(200, found.movements.at(-1));
     }
     return json(200, found.movements);
+  }
+
+  /** Settings and usage as InventoryService passes them on: for the owners of the household, without an admin key. */
+  private async answerRecognition(request: Request, call: string, partyId: string, role: Role): Promise<Response> {
+    const service = this.recognition.get(partyId);
+    if (service === undefined) {
+      return problem(501, 'no_engine');
+    }
+    if (role !== 'owner') {
+      return problem(403, 'owner_only');
+    }
+    const answer = <T>(result: InventoryResult<T>, body?: (value: T) => unknown): Response => {
+      if (!result.ok) {
+        const { status, code, title, detail } = result;
+        return status === 0 ? Response.error() : json(status, { status, code, title, detail });
+      }
+      return body === undefined ? new Response(null, { status: 204 }) : json(200, body(result.value));
+    };
+    const admin = service.admin(service.adminKey);
+    const [, engine, action] = /^recognition\/settings\/engines\/([^/]+)\/(key|test)$/.exec(call) ?? [];
+    switch (`${request.method} ${action ?? call}`) {
+      case 'GET recognition/settings':
+        return answer(await admin.getSettings(), ({ engines, ...rest }) => ({
+          ...rest,
+          engines: engines.map(({ key, ...x }) => ({
+            ...x,
+            key: key === null ? null : { last4: key.last4, setAt: key.setAt, source: key.isConfigured ? 'configuration' : 'settings' },
+          })),
+        }));
+      case 'PUT recognition/settings': {
+        const { modes, monthlyPhotoLimit = null, monthlyCostLimit = null } = (await request.json()) as Partial<RecognitionChoices>;
+        const all = { item: null, receipt: null, cart: null, ...modes };
+        return answer(await admin.saveChoices({ modes: all, monthlyPhotoLimit, monthlyCostLimit }));
+      }
+      case 'GET recognition/usage':
+        return answer(await admin.getUsage(), (usage) => usage);
+      case 'PUT key':
+        return answer(await admin.setKey(engine, ((await request.json()) as { readonly key: string }).key));
+      case 'DELETE key':
+        return answer(await admin.removeKey(engine));
+      case 'POST test':
+        return answer(await admin.test(engine), (test) => test);
+      default:
+        return problem(404, 'not_found');
+    }
   }
 
   private async gate(request: Request, path: string, by: string | null): Promise<Response | null> {

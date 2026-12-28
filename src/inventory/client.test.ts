@@ -171,6 +171,28 @@ describe('InventoryService client', () => {
     ]);
   });
 
+  it('sends no key at all for a household, and says that a refusal was one of a household', async () => {
+    const requests: Request[] = [];
+    const send = async (request: Request): Promise<Response> => {
+      requests.push(request);
+      return json(403, { title: 'Owners only.', status: 403, code: 'owner_only' }, 'application/problem+json');
+    };
+    const admin = createInventoryApi({ householdId: 'home', send }).recognitionAdmin(null);
+    const refused = { ok: false, status: 403, title: 'Owners only.', code: 'owner_only', ofHousehold: true };
+    expect(await admin.getSettings()).toEqual(refused);
+    expect(await admin.getUsage()).toEqual(refused);
+    expect(await admin.setKey('claude', 'sk-1')).toEqual(refused);
+    expect(await admin.test('claude')).toEqual(refused);
+    const base = `${window.location.origin}/parties/home/inventory/api/recognition`;
+    expect(requests.map((x) => x.url)).toEqual([
+      `${base}/settings`,
+      `${base}/usage`,
+      `${base}/settings/engines/claude/key`,
+      `${base}/settings/engines/claude/test`,
+    ]);
+    expect(requests.flatMap((x) => [x.headers.get('X-Api-Key'), x.headers.get('X-Admin-Key')])).toEqual(Array(8).fill(null));
+  });
+
   it('sets, tests and removes the key of an engine, and leaves out what is off or has no limit', async () => {
     const { requests, api } = recording((request) =>
       request.method === 'POST' ? json(200, { ok: false, code: 'key_refused' }) : new Response(null, { status: 204 }),

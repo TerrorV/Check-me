@@ -35,12 +35,13 @@ type Notice = { readonly kind: 'success' | 'warning'; readonly text: string } | 
 interface EngineCardProps {
   readonly engine: RecognitionEngine;
   readonly admin: RecognitionAdmin;
+  readonly ofHousehold: boolean;
   /** The key was set or removed: reads the settings again. */
   readonly onChanged: () => Promise<unknown>;
 }
 
 /** An engine and its key: enter or replace it, test it, remove it. The key is in the field until it is saved, and nowhere else. */
-export function EngineCard({ engine, admin, onChanged }: EngineCardProps) {
+export function EngineCard({ engine, admin, ofHousehold, onChanged }: EngineCardProps) {
   const texts = useTexts();
   const { t } = texts;
   const titleId = useId();
@@ -144,7 +145,7 @@ export function EngineCard({ engine, admin, onChanged }: EngineCardProps) {
             <Stack component="form" noValidate spacing={1} onSubmit={(e) => void save(e)} aria-labelledby={titleId}>
               <SecretField
                 label={t('recognition.settings.key.field')}
-                help={t('recognition.settings.key.help')}
+                help={t(ofHousehold ? 'recognition.household.keyHelp' : 'recognition.settings.key.help')}
                 value={typed}
                 error={typedError}
                 disabled={busy !== null}

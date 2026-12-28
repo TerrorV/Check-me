@@ -166,7 +166,114 @@ test('what is ticked on a list goes to the inventory of its household once that 
   await expect(other.getByText('bread')).toHaveCount(0);
 });
 
+test('a member may not read or change the settings of photo recognition, and the app does not try', async ({ browser }) => {
+  test.skip(!features.recognition, 'this brand has photo recognition switched off');
+  const page = await openPage(browser);
+  await signIn(page, person('Ana'));
+  const home = await createHousehold(page, 'Our home');
+  await button(page, 'Inventory').click();
+  await button(page, 'Photo recognition settings').click();
+  await expect(page.getByLabel('Admin key')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('alert').or(page.getByRole('heading', { name: 'Engines' })).first()).toBeVisible();
+
+  const { token } = (await call(page.context(), 'POST', `/accounts/v1/parties/${home}/invitations`)) as { token: string };
+  const other = await openPage(browser);
+  await signIn(other, person('Boris'));
+  await call(other.context(), 'POST', '/accounts/v1/invitations/accept', { token });
+  const asked: string[] = [];
+  other.context().on('request', (request) => asked.push(new URL(request.url()).pathname));
+  await other.goto('/#/inventory/recognition');
+  await other.reload();
+  await expect(other.getByText(/^Photo recognition (is ready|does not work at the moment)/)).toBeVisible();
+  await expect(other.getByRole('textbox')).toHaveCount(0);
+  expect(asked.filter((path) => path.endsWith('/api/capabilities'))).not.toEqual([]);
+  expect(asked.filter((path) => path.includes('/api/recognition'))).toEqual([]);
+});
+
+/** Photo recognition as an InventoryService with a RecognitionService answers an owner, with long names and numbers. */
+async function fakeRecognition(context: BrowserContext): Promise<void> {
+  const model = 'a-model-with-a-long-name:32b-instruct-q4_K_M';
+  const key = { last4: 'WXYZ', setAt: '2026-12-14T18:05:00Z', source: 'settings' };
+  const answers: Record<string, unknown> = {
+    'GET settings': {
+      engines: [
+        { name: 'claude', kind: 'anthropic', models: ['claude-haiku-5-5'], needsKey: true, key },
+        { name: 'openai-compatible-server', kind: 'openai-compatible', models: [model], needsKey: true, key: null },
+      ],
+      modes: { item: { engine: 'openai-compatible-server', model } },
+      ...{ monthlyPhotoLimit: 1000, monthlyCostLimit: 12.5 },
+    },
+    'GET usage': {
+      ...{ month: '2026-12', photos: 1234, inputTokens: 1, outputTokens: 1, estimatedCost: 12.3456, photosWithoutCost: 12 },
+      ...{ currency: 'USD', byCaller: [], byModel: [] },
+    },
+  };
+  await context.route(/\/inventory\/api\/recognition\//, async (route) => {
+    const answer = answers[`${route.request().method()} ${new URL(route.request().url()).pathname.split('/api/recognition/')[1]}`];
+    await (answer === undefined
+      ? route.fulfill({ status: 502, json: { title: 'Recognition failed.', status: 502, code: 'internal_error', detail: 'It answered 500.' } })
+      : route.fulfill({ json: answer }));
+  });
+}
+
 for (const code of ['en', 'bg', 'es']) {
+  test(`photo recognition of a household fits a 360 px screen in ${code}`, async ({ browser }) => {
+    test.skip(!features.recognition, 'this brand has photo recognition switched off');
+    const context = await browser.newContext({ baseURL: origin, viewport: { width: 360, height: 2600 } });
+    const page = await context.newPage();
+    await page.goto('/');
+    await signIn(page, person('Ana'));
+    const home = await createHousehold(page, 'Grandmother and grandfather by the sea');
+    await createHousehold(page, 'Cabin');
+    await switchTo(page, 'Grandmother and grandfather by the sea');
+    await page.evaluate((language) => localStorage.setItem('checkme.language', language), code);
+    const main = page.getByRole('main');
+    const fits = async (name: string): Promise<void> => {
+      await page.waitForTimeout(400);
+      if (shots !== undefined && shots !== '') {
+        await page.screenshot({ path: `${shots}/household-recognition-${name}-${code}.png`, fullPage: true });
+      }
+      expect(await textProblems(page), name).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(360);
+    };
+    const open = async (): Promise<void> => {
+      await page.goto('/#/inventory/recognition');
+      await page.reload();
+      await expect(main.getByRole('button').first()).toBeVisible();
+    };
+
+    await page.goto('/#/inventory');
+    await page.reload();
+    await expect(page.getByRole('tab').first()).toBeVisible();
+    await fits('tabs');
+    await fakeRecognition(context);
+    await open();
+    const claude = page.getByRole('region', { name: 'claude', exact: true });
+    await expect(claude).toBeVisible();
+    await claude.getByRole('button').nth(1).click(); // test
+    await expect(claude.getByRole('alert')).toBeVisible();
+    await fits('owner');
+    await claude.getByRole('button').first().click(); // replace the key
+    await fits('owner-key');
+
+    await context.unroute(/\/inventory\/api\/recognition\//);
+    const { token } = (await call(context, 'POST', `/accounts/v1/parties/${home}/invitations`)) as { token: string };
+    const other = await openPage(browser);
+    await signIn(other, person('Boris'));
+    await call(other.context(), 'POST', '/accounts/v1/invitations/accept', { token });
+    const boris = ((await call(other.context(), 'GET', '/accounts/v1/me')) as { id: string }).id;
+    const ana = ((await call(context, 'GET', '/accounts/v1/me')) as { id: string }).id;
+    await call(context, 'PATCH', `/accounts/v1/parties/${home}/members/${boris}`, { role: 'owner' });
+    await call(context, 'PATCH', `/accounts/v1/parties/${home}/members/${ana}`, { role: 'member' });
+    for (const recognition of [false, true]) {
+      await context.route(/\/inventory\/api\/capabilities$/, (route) => route.fulfill({ json: { productLookup: false, recognition } }));
+      await open();
+      await expect(main.getByRole('alert')).toBeVisible();
+      await expect(main.getByRole('combobox')).toHaveCount(0);
+      await fits(recognition ? 'member-ready' : 'member-off');
+    }
+  });
+
   test(`the inventory of a household fits a 360 px screen in ${code}`, async ({ browser }) => {
     const context = await browser.newContext({ baseURL: origin, viewport: { width: 360, height: 740 }, colorScheme: 'dark' });
     await context.addInitScript((language) => localStorage.setItem('checkme.language', language), code);

@@ -153,4 +153,25 @@ export const texts = {
   'recognition.settings.failure.badAnswer': 'InventoryService не може да прочете отговора на RecognitionService. Може би версията му е друга.',
   'recognition.settings.failure.timeout': 'RecognitionService не отговори навреме. Опитай пак.',
   'recognition.settings.failure.stale': 'Това, което виждаш тук, може вече да не е актуално.',
+
+  'recognition.household.about':
+    'С този ключ снимат всички в домакинството. Членовете виждат дали разпознаването работи, но не и ключа или разхода.',
+  'recognition.household.keyHelp': 'Изпраща се на този сървър и не се пази в този браузър. Никой не може да го прочете тук отново.',
+  'recognition.household.noEngines': 'Този сървър не предлага услуги за разпознаване. Може да ги добави само който поддържа сървъра.',
+  'recognition.household.works': 'Разпознаването на снимки е готово. В списъците на домакинството има бутон „Отметни от снимка“.',
+  'recognition.household.off':
+    'В момента разпознаването на снимки не работи. Може още да не е настроено, месечният лимит да е достигнат или сървърът да няма връзка с него. Собственик на домакинството може да провери.',
+  'recognition.household.forOwners': 'Само собствениците на домакинството виждат и променят ключа, моделите и лимитите.',
+  'recognition.household.failure.ownerOnly': 'Само собственик на домакинството може да вижда и променя това.',
+  'recognition.household.failure.noService': 'На този сървър няма разпознаване на снимки.',
+  'recognition.household.failure.notSetUp':
+    'На този сървър разпознаването на снимки не е настроено за домакинства. Може да го поправи само който поддържа сървъра.',
+  'recognition.household.failure.unreachable': 'В момента сървърът няма връзка с разпознаването на снимки. Опитай пак по-късно.',
+  'recognition.household.failure.broken':
+    'Разпознаването на снимки има проблем на този сървър. Опитай пак по-късно. Ако продължи, кажи на този, който поддържа сървъра.',
+  'recognition.household.failure.timeout': 'Разпознаването на снимки не отговори навреме. Опитай пак.',
+  'recognition.household.failure.notFound': 'Тази услуга вече я няма. Обнови екрана.',
+  'recognition.household.failure.badRequest':
+    'Това не беше прието. Може услугите или моделите да са се променили: обнови екрана и опитай пак.',
+  'recognition.household.failure.tooLarge': 'Въведеното е твърде дълго. Провери дали е копиран само ключът.',
 } as const satisfies Translation<typeof english>;

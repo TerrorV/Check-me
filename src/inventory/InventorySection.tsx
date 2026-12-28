@@ -15,6 +15,7 @@ import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import SettingsRounded from '@mui/icons-material/SettingsRounded';
 import { useTexts } from '../i18n/context';
 import type { AccountSession } from '../account/AccountSession';
+import type { Role } from '../account/api';
 import { documentsHash } from '../account/route';
 import type { InventoryApi } from './client';
 import { DeductionsScreen } from './DeductionsScreen';
@@ -42,6 +43,8 @@ export interface InventoryHousehold {
   readonly api: InventoryApi;
   /** To tell it from the others; null when there is only one. */
   readonly name: string | null;
+  /** Owners manage photo recognition; members only see whether it works. */
+  readonly role: Role;
   readonly loadPeople: LoadPeople;
   /** Whether a list of the household feeds the inventory; null while that is not known. */
   readonly hasList: boolean | null;
@@ -57,13 +60,13 @@ interface InventorySectionProps {
 }
 
 /**
- * Inventory screens (PLAN.md D11): "Put away", stock, deductions and reorder. Without accounts also its settings and those
- * of photo recognition; with accounts (D21) it is the household's inventory.
+ * Inventory screens (PLAN.md D11): "Put away", stock, deductions, reorder and photo recognition. Without accounts also the
+ * settings; with accounts (D21) it is the household's inventory.
  */
 export function InventorySection({ page: asked, onLeave, apiFor, accounts }: InventorySectionProps) {
-  // With accounts the pages of the settings are not there: their addresses open the first page.
-  const page = accounts !== undefined && (asked === 'settings' || asked === 'recognition') ? 'putAway' : asked;
   const household = accounts?.household ?? null;
+  // With accounts there are no settings of the connection, and photo recognition is a household's: else the first page opens.
+  const page = accounts !== undefined && (asked === 'settings' || (asked === 'recognition' && household === null)) ? 'putAway' : asked;
   const { t } = useTexts();
   const [settings, setSettings] = useState<InventorySettings | null>(readInventorySettings);
   const ownApi = useMemo(() => (accounts !== undefined || settings === null ? null : apiFor(settings)), [accounts, settings, apiFor]);
@@ -91,7 +94,12 @@ export function InventorySection({ page: asked, onLeave, apiFor, accounts }: Inv
     page === 'settings'
       ? ({ title: t('inventory.settings.title'), back: t('inventory.back'), to: 'putAway' } as const)
       : page === 'recognition'
-        ? ({ title: t('recognition.settings.title'), back: t('recognition.settings.back'), to: 'settings' } as const)
+        ? ({
+            title: t('recognition.settings.title'),
+            ...(accounts === undefined
+              ? ({ back: t('recognition.settings.back'), to: 'settings' } as const)
+              : ({ back: t('inventory.back'), to: 'putAway' } as const)),
+          } as const)
         : null;
 
   return (
@@ -120,6 +128,16 @@ export function InventorySection({ page: asked, onLeave, apiFor, accounts }: Inv
           {above === null && accounts === undefined && (
             <IconButton color="inherit" edge="end" aria-label={t('inventory.settings.title')} onClick={() => go('settings')}>
               <SettingsRounded />
+            </IconButton>
+          )}
+          {__FEATURE_RECOGNITION__ && above === null && household !== null && (
+            <IconButton
+              color="inherit"
+              edge="end"
+              aria-label={t(household.role === 'owner' ? 'recognition.settings.open' : 'recognition.settings.title')}
+              onClick={() => go('recognition')}
+            >
+              <PhotoCameraRounded />
             </IconButton>
           )}
         </Toolbar>
@@ -182,7 +200,7 @@ export function InventorySection({ page: asked, onLeave, apiFor, accounts }: Inv
                 </Box>
               }
             >
-              <RecognitionSettingsScreen api={api} />
+              <RecognitionSettingsScreen api={api} role={household?.role} />
             </Suspense>
           )
         ) : page === 'stock' ? (

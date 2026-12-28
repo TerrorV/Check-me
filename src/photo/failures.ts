@@ -65,6 +65,23 @@ const adminCodes: Readonly<Record<string, Wording>> = {
   method_not_allowed: photoCodes.method_not_allowed,
 };
 
+/** The same for the owner of a household, who does not run the server and cannot look into its services. */
+const householdCodes: typeof adminCodes = {
+  // Not about a key of the owner: RecognitionService does not let InventoryService manage households.
+  unauthorized: { text: 'recognition.household.failure.notSetUp', details: true },
+  not_found: { text: 'recognition.household.failure.notFound' },
+  bad_request: { text: 'recognition.household.failure.badRequest', details: true },
+  too_large: { text: 'recognition.household.failure.tooLarge' },
+  unsupported_type: { text: 'recognition.household.failure.broken', details: true },
+  no_engine: { text: 'recognition.household.failure.noService' },
+  unreachable: { text: 'recognition.household.failure.unreachable', details: true },
+  bad_answer: { text: 'recognition.household.failure.broken', details: true },
+  timeout: { text: 'recognition.household.failure.timeout' },
+  internal_error: { text: 'recognition.household.failure.broken', details: true },
+  method_not_allowed: { text: 'recognition.household.failure.broken', details: true },
+  owner_only: { text: 'recognition.household.failure.ownerOnly' },
+};
+
 /** What a test of an engine found out. */
 const testCodes: Readonly<Record<string, Wording>> = {
   key_refused: { text: 'recognition.settings.test.keyRefused' },
@@ -96,8 +113,16 @@ export function isAdminKeyRefused({ status, code }: InventoryFailure): boolean {
   return status === 401 && code === 'unauthorized';
 }
 
+/** With accounts: whoever is signed in is not an owner of the household (any more). */
+export function isOwnerOnly({ status, code }: InventoryFailure): boolean {
+  return status === 403 && code === 'owner_only';
+}
+
 export function describeAdminFailure(failure: InventoryFailure, texts: Texts): Problem {
-  const wording = find(adminCodes, failure.code);
+  const { ofHousehold = false, code, detail } = failure;
+  // The gateway says `not_found` too, without a detail, to someone who is not in the household.
+  const isGateways = ofHousehold && code === 'not_found' && detail === undefined;
+  const wording = isGateways ? undefined : find(ofHousehold ? householdCodes : adminCodes, code);
   return wording === undefined ? describeFailure(failure, texts) : toProblem(wording, failure, texts);
 }
 

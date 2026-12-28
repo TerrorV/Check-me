@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { languages } from '../i18n/languages';
 import { loadLanguage } from '../i18n/load';
 import type { InventoryFailure } from '../inventory/client';
+import { describeFailure } from '../inventory/failures';
 import { describeAdminFailure, describePhotoFailure, describeTestCode } from './failures';
 
 /** The errors of a photo: code, status as InventoryService answers it, whether the same photo can be sent again. */
@@ -62,6 +63,19 @@ describe.each(languages)('in %s', (language) => {
     // Not the general sentences, which say nothing about photo recognition.
     const general = admin.map(([, status]) => describeAdminFailure(failure(status), texts).text);
     expect(seen.filter((text) => general.includes(text))).toEqual([]);
+  });
+
+  it('words every code of the settings for the owner of a household, who does not run the services', async () => {
+    const texts = await loadLanguage(language);
+    for (const [code, status] of [...admin.slice(1), ['unauthorized', 502], ['owner_only', 403]] as const) {
+      const failed = { ...failure(status, code), detail: 'Why.', ofHousehold: true } as const;
+      const { text } = describeAdminFailure(failed, texts);
+      expect(text).not.toMatch(/Service|recognition\.[a-z]|In English|\d{3}/);
+      expect(text).not.toBe(describeFailure(failed, texts).text);
+    }
+    // The gateway's own, without a detail: not about an engine.
+    const notMember = { ...failure(404, 'not_found'), ofHousehold: true } as const;
+    expect(describeAdminFailure(notMember, texts)).toEqual(describeFailure(notMember, texts));
   });
 
   it('words every result of a test by itself', async () => {

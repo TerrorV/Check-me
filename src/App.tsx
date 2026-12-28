@@ -322,6 +322,7 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
         : {
             api,
             name: (who.me?.parties.length ?? 0) > 1 ? household.name : null,
+            role: household.role,
             loadPeople,
             hasList: who.documents[household.id]?.some((x) => x.feedsInventory && !x.ended) ?? null,
           };

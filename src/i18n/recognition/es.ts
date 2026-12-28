@@ -153,4 +153,26 @@ export const texts = {
   'recognition.settings.failure.badAnswer': 'InventoryService no puede leer la respuesta de RecognitionService. Puede que sea otra versión.',
   'recognition.settings.failure.timeout': 'RecognitionService no ha respondido a tiempo. Inténtalo de nuevo.',
   'recognition.settings.failure.stale': 'Puede que lo que ves aquí ya no esté actualizado.',
+
+  'recognition.household.about':
+    'Todos en el hogar hacen fotos con esta clave. Los miembros ven si el reconocimiento funciona, pero no la clave ni el coste.',
+  'recognition.household.keyHelp': 'Se envía a este servidor y no se guarda en este navegador. Nadie podrá volver a leerla aquí.',
+  'recognition.household.noEngines': 'Este servidor no ofrece ningún motor. Solo puede añadirlo quien administra el servidor.',
+  'recognition.household.works': 'El reconocimiento de fotos está listo. Las listas de este hogar tienen el botón «Tachar con una foto».',
+  'recognition.household.off':
+    'El reconocimiento de fotos no funciona en este momento. Puede que aún no esté configurado, que se haya alcanzado el límite mensual o que el servidor no pueda conectar con él. Un propietario del hogar puede comprobarlo.',
+  'recognition.household.forOwners': 'Solo los propietarios del hogar ven y cambian la clave, los modelos y los límites.',
+  'recognition.household.failure.ownerOnly': 'Solo un propietario del hogar puede ver y cambiar esto.',
+  'recognition.household.failure.noService': 'Este servidor no tiene reconocimiento de fotos.',
+  'recognition.household.failure.notSetUp':
+    'El reconocimiento de fotos no está configurado para hogares en este servidor. Solo puede corregirlo quien administra el servidor.',
+  'recognition.household.failure.unreachable':
+    'El servidor no puede conectar con el reconocimiento de fotos en este momento. Inténtalo más tarde.',
+  'recognition.household.failure.broken':
+    'El reconocimiento de fotos tiene un problema en este servidor. Inténtalo más tarde. Si continúa, avisa a quien administra el servidor.',
+  'recognition.household.failure.timeout': 'El reconocimiento de fotos no ha respondido a tiempo. Inténtalo de nuevo.',
+  'recognition.household.failure.notFound': 'Este motor ya no está. Actualiza la pantalla.',
+  'recognition.household.failure.badRequest':
+    'No se ha aceptado. Puede que los motores o los modelos hayan cambiado: actualiza la pantalla e inténtalo de nuevo.',
+  'recognition.household.failure.tooLarge': 'Lo que has escrito es demasiado largo. Comprueba que has copiado solo la clave.',
 } as const satisfies Translation<typeof english>;

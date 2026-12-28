@@ -65,8 +65,8 @@ export class FakeRecognitionService {
     this.settings = { ...this.settings, engines: this.settings.engines.map((x) => (x.name === name ? { ...x, key } : x)) };
   }
 
-  /** The calls with this admin key. */
-  admin(key: string): RecognitionAdmin {
+  /** The calls with this admin key; null for none. */
+  admin(key: string | null): RecognitionAdmin {
     const answer = async <T>(method: Method, engineName: string | null, value: () => T): Promise<InventoryResult<T>> => {
       this.calls.push(method);
       const failure = this.failNext.get(method);

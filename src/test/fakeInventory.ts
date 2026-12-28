@@ -253,7 +253,7 @@ export class FakeInventoryApi implements InventoryApi {
     return this.injected('getCapabilities') ?? { ok: true, value: { ...this.capabilities, recognition } };
   }
 
-  recognitionAdmin(adminKey: string): RecognitionAdmin {
+  recognitionAdmin(adminKey: string | null): RecognitionAdmin {
     this.calls.push('recognitionAdmin');
     if (this.recognition === undefined) {
       throw new Error('This test has no RecognitionService');

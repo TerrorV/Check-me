@@ -590,8 +590,9 @@ export class AccountSession {
         }
         throw error;
       }
-      if (response.status === 404 && (await codeOf(response.clone())) === 'not_found') {
-        void this.check(); // perhaps no longer a member
+      const code = response.status === 403 || response.status === 404 ? await codeOf(response.clone()) : null;
+      if (code === 'not_found' || code === 'owner_only') {
+        void this.check(); // perhaps no longer a member, or no longer an owner
       }
       return response;
     };

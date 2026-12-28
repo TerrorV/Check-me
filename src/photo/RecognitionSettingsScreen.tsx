@@ -2,42 +2,17 @@ import { useState, type FormEvent } from 'react';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import type { Role } from '../account/api';
 import { useTexts } from '../i18n/context';
-import type {
-  InventoryApi,
-  InventoryFailure,
-  InventoryResult,
-  RecognitionAdmin,
-  RecognitionSettings,
-  RecognitionUsage,
-} from '../inventory/client';
+import type { InventoryApi, InventoryResult, RecognitionAdmin, RecognitionSettings, RecognitionUsage } from '../inventory/client';
 import type { Problem } from '../inventory/failures';
 import { ProblemAlert } from '../inventory/ProblemAlert';
-import { ChoicesForm } from './ChoicesForm';
-import { EngineCard } from './EngineCard';
 import { describeAdminFailure, isAdminKeyRefused } from './failures';
+import { MemberStatus, OwnerSettings } from './HouseholdRecognition';
 import { isSecret } from './secret';
 import { SecretField } from './SecretField';
-import { UsageView } from './UsageView';
-
-/** The calls with one admin key; any answer that the key is not accepted (any more) goes to `onRefused` too. */
-function watch(admin: RecognitionAdmin, onRefused: (failure: InventoryFailure) => void): RecognitionAdmin {
-  const seen = async <T,>(request: Promise<InventoryResult<T>>): Promise<InventoryResult<T>> => {
-    const result = await request;
-    if (!result.ok && isAdminKeyRefused(result)) {
-      onRefused(result);
-    }
-    return result;
-  };
-  return {
-    getSettings: () => seen(admin.getSettings()),
-    saveChoices: (choices) => seen(admin.saveChoices(choices)),
-    setKey: (engine, key) => seen(admin.setKey(engine, key)),
-    removeKey: (engine) => seen(admin.removeKey(engine)),
-    test: (engine) => seen(admin.test(engine)),
-    getUsage: () => seen(admin.getUsage()),
-  };
-}
+import { SettingsView } from './SettingsView';
+import { watchAdmin } from './watchAdmin';
 
 interface Opened {
   /** Holds the admin key, in memory only, until the screen is left. */
@@ -46,11 +21,8 @@ interface Opened {
   readonly usage: InventoryResult<RecognitionUsage>;
 }
 
-/**
- * Settings and usage of photo recognition (PLAN.md D19): the engines and their keys, the engine for each kind of photo, the
- * monthly limits. Asks for the admin key each time it opens.
- */
-export function RecognitionSettingsScreen({ api }: { readonly api: InventoryApi }) {
+/** Asks for the admin key each time it opens, then shows the settings of the installation. */
+function AdminKeySettings({ api }: { readonly api: InventoryApi }) {
   const texts = useTexts();
   const { t } = texts;
   const [opened, setOpened] = useState<Opened | null>(null);
@@ -80,7 +52,7 @@ export function RecognitionSettingsScreen({ api }: { readonly api: InventoryApi 
       return;
     }
     setProblem(null);
-    const admin = watch(api.recognitionAdmin(key), () => {
+    const admin = watchAdmin(api.recognitionAdmin(key), isAdminKeyRefused, () => {
       setOpened(null);
       setProblem(null);
       setKeyError(t('recognition.settings.adminRefused'));
@@ -117,57 +89,20 @@ export function RecognitionSettingsScreen({ api }: { readonly api: InventoryApi 
     );
   }
 
-  const { admin, settings, usage } = opened;
-  const refresh = (): Promise<boolean> => read(admin);
-  return (
-    <Stack spacing={4} sx={{ p: 2 }}>
-      {problem !== null && (
-        <Stack spacing={1}>
-          <ProblemAlert problem={{ ...problem, text: `${problem.text} ${t('recognition.settings.failure.stale')}` }} />
-          <div>
-            <Button variant="outlined" disabled={busy} onClick={() => void refresh()}>
-              {t('inventory.tryAgain')}
-            </Button>
-          </div>
-        </Stack>
-      )}
-      <section aria-labelledby="recognition-about">
-        <Typography id="recognition-about" variant="h6" component="h2">
-          {t('recognition.settings.about')}
-        </Typography>
-        <Stack component="ul" spacing={1} sx={{ m: 0, pl: 2.5 }}>
-          {(['aboutBill', 'aboutLimit', 'aboutPhotos', 'aboutLogin'] as const).map((about) => (
-            <Typography key={about} component="li" variant="body2">
-              {t(`recognition.settings.${about}`)}
-            </Typography>
-          ))}
-        </Stack>
-      </section>
-      <Stack component="section" spacing={1.5} aria-labelledby="recognition-engines">
-        <Typography id="recognition-engines" variant="h6" component="h2">
-          {t('recognition.settings.engines')}
-        </Typography>
-        <Typography variant="body2" color="textSecondary">
-          {t(settings.engines.length === 0 ? 'recognition.settings.noEngines' : 'recognition.settings.test.hint')}
-        </Typography>
-        {settings.engines.map((engine) => (
-          <EngineCard key={engine.name} engine={engine} admin={admin} onChanged={refresh} />
-        ))}
-      </Stack>
-      <ChoicesForm settings={settings} currency={usage.ok ? usage.value.currency : ''} admin={admin} onSaved={refresh} />
-      <Stack component="section" spacing={1} aria-labelledby="recognition-usage">
-        <Typography id="recognition-usage" variant="h6" component="h2">
-          {usage.ok
-            ? t('recognition.settings.usage', { month: texts.formatMonth(usage.value.month) })
-            : t('recognition.settings.usageOnly')}
-        </Typography>
-        {usage.ok ? <UsageView usage={usage.value} settings={settings} /> : <ProblemAlert problem={describeAdminFailure(usage, texts)} />}
-        <div>
-          <Button disabled={busy} onClick={() => void refresh()}>
-            {t('inventory.refresh')}
-          </Button>
-        </div>
-      </Stack>
-    </Stack>
-  );
+  return <SettingsView {...opened} problem={problem} busy={busy} onRefresh={() => read(opened.admin)} ofHousehold={false} />;
+}
+
+interface RecognitionSettingsScreenProps {
+  readonly api: InventoryApi;
+  /** With accounts: what whoever is signed in is in the household whose inventory this is. */
+  readonly role?: Role;
+}
+
+/**
+ * Settings and usage of photo recognition (PLAN.md D19): the engines and their keys, the engine for each kind of photo, the
+ * monthly limits. Without accounts they are those of the installation, behind its admin key. With accounts each household has
+ * its own: its owners manage them, its members see whether photo recognition works.
+ */
+export function RecognitionSettingsScreen({ api, role }: RecognitionSettingsScreenProps) {
+  return role === undefined ? <AdminKeySettings api={api} /> : role === 'owner' ? <OwnerSettings api={api} /> : <MemberStatus api={api} />;
 }
