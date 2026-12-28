@@ -580,6 +580,8 @@ for (const { code, labels } of languages) {
       await (left === 2 ? unplaced.last() : unplaced.first()).click();
     }
     await button(labels.entrance).click();
+    // The entrance takes the focus when it shows; before that, it could take the key from the box below.
+    await expect(button(labels.entrance)).toHaveCount(0);
     await page.getByTestId('map-grid').getByRole('button').nth(4).press('ArrowUp');
     await expect(page.getByRole('alert')).toBeVisible();
     await picture();
