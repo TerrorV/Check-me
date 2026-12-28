@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { setOffline, test } from './offline.ts';
 
 // CM-076: the languages of the built app. Each is a file of its own that the service worker keeps, so switching
 // works offline.
@@ -16,7 +17,7 @@ test('the language is switched offline, and kept over a reload', async ({ page }
   await serviceWorkerReady(page);
   await page.reload(); // from now on the service worker serves the page
 
-  await page.context().setOffline(true);
+  await setOffline(page.context(), true);
   await page.getByRole('button', { name: 'Language' }).click();
   await page.getByRole('menuitemradio', { name: 'Български' }).click();
   await expect(page.getByText('Няма нищо за купуване.')).toBeVisible();
@@ -35,7 +36,7 @@ test('the language is switched offline, and kept over a reload', async ({ page }
   await page.getByRole('button', { name: 'Език' }).click();
   await page.getByRole('menuitemradio', { name: 'Español' }).click();
   await expect(page.getByRole('checkbox', { name: 'сирене 0,5 kg' })).toBeVisible();
-  await page.context().setOffline(false);
+  await setOffline(page.context(), false);
   expect(pageErrors).toEqual([]);
 });
 

@@ -1,7 +1,8 @@
 /// <reference lib="dom" />
 import { join } from 'node:path';
-import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test';
 import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
+import { newContext, setOffline, test } from './offline.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-082: stores against the real API: shared by link, edited offline, sections dragged with mouse and finger, and the
@@ -46,7 +47,7 @@ const middle = async (locator: Locator) => {
 };
 
 async function openBrowser(browser: Browser, errors: string[]): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
+  const page = await (await newContext(browser)).newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   return page;
 }
@@ -70,7 +71,7 @@ test('two browsers share a store by its link; offline edits survive a reload and
   await b.evaluate(async () => void (await navigator.serviceWorker.ready));
   await b.reload(); // from now on the service worker serves the page
 
-  await b.context().setOffline(true);
+  await setOffline(b.context(), true);
   await b.getByRole('button', { name: 'Move Drinks up' }).click();
   await addSection(b, 'Frozen');
   await b.reload();
@@ -83,7 +84,7 @@ test('two browsers share a store by its link; offline edits survive a reload and
   await a.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => sectionsOnServer(request, storeId)).toEqual(['Bread', 'Dairy', 'Drinks']);
 
-  await b.context().setOffline(false);
+  await setOffline(b.context(), false);
   const both = ['Bread', 'Drinks', 'Dairy', 'Frozen'];
   await expect(rows(b)).toHaveText(both);
   expect(await sectionsOnServer(request, storeId)).toEqual(both);
@@ -228,7 +229,7 @@ test('one browser places an item, the other one sees it grouped, also offline', 
   // In the shop without a connection: still grouped after a restart, and items can be placed and ticked off.
   await b.evaluate(async () => void (await navigator.serviceWorker.ready));
   await b.reload(); // from now on the service worker serves the page
-  await b.context().setOffline(true);
+  await setOffline(b.context(), true);
   await b.reload();
   await expect.poll(() => groups(b)).toEqual(['Bakery: bread', 'Dairy: milk', 'Unsorted: tea']);
   await place(b, 'tea', 'Drinks');
@@ -236,7 +237,7 @@ test('one browser places an item, the other one sees it grouped, also offline', 
   await expect.poll(() => groups(b)).toEqual(['Dairy: milk', 'Drinks: tea']);
   expect(await placedOnServer()).toEqual(['bread', 'milk']);
 
-  await b.context().setOffline(false);
+  await setOffline(b.context(), false);
   await expect.poll(placedOnServer).toEqual(['bread', 'milk', 'tea']);
   await a.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect.poll(() => groups(a)).toEqual(['Dairy: milk', 'Drinks: tea']);
@@ -313,7 +314,7 @@ test.describe('the map, on a phone', () => {
     await page.evaluate(async () => void (await navigator.serviceWorker.ready));
     await page.reload(); // from now on the service worker serves the page
     await expect(grid).toBeVisible();
-    await page.context().setOffline(true);
+    await setOffline(page.context(), true);
     await box('Drinks').tap();
     await page.getByRole('button', { name: 'Move up' }).tap();
     await expect(page.getByRole('alert')).toContainText('These sections lie over each other: Pasta, rice and tins and Drinks.');
@@ -337,13 +338,13 @@ test.describe('the map, on a phone', () => {
     }
     const answer = (await (await request.post(`/api/v2/stores/${storeId}/ops`, { data: { ops } })).json()) as { results: { status: string }[] };
     expect(answer.results.map((x) => x.status)).toEqual(['applied', 'applied']);
-    await page.context().setOffline(false);
+    await setOffline(page.context(), false);
     // The entrance came with the size this device knew, so the map has 12 rows again; the box was sent after it and fits.
     await expect.poll(() => boxOnServer('Cleaning products')).toMatchObject({ y: 10 });
     expect((await onServer()).map).toEqual({ columns: 10, rows: 12, entrance: { x: 5, y: 11 } });
 
     // This time only a box is moved offline.
-    await page.context().setOffline(true);
+    await setOffline(page.context(), true);
     await box('Cleaning products').tap();
     await page.getByRole('button', { name: 'Move left' }).tap();
     await page.getByRole('button', { name: 'Move left' }).tap();
@@ -356,7 +357,7 @@ test.describe('the map, on a phone', () => {
         ],
       },
     });
-    await page.context().setOffline(false);
+    await setOffline(page.context(), false);
     const refused = 'The place of “Cleaning products” on the map was not saved: the map was made smaller on another device.';
     await expect(page.getByText(refused)).toHaveCount(1);
     await expect(page.getByRole('group', { name: 'Map with 10 columns and 9 rows' })).toBeVisible();
@@ -434,7 +435,7 @@ test.describe('the map while shopping, on a phone', () => {
     // In the shop there is no connection.
     await page.evaluate(async () => void (await navigator.serviceWorker.ready));
     await page.reload(); // from now on the service worker serves the page
-    await page.context().setOffline(true);
+    await setOffline(page.context(), true);
     await page.reload();
     await page.getByRole('button', { name: 'Map', exact: true }).tap();
     const map = page.getByRole('group', { name: 'Map with 10 columns and 8 rows' });
@@ -487,7 +488,7 @@ test.describe('the map while shopping, on a phone', () => {
     await page.getByRole('dialog', { name: 'Frozen' }).getByRole('checkbox', { name: 'peas' }).press('Enter');
     await expect(page.getByText('Only unsorted items are left.')).toBeVisible();
     await expect(list.getByRole('button')).toBeFocused();
-    await page.context().setOffline(false);
+    await setOffline(page.context(), false);
     expect(errors).toEqual([]);
   });
 });

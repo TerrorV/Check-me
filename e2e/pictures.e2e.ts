@@ -2,6 +2,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { button, call, createHousehold, openPage, origin, person, signIn } from './accountPages.ts';
 import { cameraMaker, cameraPhoto, placeBytes, plainJpeg, readJpeg, takenAt } from './cameraPhoto.ts';
+import { newContext, setOffline } from './offline.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-104: the picture of an item (PLAN.md D24), made by a real browser and kept by the real API.
@@ -44,7 +45,7 @@ async function look(image: Locator): Promise<{ readonly size: string; readonly c
 }
 
 test('a picture taken offline shows in a second browser after reconnecting, without place and camera data', async ({ browser }) => {
-  const context = await browser.newContext();
+  const context = await newContext(browser);
   const page = await context.newPage();
   await page.goto('/');
   await add(page, 'milk');
@@ -62,7 +63,7 @@ test('a picture taken offline shows in a second browser after reconnecting, with
     expect(photo.includes(secret)).toBe(true);
   }
 
-  await context.setOffline(true);
+  await setOffline(context, true);
   await give(page, 'milk', photo);
   expect(await look(small(page, 'milk').locator('img'))).toEqual({ size: '960x1280', colour: 'red' });
   await page.reload();
@@ -78,7 +79,7 @@ test('a picture taken offline shows in a second browser after reconnecting, with
       uploads.push(request.postDataBuffer() ?? Buffer.alloc(0));
     }
   });
-  await context.setOffline(false);
+  await setOffline(context, false);
   await expect(small(elsewhere, 'milk').locator('img')).toBeVisible();
   await small(elsewhere, 'milk').click();
   expect(await look(elsewhere.getByRole('dialog', { name: 'milk' }).getByRole('img'))).toEqual({ size: '960x1280', colour: 'red' });

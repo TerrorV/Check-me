@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { button, call, createHousehold, menu, openPage, origin, person, signIn } from './accountPages.ts';
+import { newContext, setOffline } from './offline.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-101: a list without a server (PLAN.md D24). At the origin with accounts, someone who is not signed in has a list on
@@ -53,7 +54,7 @@ function documentRequests(context: BrowserContext): string[] {
 
 /** The app was installed, but no call to the server ever got an answer. */
 async function installedWithoutServer(browser: Browser): Promise<BrowserContext> {
-  const context = await browser.newContext({ baseURL: origin });
+  const context = await newContext(browser, { baseURL: origin });
   await context.route(/\/(api|accounts)\//, (route) => route.abort('connectionrefused'));
   const page = await context.newPage();
   // Only the files: the page is a plain one of the same origin, so that the app itself starts for the first time below.
@@ -63,7 +64,7 @@ async function installedWithoutServer(browser: Browser): Promise<BrowserContext>
     await navigator.serviceWorker.ready;
   });
   await page.close();
-  await context.setOffline(true);
+  await setOffline(context, true);
   return context;
 }
 
@@ -91,7 +92,7 @@ test('with the server down from the first visit on, a list can be made, edited a
   // The server is there again, and has accounts: the list stays where it is.
   const asked = documentRequests(context);
   await context.unroute(/\/(api|accounts)\//);
-  await context.setOffline(false);
+  await setOffline(context, false);
   await expect(button(again, 'Sign in')).toBeVisible();
   await add(again, 'eggs');
   await again.reload();
