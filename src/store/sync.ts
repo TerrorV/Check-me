@@ -185,6 +185,21 @@ export class SyncLoop {
   }
 }
 
+/**
+ * Waits until a change is stored on the device, which is before it is shown. When the device refuses (it is full, say),
+ * that is logged and the change goes on in memory: it can still reach the server.
+ */
+export async function untilStored(write: () => Promise<void>, loop: SyncLoop, log: Log): Promise<void> {
+  try {
+    await write();
+  } catch (error) {
+    if (loop.closed) {
+      throw error;
+    }
+    log('a change could not be stored on this device; it lasts until the page is closed', error);
+  }
+}
+
 /** Most ops in one `POST …/ops` (api-v2.md, stores-v2.md). */
 const maxBatch = 100;
 

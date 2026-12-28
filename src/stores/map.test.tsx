@@ -7,6 +7,7 @@ import { languageKey, type Language } from '../i18n/languages';
 import { loadLanguage } from '../i18n/load';
 import { MemoryListStore } from '../store/MemoryListStore';
 import { FakeCheckmeServer, sectionId } from '../test/fakeServer';
+import { holdDatabase } from '../test/holdDatabase';
 import { device } from '../test/storesSetup';
 import type { MapBox, StoreMap } from './storeMap';
 
@@ -243,6 +244,23 @@ describe('the boxes', () => {
       expect(posts()).toHaveLength(sent);
     });
 
+    it('leaves a dropped box where it is while the change is being stored', async () => {
+      seed({ Bakery: box(1, 1, 2, 2) });
+      const { stores } = startApp();
+      const bakery = await findButton(/^1 Bakery/);
+      await act(() => stores.idle());
+      const letGo = await holdDatabase(phone.dbName);
+      drag(bakery, 60, 0);
+      const { left } = bakery.style;
+      expect(left).toBe('30%'); // of 10 columns
+      fireEvent.pointerMove(bakery, { clientX: 400, clientY: 100 }); // only passing over it
+      expect(bakery.style.left).toBe(left);
+      expect(bakery).toHaveAccessibleName('1 Bakery: column 2, row 2, 2 wide, 2 high');
+      await act(letGo);
+      await findButton('1 Bakery: column 4, row 2, 2 wide, 2 high');
+      expect(bakery.style.left).toBe(left);
+    });
+
     it('lets a finger drag the selected box only, as it scrolls the page on the others', async () => {
       seed({ Bakery: box(0, 0, 2, 2), Dairy: box(4, 4, 2, 2) });
       const { user, stores } = startApp();
@@ -255,6 +273,24 @@ describe('the boxes', () => {
       await waitFor(() => expect(serverBoxes()).toEqual([box(0, 0, 2, 2), box(6, 6, 2, 2)]));
     });
   });
+});
+
+it('loses no step when they come faster than the device stores them', async () => {
+  seed({ Bakery: box(0, 0, 2, 2) }, { ...map, entrance: { x: 5, y: 11 } });
+  const { stores } = startApp();
+  const bakery = await findButton(/^1 Bakery/);
+  const entrance = button(/^Entrance/);
+  await act(() => stores.idle());
+  const letGo = await holdDatabase(phone.dbName);
+  for (const [key, shiftKey] of [['ArrowRight', false], ['ArrowDown', false], ['ArrowDown', false], ['ArrowRight', true]] as const) {
+    fireEvent.keyDown(bakery, { key, shiftKey });
+  }
+  fireEvent.keyDown(entrance, { key: 'ArrowLeft' });
+  fireEvent.keyDown(entrance, { key: 'ArrowLeft' });
+  await act(letGo);
+  await findButton('1 Bakery: column 2, row 3, 3 wide, 2 high');
+  await waitFor(() => expect(serverBoxes()).toEqual([box(1, 2, 3, 2)]));
+  expect(serverMap()?.entrance).toEqual({ x: 3, y: 11 });
 });
 
 it('marks the entrance, moves it and removes it', async () => {

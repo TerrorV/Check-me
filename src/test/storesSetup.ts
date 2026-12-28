@@ -14,6 +14,7 @@ export interface Timer {
 /** One device: its own IndexedDB database and its own connection to the shared fake server. */
 export function device(server: FakeCheckmeServer) {
   const number = ++deviceCount;
+  const dbName = `checkme-stores-test-${number}`;
   const connectivity = new EventTarget();
   const timers: Timer[] = [];
   let ids = 0;
@@ -24,7 +25,7 @@ export function device(server: FakeCheckmeServer) {
   const start = (options: { readonly signedOut?: boolean } = {}): SyncedStores => {
     const stores = new SyncedStores({
       api: createStoresApi(server.baseUrl, (request) => (online ? server.fetch(request) : Promise.reject(new TypeError('Failed to fetch')))),
-      db: openStoresDb(`checkme-stores-test-${number}`),
+      db: openStoresDb(dbName),
       newId: () => `00000000-0000-4000-8000-${String(++ids + number * 10_000).padStart(12, '0')}`,
       retry: { baseMs: 100, maxMs: 1_000 },
       setTimer: (run, ms) => {
@@ -43,6 +44,7 @@ export function device(server: FakeCheckmeServer) {
   };
 
   return {
+    dbName,
     start,
     timers,
     goOffline: (): void => {

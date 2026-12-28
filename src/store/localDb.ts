@@ -23,11 +23,11 @@ export interface OutboxRecord {
   readonly op: Op;
 }
 
+/** What is written is on the device once the promise resolves, and is there after a reload. */
 export interface LocalDb {
   load(): Promise<{ lists: ListRecord[]; outbox: OutboxRecord[] }>;
   putList(list: ListRecord): Promise<void>;
-  putOp(record: OutboxRecord): Promise<void>;
-  /** Stores all of them or, when it breaks off, none. */
+  /** Queues ops: all of them or, when it breaks off, none. */
   putOps(records: readonly OutboxRecord[]): Promise<void>;
   /** Stores the new server state of a list and drops the ops it confirms, in one transaction. */
   commit(list: ListRecord, confirmedOpIds: readonly string[]): Promise<void>;
@@ -54,6 +54,17 @@ export function finished(tx: IDBTransaction): Promise<void> {
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
   });
+}
+
+/**
+ * Ends a transaction whose requests are all made, and resolves once it is stored. Not at the `success` of a request: a
+ * page that is closed or reloaded between that and `complete` takes the change with it. The browser would end the
+ * transaction by itself, but only after telling the page about each request.
+ */
+export function commit(tx: IDBTransaction): Promise<void> {
+  const ended = finished(tx);
+  tx.commit();
+  return ended;
 }
 
 export function getAll<T>(tx: IDBTransaction, store: string): Promise<T[]> {
@@ -93,11 +104,9 @@ class IndexedLocalDb implements LocalDb {
   }
 
   putList(list: ListRecord): Promise<void> {
-    return done(this.db.transaction(listsStore, 'readwrite').objectStore(listsStore).put(list));
-  }
-
-  putOp(record: OutboxRecord): Promise<void> {
-    return done(this.db.transaction(outboxStore, 'readwrite').objectStore(outboxStore).put(record));
+    const tx = this.db.transaction(listsStore, 'readwrite');
+    tx.objectStore(listsStore).put(list);
+    return commit(tx);
   }
 
   putOps(records: readonly OutboxRecord[]): Promise<void> {
@@ -106,7 +115,7 @@ class IndexedLocalDb implements LocalDb {
     for (const record of records) {
       outbox.put(record);
     }
-    return finished(tx);
+    return commit(tx);
   }
 
   commit(list: ListRecord, confirmedOpIds: readonly string[]): Promise<void> {
@@ -143,7 +152,7 @@ class IndexedLocalDb implements LocalDb {
     for (const opId of dropOpIds) {
       outbox.delete(opId);
     }
-    return finished(tx);
+    return commit(tx);
   }
 }
 
@@ -158,10 +167,6 @@ export class MemoryLocalDb implements LocalDb {
 
   async putList(list: ListRecord): Promise<void> {
     this.lists.set(list.id, list);
-  }
-
-  async putOp(record: OutboxRecord): Promise<void> {
-    this.outbox.set(record.opId, record);
   }
 
   async putOps(records: readonly OutboxRecord[]): Promise<void> {

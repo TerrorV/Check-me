@@ -17,7 +17,8 @@ interface MapControlsProps {
   readonly box: MapBox;
   /** The entrance is always one cell. */
   readonly fixedSize: boolean;
-  readonly onChange: (box: MapBox) => void;
+  /** `next` gives the new box from the one there is by then. */
+  readonly onChange: (next: (box: MapBox) => MapBox) => void;
   readonly removeLabel: string;
   readonly onRemove: () => void;
 }
@@ -25,8 +26,8 @@ interface MapControlsProps {
 /** Moves and resizes what is selected on the map one cell at a time: for small boxes, and without dragging. */
 export function MapControls({ map, box, fixedSize, onChange, removeLabel, onRemove }: MapControlsProps) {
   const { t } = useTexts();
-  const step = (label: string, icon: ReactNode, next: MapBox) => {
-    const atEnd = sameBox(box, next);
+  const step = (label: string, icon: ReactNode, next: (from: MapBox) => MapBox) => {
+    const atEnd = sameBox(box, next(box));
     return (
       <IconButton
         aria-label={label}
@@ -58,10 +59,10 @@ export function MapControls({ map, box, fixedSize, onChange, removeLabel, onRemo
         {row(
           t('stores.map.move'),
           <>
-            {step(t('stores.map.left'), <ArrowBackRounded />, moveBox(map, box, -1, 0))}
-            {step(t('stores.map.up'), <ArrowUpwardRounded />, moveBox(map, box, 0, -1))}
-            {step(t('stores.map.down'), <ArrowDownwardRounded />, moveBox(map, box, 0, 1))}
-            {step(t('stores.map.right'), <ArrowForwardRounded />, moveBox(map, box, 1, 0))}
+            {step(t('stores.map.left'), <ArrowBackRounded />, (from) => moveBox(map, from, -1, 0))}
+            {step(t('stores.map.up'), <ArrowUpwardRounded />, (from) => moveBox(map, from, 0, -1))}
+            {step(t('stores.map.down'), <ArrowDownwardRounded />, (from) => moveBox(map, from, 0, 1))}
+            {step(t('stores.map.right'), <ArrowForwardRounded />, (from) => moveBox(map, from, 1, 0))}
           </>,
         )}
         {!fixedSize && (
@@ -69,15 +70,15 @@ export function MapControls({ map, box, fixedSize, onChange, removeLabel, onRemo
             {row(
               t('stores.map.width'),
               <>
-                {step(t('stores.map.narrower'), <RemoveRounded />, resizeBox(map, box, -1, 0))}
-                {step(t('stores.map.wider'), <AddRounded />, resizeBox(map, box, 1, 0))}
+                {step(t('stores.map.narrower'), <RemoveRounded />, (from) => resizeBox(map, from, -1, 0))}
+                {step(t('stores.map.wider'), <AddRounded />, (from) => resizeBox(map, from, 1, 0))}
               </>,
             )}
             {row(
               t('stores.map.height'),
               <>
-                {step(t('stores.map.lower'), <RemoveRounded />, resizeBox(map, box, 0, -1))}
-                {step(t('stores.map.higher'), <AddRounded />, resizeBox(map, box, 0, 1))}
+                {step(t('stores.map.lower'), <RemoveRounded />, (from) => resizeBox(map, from, 0, -1))}
+                {step(t('stores.map.higher'), <AddRounded />, (from) => resizeBox(map, from, 0, 1))}
               </>,
             )}
           </>

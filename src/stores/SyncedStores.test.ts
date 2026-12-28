@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeCheckmeServer, sectionId } from '../test/fakeServer';
+import { holdDatabase } from '../test/holdDatabase';
 import { device } from '../test/storesSetup';
 import type { SyncedStores } from './SyncedStores';
 
@@ -64,6 +65,57 @@ describe('SyncedStores', () => {
     await stores.show({ id });
     expect(server.requests.filter((x) => x.method === 'POST')).toHaveLength(2);
     expect(sections(stores, id)).toEqual(['Dairy', 'Bakery']);
+  });
+
+  it('shows a new store and a change once they are stored on the device, and not before', async () => {
+    /** Time enough for everything that does not wait for the device. */
+    const aWhile = () => new Promise((resolve) => setTimeout(resolve, 50));
+    const phone = newDevice();
+    phone.goOffline();
+    let stores = phone.start();
+    await stores.show('all'); // the database is there
+    let letGo = await holdDatabase(phone.dbName);
+    const created = stores.create('Lidl', storeId);
+    await aWhile();
+    expect(stores.getStores()).toEqual([]);
+    await letGo();
+    await created;
+    expect(view(stores)).toMatchObject({ name: 'Lidl', onlyHere: true });
+
+    letGo = await holdDatabase(phone.dbName);
+    const changes = [stores.addSection(storeId, 'Bakery'), stores.addSection(storeId, 'Bakery'), stores.addSection(storeId, 'Dairy')];
+    await aWhile();
+    expect(sections(stores)).toEqual([]);
+    expect(stores.unsent()).toBe(3); // the store and two sections
+    await letGo();
+    expect((await Promise.all(changes)).map((x) => x.status)).toEqual(['applied', 'rejected', 'applied']);
+    expect(sections(stores)).toEqual(['Bakery', 'Dairy']);
+    await stores.close();
+
+    stores = phone.start();
+    await stores.show('all');
+    expect(sections(stores)).toEqual(['Bakery', 'Dairy']);
+  });
+
+  it('forgets a change that is still being stored together with its store', async () => {
+    server.seedStore(storeId, 'Lidl', ['Bakery']);
+    const phone = newDevice();
+    let stores = phone.start();
+    await stores.show({ id: storeId });
+    await stores.show(null);
+    const letGo = await holdDatabase(phone.dbName);
+    const added = stores.addSection(storeId, 'Dairy');
+    const forgotten = stores.forget(storeId);
+    await letGo();
+    await Promise.all([added, forgotten]);
+    expect(stores.getStores()).toEqual([]);
+    expect(stores.unsent()).toBe(0);
+    await stores.close();
+    stores = phone.start();
+    await stores.show('all');
+    expect(stores.getStores()).toEqual([]);
+    expect(stores.unsent()).toBe(0);
+    expect(onServer()).toEqual(['Bakery']);
   });
 
   it('sends what is left from last time on every start, without opening the store', async () => {

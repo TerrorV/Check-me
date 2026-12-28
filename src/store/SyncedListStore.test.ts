@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCheckmeApi } from '../api/client';
 import { FakeCheckmeServer } from '../test/fakeServer';
-import { openLocalDb } from './localDb';
+import { holdDatabase } from '../test/holdDatabase';
+import { MemoryLocalDb, openLocalDb, type LocalDb } from './localDb';
 import { SyncedListStore } from './SyncedListStore';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
@@ -23,7 +24,7 @@ function setup() {
   const logged: string[] = [];
   let ids = 0;
 
-  const start = (options: { readonly signedOut?: boolean } = {}): SyncedListStore => {
+  const start = (options: { readonly signedOut?: boolean; readonly db?: LocalDb } = {}): SyncedListStore => {
     const store = new SyncedListStore({
       api: createCheckmeApi(server.baseUrl, server.fetch),
       db: openLocalDb(dbName),
@@ -63,7 +64,7 @@ function setup() {
 
   const opsCalls = () => server.requests.filter((r) => r.method === 'POST' && r.path.endsWith('/ops'));
 
-  return { server, start, timers, logged, fireRetry, goOnline, opsCalls };
+  return { server, dbName, start, timers, logged, fireRetry, goOnline, opsCalls };
 }
 
 const names = (store: SyncedListStore) => store.getList()?.items.map((x) => `${x.name}${x.state === 'done' ? ' (done)' : ''}`);
@@ -395,6 +396,135 @@ describe('SyncedListStore with a fake server', () => {
     await goOnline(store);
     expect(serverNames(server, otherId)).toEqual(['nails']);
     expect(store.status().pendingOps).toBe(0);
+  });
+});
+
+/** Time enough for everything that does not wait for the device. */
+const aWhile = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+describe('what is on screen is stored on the device', () => {
+  it('shows and sends a change once it is stored, and not before', async () => {
+    const { server, dbName, start, opsCalls } = setup();
+    server.seed(listId, ['milk']);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+
+    const letGo = await holdDatabase(dbName);
+    const added = store.add('eggs');
+    await aWhile();
+    expect(names(store)).toEqual(['milk']); // a reload now would lose the eggs
+    expect(opsCalls()).toEqual([]);
+    expect(store.status().pendingOps).toBe(1);
+    expect(store.isSent(listId)).toBe(false);
+
+    await letGo();
+    expect(await added).toMatchObject({ status: 'applied' });
+    expect(names(store)).toEqual(['milk', 'eggs']);
+    await store.idle();
+    expect(serverNames(server)).toEqual(['milk', 'eggs']);
+    expect(store.isSent(listId)).toBe(true);
+  });
+
+  it('the same for a list that is only on the device, which itself is there before it is shown', async () => {
+    const { server, dbName, start } = setup();
+    server.online = false;
+    let store = start();
+    await store.known(); // the database is there
+    let letGo = await holdDatabase(dbName);
+    const created = store.create();
+    await aWhile();
+    expect(store.getList()).toBeNull();
+    await letGo();
+    const { id } = await created;
+
+    letGo = await holdDatabase(dbName);
+    const added = store.add('eggs');
+    await aWhile();
+    expect(names(store)).toEqual([]);
+    await letGo();
+    await added;
+    expect(names(store)).toEqual(['eggs']);
+
+    await store.close();
+    store = start();
+    expect(await store.known()).toMatchObject([{ id, onlyHere: true, items: [{ name: 'eggs' }] }]);
+  });
+
+  it('builds a change on those that are still being stored', async () => {
+    const { server, dbName, start } = setup();
+    server.seed(listId);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+
+    const letGo = await holdDatabase(dbName);
+    const changes = [store.add('eggs'), store.add('Eggs'), store.add('Eggs', { quantity: 6 })];
+    await aWhile();
+    await letGo();
+    const [first, same, amount] = await Promise.all(changes);
+    expect([first.status, same.status, amount.status]).toEqual(['applied', 'merged', 'merged']);
+    expect(same.itemId).toBe(first.itemId);
+    expect(store.getList()?.items).toMatchObject([{ id: first.itemId, name: 'eggs', quantity: 6 }]);
+    await store.idle();
+    expect(server.items(listId)).toMatchObject([{ name: 'eggs', quantity: 6 }]);
+  });
+
+  it('forgets a change that is still being stored together with its list', async () => {
+    const { server, dbName, start } = setup();
+    server.seed(listId, ['milk']);
+    let store = start();
+    await store.open(listId);
+    await store.idle();
+
+    const letGo = await holdDatabase(dbName);
+    const added = store.add('eggs');
+    const forgotten = store.forget(listId);
+    await aWhile();
+    await letGo();
+    await Promise.all([added, forgotten]);
+    expect(names(store)).toEqual([]);
+    expect(store.status().pendingOps).toBe(0);
+    await store.close();
+    store = start();
+    expect(await store.known()).toEqual([]);
+    expect(store.status().pendingOps).toBe(0);
+  });
+
+  it('still shows and sends a change the device has no room for', async () => {
+    const { server, start, logged } = setup();
+    server.seed(listId, ['milk']);
+    const db = new MemoryLocalDb();
+    db.putOps = () => Promise.reject(new DOMException('full', 'QuotaExceededError'));
+    const store = start({ db });
+    await store.open(listId);
+    await store.idle();
+    await store.add('eggs');
+    expect(names(store)).toEqual(['milk', 'eggs']);
+    expect(logged).toEqual(['a change could not be stored on this device; it lasts until the page is closed']);
+    await store.idle();
+    expect(serverNames(server)).toEqual(['milk', 'eggs']);
+  });
+
+  it('calls something stored when its transaction is complete, not when the request has succeeded', async () => {
+    const { dbName } = setup();
+    const db = await openLocalDb(dbName);
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    const isComplete = async (write: () => Promise<void>): Promise<boolean> => {
+      let complete = false;
+      const written = write();
+      (transaction.mock.results.at(-1)?.value as IDBTransaction).addEventListener('complete', () => {
+        complete = true;
+      });
+      await written;
+      return complete;
+    };
+    const list = { id: listId, version: null, items: [], removedIds: [], needsCreate: true };
+    const op = { opId: 'o', type: 'add', itemId: 'i', name: 'eggs' } as const;
+    expect(await isComplete(() => db.putList(list))).toBe(true);
+    expect(await isComplete(() => db.putOps([{ opId: 'o', listId, seq: 1, at: '', op }]))).toBe(true);
+    transaction.mockRestore();
+    db.close();
   });
 });
 

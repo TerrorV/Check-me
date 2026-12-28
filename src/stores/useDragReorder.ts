@@ -15,6 +15,8 @@ interface Drag {
   /** How far from its place the row is drawn, in page pixels: scrolling counts too. */
   readonly offset: number;
   readonly startY: number;
+  /** Let go: the row stays there until `ids` has the new order, which ends the drag. */
+  readonly dropped?: true;
 }
 
 interface DragReorder {
@@ -50,14 +52,14 @@ function moved(drag: Drag, pageY: number): Drag {
 
 /**
  * Reorders a list by dragging, with mouse, pen or finger. Keyboard users need buttons beside it.
- * @param onMove Puts row `id` before row `beforeId`, or at the end.
+ * @param onMove Puts row `id` before row `beforeId`, or at the end. Resolves once `ids` has the new order.
  */
-export function useDragReorder(ids: readonly string[], onMove: (id: string, beforeId: string | undefined) => void): DragReorder {
+export function useDragReorder(ids: readonly string[], onMove: (id: string, beforeId: string | undefined) => Promise<unknown>): DragReorder {
   const listRef = useRef<HTMLOListElement>(null);
   const pointerY = useRef(0);
   const [state, setDrag] = useState<Drag | null>(null);
   const drag = state !== null && state.ids.length === ids.length && state.ids.every((id, i) => id === ids[i]) ? state : null;
-  const dragging = drag !== null;
+  const dragging = drag !== null && !drag.dropped;
 
   useEffect(() => {
     if (!dragging) {
@@ -96,16 +98,19 @@ export function useDragReorder(ids: readonly string[], onMove: (id: string, befo
       onPointerMove: (event) => {
         pointerY.current = event.clientY;
         const pageY = event.clientY + window.scrollY;
-        setDrag((current) => current && moved(current, pageY));
+        setDrag((current) => (current === null || current.dropped ? current : moved(current, pageY)));
       },
       onPointerUp: (event) => {
-        setDrag(null);
-        if (drag !== null) {
-          const { from, to } = moved(drag, event.clientY + window.scrollY);
-          if (to !== from) {
-            onMove(id, ids.filter((x) => x !== id)[to]);
-          }
+        if (drag?.dropped) {
+          return;
         }
+        const dropped = drag && { ...moved(drag, event.clientY + window.scrollY), dropped: true as const };
+        if (dropped === null || dropped.to === dropped.from) {
+          setDrag(null);
+          return;
+        }
+        setDrag(dropped);
+        void onMove(id, ids.filter((x) => x !== id)[dropped.to]).finally(() => setDrag((current) => (current === dropped ? null : current)));
       },
       onPointerCancel: () => setDrag(null),
     }),

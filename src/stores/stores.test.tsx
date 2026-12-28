@@ -7,6 +7,7 @@ import { languageKey, type Language } from '../i18n/languages';
 import { loadLanguage } from '../i18n/load';
 import { MemoryListStore } from '../store/MemoryListStore';
 import { FakeCheckmeServer, sectionId } from '../test/fakeServer';
+import { holdDatabase } from '../test/holdDatabase';
 import { readQrCode } from '../test/readQrCode';
 import { device } from '../test/storesSetup';
 
@@ -251,6 +252,20 @@ describe('the sections of a store', () => {
     await user.click(button('Move Drinks up'));
     await waitFor(() => expect(sectionNames()).toEqual(['Drinks', 'Dairy', 'Bakery']));
     await waitFor(() => expect(onServer()).toEqual(['Drinks', 'Dairy', 'Bakery']));
+  });
+
+  it('loses no step when they come faster than the device stores them', async () => {
+    server.seedStore(storeId, 'Lidl', ['Bakery', 'Dairy', 'Drinks', 'Frozen']);
+    const { stores } = startApp(`#/s/${storeId}`);
+    await findSection('Frozen');
+    await act(() => stores.idle());
+    const letGo = await holdDatabase(phone.dbName);
+    fireEvent.click(button('Move Bakery down'));
+    fireEvent.click(button('Move Bakery down'));
+    fireEvent.click(button('Move Dairy up')); // the first by then
+    await act(letGo);
+    await waitFor(() => expect(sectionNames()).toEqual(['Dairy', 'Drinks', 'Bakery', 'Frozen']));
+    await waitFor(() => expect(onServer()).toEqual(['Dairy', 'Drinks', 'Bakery', 'Frozen']));
   });
 
   describe('dragging', () => {

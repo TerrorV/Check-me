@@ -27,6 +27,8 @@ interface Drag {
   /** How far the pointer is from there, in cells. */
   readonly right: number;
   readonly down: number;
+  /** Let go: the box stays here until the map has its new place. */
+  readonly dropped?: MapBox;
 }
 
 /** The handle reacts this far outside the corner of its box; the page has as much room beside the map. */
@@ -48,7 +50,8 @@ interface MapGridProps {
   readonly describedBy: string;
   readonly selectedId: string | null;
   readonly onSelect: (id: string | null) => void;
-  readonly onChange: (item: MapItem, box: MapBox) => void;
+  /** `next` gives the new box from the one the item has by then. Resolves once `items` has the change. */
+  readonly onChange: (item: MapItem, next: (box: MapBox) => MapBox) => Promise<unknown>;
 }
 
 /**
@@ -62,10 +65,17 @@ export function MapGrid({ map, items, label, describedBy, selectedId, onSelect, 
   const [drag, setDrag] = useState<Drag | null>(null);
 
   const dragged = (item: MapItem, by: Drag | null): MapBox =>
-    by?.id !== item.id ? item.box : (by.resize ? resizeBox : moveBox)(map, item.box, by.right, by.down);
-  const change = (item: MapItem, box: MapBox): void => {
-    if (!sameBox(item.box, box)) {
-      onChange(item, box);
+    by?.id !== item.id ? item.box : (by.dropped ?? (by.resize ? resizeBox : moveBox)(map, item.box, by.right, by.down));
+  const drop = async (item: MapItem, by: Drag): Promise<void> => {
+    const box = dragged(item, by);
+    const dropped: Drag = { ...by, dropped: box };
+    setDrag(dropped);
+    try {
+      if (!sameBox(item.box, box)) {
+        await onChange(item, () => box);
+      }
+    } finally {
+      setDrag((current) => (current === dropped ? null : current));
     }
   };
 
@@ -86,11 +96,11 @@ export function MapGrid({ map, items, label, describedBy, selectedId, onSelect, 
         const size = grid.getBoundingClientRect().width / map.columns;
         setDrag({ id: item.id, resize, startX: event.pageX, startY: event.pageY, cell: size, right: 0, down: 0 });
       },
-      onPointerMove: (event: PointerEvent<HTMLElement>) => setDrag((current) => current && at(current, event)),
+      onPointerMove: (event: PointerEvent<HTMLElement>) =>
+        setDrag((current) => (current === null || current.dropped !== undefined ? current : at(current, event))),
       onPointerUp: (event: PointerEvent<HTMLElement>) => {
-        setDrag(null);
-        if (drag !== null) {
-          change(item, dragged(item, at(drag, event)));
+        if (drag !== null && drag.dropped === undefined) {
+          void drop(item, at(drag, event));
         }
       },
       onPointerCancel: () => setDrag(null),
@@ -104,9 +114,9 @@ export function MapGrid({ map, items, label, describedBy, selectedId, onSelect, 
     }
     event.preventDefault(); // the page would scroll
     if (!event.shiftKey) {
-      change(item, moveBox(map, item.box, ...step));
+      void onChange(item, (box) => moveBox(map, box, ...step));
     } else if (item.fixedSize !== true) {
-      change(item, resizeBox(map, item.box, ...step));
+      void onChange(item, (box) => resizeBox(map, box, ...step));
     }
   };
 

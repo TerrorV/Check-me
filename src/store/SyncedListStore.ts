@@ -5,7 +5,7 @@ import { amountFields, applyOp, type ListState } from './applyOp';
 import type { ListRecord, LocalDb, OutboxRecord } from './localDb';
 import { MemoryPicturesDb, type PictureRecord, type PicturesDb } from './picturesDb';
 import { applyChanges, fromList, unknownServerState, type ServerState } from './serverState';
-import { ok, sendOutbox, SyncLoop, type Log, type Outcome, type RetryOptions, type Sent, type SetTimer } from './sync';
+import { ok, sendOutbox, SyncLoop, untilStored, type Log, type Outcome, type RetryOptions, type Sent, type SetTimer } from './sync';
 import type {
   Amount,
   ClosedReason,
@@ -119,11 +119,11 @@ export function withOutbox(
 }
 
 /**
- * The real store (PLAN.md D4). Every action is an op: applied locally at once, written to the
- * IndexedDB outbox, then sent in order. The screen shows the server state plus the ops still in
- * the outbox, so a change from the server never loses a queued op. An op leaves the outbox only
- * once the server state that includes it has been fetched; resending is harmless because the
- * server applies an `opId` once (api-v2.md rule 2).
+ * The real store (PLAN.md D4). Every action is an op: written to the IndexedDB outbox, then shown,
+ * then sent in order. In that order, because what is on screen has to be there after a reload. The
+ * screen shows the server state plus the ops still in the outbox, so a change from the server never
+ * loses a queued op. An op leaves the outbox only once the server state that includes it has been
+ * fetched; resending is harmless because the server applies an `opId` once (api-v2.md rule 2).
  *
  * A sync pass, per list: create it on the server if this browser made it, send the outbox, then
  * fetch changes since the stored version (`410` or never fetched: the whole list), then the pictures. Failures retry
@@ -148,10 +148,11 @@ export class SyncedListStore implements ListStore {
   private readonly pictures: Promise<PicturesDb>;
   private readonly ready: Promise<LocalDb>;
   private outbox: OutboxRecord[] = [];
+  /** Ops on their way to the IndexedDB outbox: not shown or sent yet, but later ops build on them. */
+  private storing: readonly OutboxRecord[] = [];
   private seq = 0;
   private currentId: string | null = null;
   private view: ListView | null = null;
-  private viewState: ListState | null = null;
   /** Highest version the server reported per list (live updates, CM-033); only the open list's counts. */
   private readonly reported = new Map<string, number>();
   /** Items, per list, with a change that the server did not take and never will. */
@@ -217,8 +218,8 @@ export class SyncedListStore implements ListStore {
   async create(listId = this.newId()): Promise<ListView> {
     const db = await this.ready;
     const entry: Entry = { id: listId, ...unknownServerState, needsCreate: true };
+    await untilStored(() => db.putList(toRecord(entry)), this.loop, this.log);
     this.lists.set(entry.id, entry);
-    await db.putList(toRecord(entry));
     this.currentId = entry.id;
     const view = this.refreshView(true);
     void this.sync();
@@ -293,7 +294,7 @@ export class SyncedListStore implements ListStore {
   }
 
   status(): SyncStatus {
-    return { pendingOps: this.outbox.length, failures: this.loop.failures, retryInMs: this.loop.retryInMs };
+    return { pendingOps: this.outbox.length + this.storing.length, failures: this.loop.failures, retryInMs: this.loop.retryInMs };
   }
 
   /**
@@ -338,7 +339,7 @@ export class SyncedListStore implements ListStore {
       entry.version !== null &&
       !entry.needsCreate &&
       entry.closed === undefined &&
-      !this.outbox.some((record) => record.listId === listId)
+      ![...this.outbox, ...this.storing].some((record) => record.listId === listId)
     );
   }
 
@@ -380,8 +381,9 @@ export class SyncedListStore implements ListStore {
   /** Drops a list from this device, unsent ops included, because nobody here may open it any more. */
   async forget(listId: string): Promise<void> {
     const db = await this.ready;
-    const opIds = this.outbox.filter((record) => record.listId === listId).map((record) => record.opId);
+    const opIds = [...this.outbox, ...this.storing].filter((record) => record.listId === listId).map((record) => record.opId);
     this.outbox = this.outbox.filter((record) => record.listId !== listId);
+    this.storing = this.storing.filter((record) => record.listId !== listId);
     if (listId === this.currentId) {
       this.lists.set(listId, { id: listId, ...unknownServerState, needsCreate: false, closed: 'refused' });
       this.refreshView();
@@ -439,10 +441,11 @@ export class SyncedListStore implements ListStore {
   private async apply(op: Op): Promise<OpResult> {
     const db = await this.ready;
     const listId = this.currentId;
-    const state = this.viewState;
-    if (listId === null || state === null) {
+    const entry = listId === null ? undefined : this.lists.get(listId);
+    if (listId === null || entry === undefined) {
       throw new Error('No list is open');
     }
+    const state = withOutbox(entry, [...this.outbox, ...this.storing]);
     const at = this.now();
     const { list, result } = applyOp(state, op, at);
     if (list === state) {
@@ -451,9 +454,14 @@ export class SyncedListStore implements ListStore {
     }
     this.seq += 1;
     const record: OutboxRecord = { opId: op.opId, listId, seq: this.seq, at, op };
-    this.outbox = [...this.outbox, record];
+    this.storing = [...this.storing, record];
+    await untilStored(() => db.putOps([record]), this.loop, this.log);
+    if (!this.storing.includes(record)) {
+      return result; // the list was forgotten meanwhile
+    }
+    this.storing = this.storing.filter((other) => other !== record);
+    this.outbox = [...this.outbox, record].sort((a, b) => a.seq - b.seq);
     this.refreshView();
-    await db.putOp(record);
     void this.sync();
     if (op.type === 'setPicture' || op.type === 'remove') {
       await this.dropUnused(listId, [state.items.find((item) => item.id === op.itemId)?.picture]);
@@ -536,7 +544,6 @@ export class SyncedListStore implements ListStore {
       throw new Error('No list is open');
     }
     const state = withOutbox(entry, this.outbox);
-    this.viewState = state;
     const view: ListView = {
       id: entry.id,
       version: entry.version ?? 0,

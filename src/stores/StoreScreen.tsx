@@ -150,11 +150,10 @@ export function StoreScreen({ stores, store }: StoreScreenProps) {
           </Typography>
           <SectionList
             sections={store.sections}
-            onMove={(sectionId, beforeSectionId) =>
-              void stores.change(store.id, {
-                type: 'moveSection',
-                sectionId,
-                ...(beforeSectionId !== undefined && { beforeSectionId }),
+            onMove={(sectionId, before) =>
+              stores.change(store.id, ({ sections }) => {
+                const beforeSectionId = before(sections.map((section) => section.id));
+                return { type: 'moveSection', sectionId, ...(beforeSectionId !== undefined && { beforeSectionId }) };
               })
             }
             onEdit={(section) => setEditingId(section.id)}

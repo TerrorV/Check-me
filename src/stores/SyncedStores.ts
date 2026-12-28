@@ -1,7 +1,7 @@
 import { waitsForHousehold } from '../api/client';
 import { brand } from '../brand';
 import { newId } from '../store/newId';
-import { ok, sendOutbox, SyncLoop, type Log, type Outcome, type RetryOptions, type SetTimer } from '../store/sync';
+import { ok, sendOutbox, SyncLoop, untilStored, type Log, type Outcome, type RetryOptions, type SetTimer } from '../store/sync';
 import type { StoreDto, StoreOpResultDto, StoresApi } from './api';
 import { applyStoreChange } from './applyStoreChange';
 import type { StoreOutboxRecord, StoreRecord, StoresDb } from './storesDb';
@@ -66,8 +66,8 @@ function mergeRefused(all: readonly RefusedChange[]): readonly RefusedChange[] {
 }
 
 /**
- * The stores this device knows (PLAN.md D16). They work like lists (SyncedListStore): a change is applied at once,
- * kept in the IndexedDB outbox and sent in order, and the screen shows the server state plus the unsent ops. There is
+ * The stores this device knows (PLAN.md D16). They work like lists (SyncedListStore): a change is kept in the
+ * IndexedDB outbox, then shown, then sent in order, and the screen shows the server state plus the unsent ops. There is
  * no change feed: a store is read whole, with `If-None-Match`, when it is on screen (`show`), on `refresh`, on
  * `online`, and after its ops were sent.
  */
@@ -81,6 +81,8 @@ export class SyncedStores {
   private readonly entries = new Map<string, Entry>();
   private readonly ready: Promise<StoresDb>;
   private outbox: StoreOutboxRecord[] = [];
+  /** Ops on their way to the IndexedDB outbox: not shown or sent yet, but later ops build on them. */
+  private storing: readonly StoreOutboxRecord[] = [];
   private seq = 0;
   /** On screen: one store, all of them, or none. */
   private shown: { readonly id: string } | 'all' | null = null;
@@ -160,15 +162,19 @@ export class SyncedStores {
       refused: [],
       problem: null,
     };
+    await untilStored(() => db.putStore(toRecord(entry)), this.loop, this.log);
     this.entries.set(entry.id, entry);
     this.publish();
-    await db.putStore(toRecord(entry));
     void this.loop.sync();
     return entry.id;
   }
 
-  /** Applies a change here and queues it for the server. Nothing is queued when it changes nothing or cannot be done. */
-  async change(storeId: string, change: StoreChange): Promise<StoreChangeResult> {
+  /**
+   * Applies a change here and queues it for the server. Nothing is queued when it changes nothing or cannot be done.
+   * A change that depends on how the store is, such as one step further, is given as a function: the store may already
+   * have changes that are still being stored and not on screen yet.
+   */
+  async change(storeId: string, change: StoreChange | ((now: StoreContent) => StoreChange)): Promise<StoreChangeResult> {
     const [result] = await this.changeAll(storeId, [change]);
     return result;
   }
@@ -201,9 +207,10 @@ export class SyncedStores {
   /** Drops the store from this device, unsent changes included. It stays on the server. */
   async forget(storeId: string): Promise<void> {
     const db = await this.ready;
-    const opIds = this.outbox.filter((r) => r.storeId === storeId).map((r) => r.opId);
+    const opIds = [...this.outbox, ...this.storing].filter((r) => r.storeId === storeId).map((r) => r.opId);
     this.entries.delete(storeId);
     this.outbox = this.outbox.filter((r) => r.storeId !== storeId);
+    this.storing = this.storing.filter((r) => r.storeId !== storeId);
     this.publish();
     await db.forget(storeId, opIds);
   }
@@ -219,7 +226,7 @@ export class SyncedStores {
 
   /** Changes the server does not have yet, new stores included. */
   unsent(): number {
-    return this.outbox.length + [...this.entries.values()].filter((entry) => entry.needsCreate).length;
+    return this.outbox.length + this.storing.length + [...this.entries.values()].filter((entry) => entry.needsCreate).length;
   }
 
   /** Resolves when no sync pass is running or queued. */
@@ -251,15 +258,16 @@ export class SyncedStores {
     return local;
   }
 
-  private async changeAll(storeId: string, changes: readonly StoreChange[]): Promise<readonly StoreChangeResult[]> {
+  private async changeAll(storeId: string, changes: readonly (StoreChange | ((now: StoreContent) => StoreChange))[]): Promise<readonly StoreChangeResult[]> {
     const db = await this.ready;
     const entry = this.entries.get(storeId);
     if (entry === undefined) {
       return changes.map(() => ({ status: 'rejected', reason: 'not_found' }));
     }
     const records: StoreOutboxRecord[] = [];
-    let content = this.current(entry);
-    const results = changes.map((change) => {
+    let content = this.current(entry, [...this.outbox, ...this.storing]);
+    const results = changes.map((given) => {
+      const change = typeof given === 'function' ? given(content) : given;
       const { store, result } = applyStoreChange(content, change);
       content = store;
       if (result.status === 'applied') {
@@ -270,17 +278,22 @@ export class SyncedStores {
       return result;
     });
     if (records.length > 0) {
-      this.outbox = [...this.outbox, ...records];
+      this.storing = [...this.storing, ...records];
+      await untilStored(() => db.putOps(records), this.loop, this.log);
+      if (!this.storing.includes(records[0])) {
+        return results; // the store was forgotten meanwhile
+      }
+      this.storing = this.storing.filter((record) => !records.includes(record));
+      this.outbox = [...this.outbox, ...records].sort((a, b) => a.seq - b.seq);
       this.publish();
-      await db.putOps(records);
       void this.loop.sync();
     }
     return results;
   }
 
   /** The server state with the unsent ops on top. */
-  private current(entry: Entry): StoreContent {
-    return this.outbox
+  private current(entry: Entry, outbox: readonly StoreOutboxRecord[] = this.outbox): StoreContent {
+    return outbox
       .filter((record) => record.storeId === entry.id)
       .reduce((content, record) => applyStoreChange(content, record.op).store, contentOf(entry));
   }

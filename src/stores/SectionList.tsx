@@ -14,8 +14,8 @@ import { useDragReorder } from './useDragReorder';
 
 interface SectionListProps {
   readonly sections: readonly Section[];
-  /** Puts a section before another one, or at the end. */
-  readonly onMove: (sectionId: string, beforeSectionId: string | undefined) => void;
+  /** Puts a section before another one, or at the end; `before` says which, from the order there is by then. */
+  readonly onMove: (sectionId: string, before: (ids: readonly string[]) => string | undefined) => Promise<unknown>;
   readonly onEdit: (section: Section) => void;
 }
 
@@ -25,11 +25,11 @@ export function SectionList({ sections, onMove, onEdit }: SectionListProps) {
   const ids = useMemo(() => sections.map((section) => section.id), [sections]);
   /** The section moved last, whose new place is read out. */
   const [movedId, setMovedId] = useState<string | null>(null);
-  const move = (id: string, beforeId: string | undefined): void => {
+  const move = (id: string, before: (ids: readonly string[]) => string | undefined): Promise<unknown> => {
     setMovedId(id);
-    onMove(id, beforeId);
+    return onMove(id, before);
   };
-  const { listRef, handleProps, rowStyle, draggedId } = useDragReorder(ids, move);
+  const { listRef, handleProps, rowStyle, draggedId } = useDragReorder(ids, (id, beforeId) => move(id, () => beforeId));
   const movedIndex = movedId === null ? -1 : ids.indexOf(movedId);
 
   const arrow = (section: Section, index: number, direction: 'up' | 'down') => {
@@ -41,7 +41,10 @@ export function SectionList({ sections, onMove, onEdit }: SectionListProps) {
         aria-disabled={atEnd}
         onClick={() => {
           if (!atEnd) {
-            move(section.id, direction === 'up' ? ids[index - 1] : ids[index + 2]);
+            void move(section.id, (now) => {
+              const from = now.indexOf(section.id);
+              return direction === 'up' ? now[Math.max(0, from - 1)] : now[from + 2];
+            });
           }
         }}
         sx={atEnd ? { opacity: 0.35 } : undefined}

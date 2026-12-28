@@ -91,7 +91,15 @@ function MapEditor({ stores, store, map }: MapEditorProps) {
     });
   const setBox = (sectionId: string, box: MapBox | undefined) =>
     stores.change(store.id, { type: 'setBox', sectionId, ...(box !== undefined && { box }) });
-  const change = (item: MapItem, box: MapBox): void => void (item.id === entranceId ? setEntrance(box) : setBox(item.id, box));
+  const change = (item: MapItem, next: (box: MapBox) => MapBox) =>
+    stores.change(store.id, (now) => {
+      if (item.id !== entranceId) {
+        return { type: 'setBox', sectionId: item.id, box: next(now.sections.find((section) => section.id === item.id)?.box ?? item.box) };
+      }
+      const { columns, rows, entrance } = now.map ?? map;
+      const { x, y } = next(entrance === undefined ? item.box : cellBox(entrance));
+      return { type: 'setMap', map: { columns, rows, entrance: { x, y } } };
+    });
   const put = (section: Section): void => {
     focusNextRef.current = { id: section.id, preventScroll: false };
     void setBox(section.id, freeBox(map, taken));
@@ -161,7 +169,7 @@ function MapEditor({ stores, store, map }: MapEditorProps) {
             map={map}
             box={selected.box}
             fixedSize={selected.fixedSize === true}
-            onChange={(box) => change(selected, box)}
+            onChange={(next) => void change(selected, next)}
             removeLabel={t(selected.id === entranceId ? 'stores.map.removeEntrance' : 'stores.map.takeOff')}
             onRemove={() => takeOff(selected)}
           />

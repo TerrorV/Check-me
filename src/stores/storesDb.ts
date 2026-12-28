@@ -1,7 +1,7 @@
 // Browser persistence for stores: a database of its own, `checkme-stores`, so that the lists' database (src/store/localDb.ts)
 // needs no upgrade, which another open tab could block.
 import { brand } from '../brand';
-import { done, finished, getAll, openDatabase } from '../store/localDb';
+import { commit, getAll, openDatabase } from '../store/localDb';
 import type { RefusedChange, StoreContent, StoreOp } from './types';
 
 export interface StoreRecord extends StoreContent {
@@ -22,6 +22,7 @@ export interface StoreOutboxRecord {
   readonly op: StoreOp;
 }
 
+/** What is written is on the device once the promise resolves, and is there after a reload. */
 export interface StoresDb {
   load(): Promise<{ stores: StoreRecord[]; outbox: StoreOutboxRecord[] }>;
   putStore(store: StoreRecord): Promise<void>;
@@ -50,7 +51,9 @@ class IndexedStoresDb implements StoresDb {
   }
 
   putStore(store: StoreRecord): Promise<void> {
-    return done(this.db.transaction(storesStore, 'readwrite').objectStore(storesStore).put(store));
+    const tx = this.db.transaction(storesStore, 'readwrite');
+    tx.objectStore(storesStore).put(store);
+    return commit(tx);
   }
 
   putOps(records: readonly StoreOutboxRecord[]): Promise<void> {
@@ -58,7 +61,7 @@ class IndexedStoresDb implements StoresDb {
     for (const record of records) {
       tx.objectStore(outboxStore).put(record);
     }
-    return finished(tx);
+    return commit(tx);
   }
 
   commit(store: StoreRecord, confirmedOpIds: readonly string[]): Promise<void> {
@@ -80,7 +83,7 @@ class IndexedStoresDb implements StoresDb {
     for (const opId of dropOpIds) {
       outbox.delete(opId);
     }
-    return finished(tx);
+    return commit(tx);
   }
 }
 
