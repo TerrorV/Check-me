@@ -1,7 +1,27 @@
 /** Texts of photo recognition and its settings (src/photo/); in builds with the feature `recognition` only. */
 export const texts = {
-  'recognition.open': 'Tick off from a photo',
+  'recognition.open': 'Scan a receipt or cart',
   'recognition.close': 'Close',
+
+  // What is still missing before the first photo, one step at a time (PhotoTask).
+  'recognition.setup.wait': 'One moment…',
+  'recognition.setup.signIn': 'Photos are read for a household, so sign in first. Afterwards you come back to this list.',
+  'recognition.setup.nobody': 'Nobody can sign in here at the moment, so no photo can be read.',
+  'recognition.setup.household':
+    'Photos are read for a household. Make one: you can be its only member, and invite others later. If somebody has invited you to theirs, open that invitation instead.',
+  'recognition.setup.along': 'This list goes into it.',
+  'recognition.setup.into': 'Only this device has this list. It goes into {household}, and all its members can see and change it.',
+  'recognition.setup.which': 'Only this device has this list. Choose the household it goes into; all its members can see and change it.',
+  'recognition.setup.listName': 'Shopping list',
+  'recognition.setup.key': 'One thing is missing: a key for {engine}, the service that reads the photos.',
+  'recognition.setup.key.save': 'Save and check',
+  'recognition.setup.check':
+    'Photo recognition does not work yet. Check that there is a key, that receipts and carts are switched on, and that no limit of this month is reached.',
+  'recognition.setup.ask': 'Ask {names}.',
+  'recognition.setup.connect': 'Photos are read by the server that keeps your inventory. This device does not know yet how to reach it.',
+  'recognition.setup.connection': 'Address and key',
+  'recognition.setup.admin':
+    'Photo recognition is not set up here, or its monthly limit is reached. Whoever runs the server can change that, with the admin key.',
 
   'recognition.shows': 'What the photo shows',
   'recognition.mode.item': 'Single item',
@@ -15,7 +35,7 @@ export const texts = {
   'recognition.fromCamera': 'Photo from the camera',
   'recognition.fromDevice': 'Photo from this device',
   'recognition.privacy':
-    'The photo goes to your InventoryService and the recognition it uses. It is not kept. Nothing on the list changes until you confirm.',
+    'The photo goes to the server and to the service that reads photos for it. It is not kept. Nothing on the list changes until you confirm.',
 
   'recognition.shrinking': 'Making the photo smaller…',
   'recognition.looking': 'Looking at the photo… This can take a minute.',
@@ -24,10 +44,10 @@ export const texts = {
   'recognition.nothing': 'No products were found in this photo. Try another one, closer and with more light.',
   'recognition.notPhoto': 'This file cannot be read as a photo. Choose a JPEG, PNG or WebP picture.',
   'recognition.failure.tooLarge':
-    'The photo is too large for InventoryService, although it was made smaller. Its size limit needs to be raised.',
-  'recognition.failure.unreadable': 'InventoryService cannot read this photo. Try another one.',
+    'The photo is too large for the server, although it was made smaller. Whoever runs the server can raise the limit.',
+  'recognition.failure.unreadable': 'The server cannot read this photo. Try another one.',
   'recognition.failure.tooMany': 'Too many photos in a short time. Wait a minute and try again.',
-  'recognition.failure.off': 'Photo recognition is switched off in InventoryService.',
+  'recognition.failure.off': 'Photo recognition is switched off on the server.',
   'recognition.failure.noAnswer': 'The recognition failed: it gave no usable answer. Try again, or take a sharper photo.',
   'recognition.failure.tooSlow': 'The recognition took too long. Try again, or take a photo with less on it.',
 
@@ -35,7 +55,7 @@ export const texts = {
   'recognition.failure.limitReached':
     'The monthly limit for photo recognition is reached. It works again next month, or with a higher limit in the photo recognition settings.',
   'recognition.failure.noEngine':
-    'Recognition is not set up for this kind of photo. An engine is chosen in the photo recognition settings.',
+    'Recognition is not set up for this kind of photo. That can be changed in the photo recognition settings.',
   'recognition.failure.noKey': 'Photo recognition has no API key. One is entered in the photo recognition settings.',
   'recognition.failure.keyRefused':
     'The provider of photo recognition does not accept the API key. Another one is entered in the photo recognition settings.',
@@ -43,12 +63,11 @@ export const texts = {
     'The account that pays for photo recognition has no credit left or has reached its spending limit. Its owner can change that with the provider.',
   'recognition.failure.refused': 'The provider of photo recognition refused this photo. Try another one.',
   'recognition.failure.unreachable': 'Photo recognition cannot be reached, or is too busy. Try again later.',
-  'recognition.failure.serviceKey':
-    'RecognitionService does not accept the key InventoryService uses. This has to be corrected in their configuration.',
-  'recognition.failure.internal': 'RecognitionService has a problem at the moment. Try again later.',
-  'recognition.failure.badRequest': 'RecognitionService could not use this request. It may be another version than this app needs.',
-  'recognition.failure.notFound': 'RecognitionService does not know this request. It may be an older version.',
-  'recognition.failure.notAllowed': 'RecognitionService does not allow this request. It may be another version than InventoryService needs.',
+  'recognition.failure.serviceKey': 'The server is not allowed to use photo recognition. Whoever runs the server has to correct that.',
+  'recognition.failure.internal': 'Photo recognition has a problem at the moment. Try again later.',
+  'recognition.failure.badRequest': 'Photo recognition could not use this request. It may be another version than this app needs.',
+  'recognition.failure.notFound': 'Photo recognition does not know this request. It may be an older version.',
+  'recognition.failure.notAllowed': 'Photo recognition does not allow this request. It may be another version than the server needs.',
 
   'recognition.check': 'Is this right?',
   'recognition.tick': 'Tick these',
@@ -121,7 +140,7 @@ export const texts = {
 
   'recognition.settings.choices': 'Engine for each kind of photo',
   'recognition.settings.off': 'Off',
-  'recognition.settings.allOff': 'With all three off, the list has no photo button.',
+  'recognition.settings.allOff': 'With all three off, no photo is recognized.',
   'recognition.settings.limits': 'Limits per month',
   'recognition.settings.limitsHelp': 'For everybody together. Leave a field empty for no limit; 0 stops every photo.',
   'recognition.settings.photoLimit': 'Photos',
@@ -160,7 +179,7 @@ export const texts = {
     'Everyone in the household takes photos with this key. Members see whether photo recognition works, but not the key or the cost.',
   'recognition.household.keyHelp': 'It is sent to this server and not kept in this browser. Nobody can read it here again.',
   'recognition.household.noEngines': 'This server offers no engine. Only whoever runs the server can add one.',
-  'recognition.household.works': 'Photo recognition is ready. The lists of this household have the button “Tick off from a photo”.',
+  'recognition.household.works': 'Photo recognition is ready. The lists of this household have the button “Scan a receipt or cart” for it.',
   'recognition.household.off':
     'Photo recognition does not work at the moment. It may not be set up yet, the monthly limit may be reached, or the server cannot reach it. An owner of the household can look into it.',
   'recognition.household.forOwners': 'Only the owners of the household see and change the key, the models and the limits.',

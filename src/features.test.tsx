@@ -46,18 +46,18 @@ afterEach(() => {
 describe('feature switches', () => {
   it('with everything on, shows the inventory, stores, scan and photo buttons', async () => {
     await renderApp({});
-    expect(await screen.findByRole('button', { name: 'Tick off from a photo' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Scan a receipt or cart' })).toBeInTheDocument();
     expect(button('Inventory')).toBeInTheDocument();
     expect(button('Stores')).toBeInTheDocument();
-    expect(button('Scan to tick off')).toBeInTheDocument();
+    expect(button('Barcode')).toBeInTheDocument();
   });
 
   it('with everything off, is a plain checklist that never calls InventoryService', async () => {
     const { inventoryApi } = await renderApp({ inventory: false, scan: false, recognition: false, stores: false });
     expect(button('Inventory')).not.toBeInTheDocument();
     expect(button('Stores')).not.toBeInTheDocument();
-    expect(button('Scan to tick off')).not.toBeInTheDocument();
-    expect(button('Tick off from a photo')).not.toBeInTheDocument();
+    expect(button('Barcode')).not.toBeInTheDocument();
+    expect(button('Scan a receipt or cart')).not.toBeInTheDocument();
     expect(button('Open list')).toBeInTheDocument();
     expect(inventoryApi).not.toHaveBeenCalled();
   });
@@ -100,8 +100,8 @@ describe('feature switches', () => {
 
   it('switches recognition off without asking InventoryService', async () => {
     const { inventoryApi } = await renderApp({ recognition: false });
-    expect(button('Tick off from a photo')).not.toBeInTheDocument();
-    expect(button('Scan to tick off')).toBeInTheDocument();
+    expect(button('Scan a receipt or cart')).not.toBeInTheDocument();
+    expect(button('Barcode')).toBeInTheDocument();
     expect(inventoryApi).not.toHaveBeenCalled();
   });
 });

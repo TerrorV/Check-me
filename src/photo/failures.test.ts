@@ -52,7 +52,7 @@ describe.each(languages)('in %s', (language) => {
     expect(new Set(seen.map((x) => x.problem.text)).size).toBe(photo.length);
     expect(seen.map((x) => x.again)).toEqual(photo.map(([, , again]) => again));
     for (const { problem } of seen) {
-      expect(problem.text).not.toMatch(/recognition\.|In English|\d{3}/);
+      expect(problem.text).not.toMatch(/Service|recognition\.[a-z]|In English|\d{3}/);
     }
   });
 

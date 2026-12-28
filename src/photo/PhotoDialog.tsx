@@ -47,7 +47,7 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
   const texts = useTexts();
   const { t } = texts;
   const items = useOpenList()?.items ?? [];
-  const [mode, setMode] = useState<RecognitionMode>('item');
+  const [mode, setMode] = useState<RecognitionMode>('receipt');
   const [step, setStep] = useState<Step>({ kind: 'choose' });
   /** The smaller photo, in memory only, until InventoryService has answered: "Try again" sends it once more. */
   const photo = useRef<Blob | null>(null);

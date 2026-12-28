@@ -26,7 +26,7 @@ const item = (id: number, name: string, extra: Partial<Item> = {}): Item => ({
 
 const words = {
   bg: {
-    open: 'Отметни от снимка',
+    open: 'Сканирай бон или количка',
     modes: ['Продукт', 'Касов бон', 'Количка'],
     hint: 'Целият касов бон, изгладен и достатъчно ясен за четене.',
     buttons: ['Направи снимка', 'Избери снимка', 'Затвори'],
@@ -54,16 +54,16 @@ const words = {
       0: /^Няма връзка с InventoryService\./,
       400: 'Не се получи: InventoryService върна грешка 400.',
       401: 'InventoryService не приема API ключа. Провери настройките.',
-      413: 'Снимката е твърде голяма за InventoryService, въпреки че беше намалена. Там трябва да се увеличи допустимият размер.',
-      415: 'InventoryService не може да прочете тази снимка. Опитай с друга.',
+      413: 'Снимката е твърде голяма за сървъра, въпреки че беше намалена. Който поддържа сървъра, може да увеличи допустимия размер.',
+      415: 'Сървърът не може да прочете тази снимка. Опитай с друга.',
       429: 'Твърде много снимки за кратко време. Изчакай минута и опитай пак.',
-      501: 'Разпознаването на снимки е изключено в InventoryService.',
+      501: 'Разпознаването на снимки е изключено на сървъра.',
       502: 'Разпознаването не даде използваем отговор. Опитай пак или направи по-ясна снимка.',
       504: 'Разпознаването отне твърде много време. Опитай пак или снимай по-малко неща наведнъж.',
     },
   },
   es: {
-    open: 'Tachar con una foto',
+    open: 'Escanear ticket o carrito',
     modes: ['Producto', 'Ticket', 'Carrito'],
     hint: 'El ticket entero, liso y lo bastante nítido para leerlo.',
     buttons: ['Hacer una foto', 'Elegir una foto', 'Cerrar'],
@@ -91,10 +91,10 @@ const words = {
       0: /^No se ha podido conectar con InventoryService\./,
       400: 'No ha funcionado: InventoryService ha respondido con el error 400.',
       401: 'InventoryService no acepta la clave API. Revisa los ajustes.',
-      413: 'La foto es demasiado grande para InventoryService, aunque se ha reducido. Hay que aumentar allí el tamaño permitido.',
-      415: 'InventoryService no puede leer esta foto. Prueba con otra.',
+      413: 'La foto es demasiado grande para el servidor, aunque se ha reducido. Quien administra el servidor puede aumentar el tamaño permitido.',
+      415: 'El servidor no puede leer esta foto. Prueba con otra.',
       429: 'Demasiadas fotos en poco tiempo. Espera un minuto y vuelve a intentarlo.',
-      501: 'El reconocimiento de fotos está desactivado en InventoryService.',
+      501: 'El reconocimiento de fotos está desactivado en el servidor.',
       502: 'El reconocimiento no ha dado una respuesta útil. Vuelve a intentarlo o haz una foto más nítida.',
       504: 'El reconocimiento ha tardado demasiado. Vuelve a intentarlo o haz una foto con menos cosas.',
     },
@@ -102,7 +102,7 @@ const words = {
 } as const;
 
 beforeAll(async () => {
-  await Promise.all([import('./PhotoDialog'), loadLanguage('bg'), loadLanguage('es')]);
+  await Promise.all([import('./PhotoTask'), loadLanguage('bg'), loadLanguage('es')]);
 });
 
 beforeEach(() => {
@@ -120,7 +120,7 @@ describe.each(['bg', 'es'] as const)('in %s', (language) => {
     render(<App store={store} inventoryApi={() => api} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: w.open }));
-    await screen.findByRole('dialog', { name: w.open });
+    await screen.findByLabelText(w.device);
     const choose = () => user.upload(screen.getByLabelText(w.device), new File(['photo'], 'photo.jpg', { type: 'image/jpeg' }));
     return { store, user, choose };
   }

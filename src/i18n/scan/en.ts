@@ -1,6 +1,6 @@
 /** Texts of the barcode scanner; in builds with the feature `scan` only. */
 export const texts = {
-  'scan.open': 'Scan to tick off',
+  'scan.open': 'Barcode',
   'scan.title': 'Scan a barcode',
   'scan.close': 'Close',
 

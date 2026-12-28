@@ -2,8 +2,30 @@ import type { Translation } from '../messages';
 import type { texts as english } from './en';
 
 export const texts = {
-  'recognition.open': 'Tachar con una foto',
+  'recognition.open': 'Escanear ticket o carrito',
   'recognition.close': 'Cerrar',
+
+  'recognition.setup.wait': 'Un momento…',
+  'recognition.setup.signIn': 'Las fotos se reconocen para un hogar, así que primero inicia sesión. Después volverás a esta lista.',
+  'recognition.setup.nobody': 'Ahora mismo nadie puede iniciar sesión aquí, así que no se pueden reconocer fotos.',
+  'recognition.setup.household':
+    'Las fotos se reconocen para un hogar. Crea uno: puedes ser su único miembro e invitar a otras personas más tarde. Si alguien te ha invitado al suyo, abre esa invitación.',
+  'recognition.setup.along': 'Esta lista pasará a ese hogar.',
+  'recognition.setup.into':
+    'Esta lista solo está en este dispositivo. Pasará a «{household}» y todos sus miembros podrán verla y cambiarla.',
+  'recognition.setup.which':
+    'Esta lista solo está en este dispositivo. Elige a qué hogar pasará; todos sus miembros podrán verla y cambiarla.',
+  'recognition.setup.listName': 'Lista de la compra',
+  'recognition.setup.key': 'Solo falta una cosa: una clave para {engine}, el servicio que reconoce las fotos.',
+  'recognition.setup.key.save': 'Guardar y comprobar',
+  'recognition.setup.check':
+    'El reconocimiento de fotos aún no funciona. Comprueba que haya una clave, que los tickets y los carritos estén activados y que no se haya alcanzado ningún límite de este mes.',
+  'recognition.setup.ask': 'Pregunta a {names}.',
+  'recognition.setup.connect':
+    'Las fotos las reconoce el servidor que guarda tu inventario. Este dispositivo aún no sabe cómo conectarse con él.',
+  'recognition.setup.connection': 'Dirección y clave',
+  'recognition.setup.admin':
+    'Aquí el reconocimiento de fotos no está configurado o se ha alcanzado su límite mensual. Quien administra el servidor puede cambiarlo con la clave de administrador.',
 
   'recognition.shows': 'Qué muestra la foto',
   'recognition.mode.item': 'Producto',
@@ -17,7 +39,7 @@ export const texts = {
   'recognition.fromCamera': 'Foto de la cámara',
   'recognition.fromDevice': 'Foto de este dispositivo',
   'recognition.privacy':
-    'La foto se envía a tu InventoryService y al reconocimiento que utiliza. No se guarda. Nada cambia en la lista hasta que confirmes.',
+    'La foto se envía al servidor y al servicio que reconoce las fotos para él. No se guarda. Nada cambia en la lista hasta que confirmes.',
 
   'recognition.shrinking': 'Reduciendo la foto…',
   'recognition.looking': 'Reconociendo la foto… Puede tardar un minuto.',
@@ -26,17 +48,17 @@ export const texts = {
   'recognition.nothing': 'No se ha encontrado ningún producto en esta foto. Prueba con otra, más de cerca y con más luz.',
   'recognition.notPhoto': 'Este archivo no se puede leer como foto. Elige una imagen JPEG, PNG o WebP.',
   'recognition.failure.tooLarge':
-    'La foto es demasiado grande para InventoryService, aunque se ha reducido. Hay que aumentar allí el tamaño permitido.',
-  'recognition.failure.unreadable': 'InventoryService no puede leer esta foto. Prueba con otra.',
+    'La foto es demasiado grande para el servidor, aunque se ha reducido. Quien administra el servidor puede aumentar el tamaño permitido.',
+  'recognition.failure.unreadable': 'El servidor no puede leer esta foto. Prueba con otra.',
   'recognition.failure.tooMany': 'Demasiadas fotos en poco tiempo. Espera un minuto y vuelve a intentarlo.',
-  'recognition.failure.off': 'El reconocimiento de fotos está desactivado en InventoryService.',
+  'recognition.failure.off': 'El reconocimiento de fotos está desactivado en el servidor.',
   'recognition.failure.noAnswer': 'El reconocimiento no ha dado una respuesta útil. Vuelve a intentarlo o haz una foto más nítida.',
   'recognition.failure.tooSlow': 'El reconocimiento ha tardado demasiado. Vuelve a intentarlo o haz una foto con menos cosas.',
 
   'recognition.failure.limitReached':
     'Se ha alcanzado el límite mensual del reconocimiento de fotos. Volverá a funcionar el mes que viene, o con un límite más alto en los ajustes del reconocimiento.',
   'recognition.failure.noEngine':
-    'El reconocimiento no está configurado para este tipo de foto. El motor se elige en los ajustes del reconocimiento.',
+    'El reconocimiento no está configurado para este tipo de foto. Se puede cambiar en los ajustes del reconocimiento.',
   'recognition.failure.noKey': 'El reconocimiento de fotos no tiene clave API. Se introduce en los ajustes del reconocimiento.',
   'recognition.failure.keyRefused':
     'El proveedor del reconocimiento no acepta la clave API. En los ajustes del reconocimiento se puede introducir otra.',
@@ -45,11 +67,13 @@ export const texts = {
   'recognition.failure.refused': 'El proveedor del reconocimiento ha rechazado esta foto. Prueba con otra.',
   'recognition.failure.unreachable': 'No se puede conectar con el reconocimiento o está saturado. Inténtalo más tarde.',
   'recognition.failure.serviceKey':
-    'RecognitionService no acepta la clave que usa InventoryService. Hay que corregirlo en la configuración de ambos.',
-  'recognition.failure.internal': 'RecognitionService tiene un problema en este momento. Inténtalo más tarde.',
-  'recognition.failure.badRequest': 'RecognitionService no ha podido usar esta petición. Puede que su versión no sea la que necesita esta aplicación.',
-  'recognition.failure.notFound': 'RecognitionService no conoce esta petición. Puede que sea una versión antigua.',
-  'recognition.failure.notAllowed': 'RecognitionService no permite esta petición. Puede que su versión no sea la que necesita InventoryService.',
+    'El servidor no tiene permiso para usar el reconocimiento de fotos. Solo puede corregirlo quien administra el servidor.',
+  'recognition.failure.internal': 'El reconocimiento de fotos tiene un problema en este momento. Inténtalo más tarde.',
+  'recognition.failure.badRequest':
+    'El reconocimiento de fotos no ha podido usar esta petición. Puede que su versión no sea la que necesita esta aplicación.',
+  'recognition.failure.notFound': 'El reconocimiento de fotos no conoce esta petición. Puede que sea una versión antigua.',
+  'recognition.failure.notAllowed':
+    'El reconocimiento de fotos no permite esta petición. Puede que su versión no sea la que necesita el servidor.',
 
   'recognition.check': '¿Es correcto?',
   'recognition.tick': 'Para tachar',
@@ -121,7 +145,7 @@ export const texts = {
 
   'recognition.settings.choices': 'Motor para cada tipo de foto',
   'recognition.settings.off': 'Desactivado',
-  'recognition.settings.allOff': 'Si los tres están desactivados, la lista no tiene botón de foto.',
+  'recognition.settings.allOff': 'Si los tres están desactivados, no se reconoce ninguna foto.',
   'recognition.settings.limits': 'Límites al mes',
   'recognition.settings.limitsHelp': 'Para todos en conjunto. Deja el campo vacío si no quieres límite; 0 detiene todas las fotos.',
   'recognition.settings.photoLimit': 'Fotos',
@@ -158,7 +182,8 @@ export const texts = {
     'Todos en el hogar hacen fotos con esta clave. Los miembros ven si el reconocimiento funciona, pero no la clave ni el coste.',
   'recognition.household.keyHelp': 'Se envía a este servidor y no se guarda en este navegador. Nadie podrá volver a leerla aquí.',
   'recognition.household.noEngines': 'Este servidor no ofrece ningún motor. Solo puede añadirlo quien administra el servidor.',
-  'recognition.household.works': 'El reconocimiento de fotos está listo. Las listas de este hogar tienen el botón «Tachar con una foto».',
+  'recognition.household.works':
+    'El reconocimiento de fotos está listo. Las listas de este hogar tienen para ello el botón «Escanear ticket o carrito».',
   'recognition.household.off':
     'El reconocimiento de fotos no funciona en este momento. Puede que aún no esté configurado, que se haya alcanzado el límite mensual o que el servidor no pueda conectar con él. Un propietario del hogar puede comprobarlo.',
   'recognition.household.forOwners': 'Solo los propietarios del hogar ven y cambian la clave, los modelos y los límites.',

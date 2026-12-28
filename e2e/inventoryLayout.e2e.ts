@@ -3,7 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
 import { textProblems } from './textProblems.ts';
 
-// CM-077, CM-087: the inventory screens, the photo dialog and the settings of photo recognition at the width of a small phone, in every language, with the longest
+// CM-077, CM-087, CM-111: the inventory screens, the photo dialog, what is asked for before it without accounts, and the
+// settings of photo recognition at the width of a small phone, in every language, with the longest
 // texts open. InventoryService is not running here: the browser answers its calls from the data below.
 // CHECKME_E2E_SHOTS=<folder> keeps a picture of every state that is measured.
 
@@ -25,7 +26,7 @@ const languages = {
     confirm: 'Confirm',
     threshold: 'Threshold',
     dismiss: 'Dismiss',
-    photo: 'Tick off from a photo',
+    photo: 'Scan a receipt or cart',
     recognition: 'Photo recognition settings',
     adminKey: 'Admin key',
     next: 'Continue',
@@ -53,7 +54,7 @@ const languages = {
     confirm: 'Потвърди',
     threshold: 'Минимум',
     dismiss: 'Пропусни',
-    photo: 'Отметни от снимка',
+    photo: 'Сканирай бон или количка',
     recognition: 'Настройки за разпознаване',
     adminKey: 'Администраторски ключ',
     next: 'Продължи',
@@ -81,7 +82,7 @@ const languages = {
     confirm: 'Confirmar',
     threshold: 'Mínimo',
     dismiss: 'Descartar',
-    photo: 'Tachar con una foto',
+    photo: 'Escanear ticket o carrito',
     recognition: 'Ajustes del reconocimiento',
     adminKey: 'Clave de administrador',
     next: 'Continuar',
@@ -297,6 +298,27 @@ for (const [language, words] of Object.entries(languages)) {
       await button(page, words.tryAgain).click();
       await button(page, words.edit + words.products[1]).click();
       await fits(page, 'photo-confirm');
+    });
+
+    test(`what is missing for a photo without accounts fits a 360 px screen in ${language}`, async ({ page }) => {
+      test.skip(!features.recognition, 'this brand has photo recognition switched off');
+      await page.setViewportSize({ width: 360, height: 2400 });
+      await page.route('**/api/capabilities', (route) => route.fulfill({ json: { recognition: false, productLookup: false } }));
+      await page.addInitScript(() => localStorage.removeItem('checkme.inventory.settings'));
+      await open(page, '');
+      await button(page, words.photo).click();
+      const dialog = page.getByRole('dialog', { name: words.photo });
+      await expect(dialog.getByRole('textbox').first()).toBeVisible();
+      await fits(page, 'photo-connection');
+      await dialog.getByRole('textbox').first().fill(new URL(page.url()).origin);
+      await dialog.locator('input').last().fill('key');
+      await button(page, words.save).click();
+      await button(page, words.next).click();
+      await page.getByLabel(words.adminKey).fill('admin-key');
+      await fits(page, 'photo-admin-key');
+      await button(page, words.next).click();
+      await expect(dialog.getByRole('region', { name: 'claude' })).toBeVisible();
+      await fits(page, 'photo-settings');
     });
 
     test(`the settings of photo recognition fit a 360 px screen in ${language}`, async ({ page }) => {

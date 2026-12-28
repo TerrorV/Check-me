@@ -23,6 +23,8 @@ const notCopiedKey = 'checkme.notCopied';
 const returnKey = 'checkme.signInReturn';
 /** An invitation that was opened and not answered yet; for this tab only, so that it outlives signing in and a reload. */
 const invitationKey = 'checkme.invitation';
+/** The list a photo is wanted for while something is missing for it; for this tab only, to go on after signing in. */
+const photoListKey = 'checkme.photoList';
 
 export const listsDatabase = 'checkme';
 export const picturesDatabase = 'checkme-pictures';
@@ -120,6 +122,15 @@ export function readInvitation(): string | null {
 
 export function writeInvitation(token: string | null): void {
   write(session, invitationKey, token);
+}
+
+export function readPhotoList(): string | null {
+  const listId = readJson(session, photoListKey);
+  return typeof listId === 'string' ? listId : null;
+}
+
+export function writePhotoList(listId: string | null): void {
+  write(session, photoListKey, listId);
 }
 
 export interface DeviceList extends KnownList {

@@ -46,7 +46,7 @@ async function serverItems(request: APIRequestContext, listId: string): Promise<
   return items.map((item) => `${item.name} ${item.state} ${item.barcode ?? '-'}`);
 }
 
-const openScanner = (page: Page) => page.getByRole('button', { name: 'Scan to tick off' }).click();
+const openScanner = (page: Page) => page.getByRole('button', { name: 'Barcode', exact: true }).click();
 const closeScanner = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

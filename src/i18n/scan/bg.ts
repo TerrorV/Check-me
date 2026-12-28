@@ -2,7 +2,7 @@ import type { Translation } from '../messages';
 import type { texts as english } from './en';
 
 export const texts = {
-  'scan.open': 'Отметни със сканиране',
+  'scan.open': 'Баркод',
   'scan.title': 'Сканирай баркод',
   'scan.close': 'Затвори',
 

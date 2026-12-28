@@ -9,7 +9,7 @@ import { engine, enteredKey, FakeRecognitionService } from '../test/fakeRecognit
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
 const newKey = 'sk-test-0123456789-WXYZ';
 const page = '#/inventory/recognition';
-const works = 'Photo recognition is ready. The lists of this household have the button “Tick off from a photo”.';
+const works = 'Photo recognition is ready. The lists of this household have the button “Scan a receipt or cart” for it.';
 const off = /^Photo recognition does not work at the moment\./;
 /** What only an owner may see: the key's end, the engine, limits, photos and cost. */
 const secrets = /ABCD|claude|1234|56\.78|USD|Estimated|Limits|API key/;
@@ -43,11 +43,10 @@ async function open(who: 'Ana' | 'Boris', service: FakeRecognitionService | null
 }
 
 describe('an owner', () => {
-  it('sets up the key, the models and the limits without an admin key, and the lists get their photo button', async () => {
+  it('sets up the key, the models and the limits without an admin key, and the lists take photos', async () => {
     const { service } = await open('Ana', new FakeRecognitionService(), '#/lists');
     await user.click(await screen.findByRole('link', { name: /^Groceries/ }));
     await item('milk');
-    expect(screen.queryByRole('button', { name: 'Tick off from a photo' })).not.toBeInTheDocument();
     await user.click(await button('Inventory'));
     await user.click(await button('Photo recognition settings'));
 
@@ -80,7 +79,8 @@ describe('an owner', () => {
 
     await user.click(await button('Back to inventory'));
     await user.click(await button('Shopping list'));
-    expect(await button('Tick off from a photo')).toBeInTheDocument();
+    await user.click(await button('Scan a receipt or cart'));
+    expect(await screen.findByLabelText('Photo from this device')).toBeInTheDocument();
   });
 
   it('sees the usage and removes the key', async () => {
@@ -238,7 +238,7 @@ describe.each<[Language, Readonly<Record<'open' | 'title' | 'about' | 'works' | 
       open: 'Настройки за разпознаване',
       title: 'Разпознаване на снимки',
       about: 'С този ключ снимат всички в домакинството. Членовете виждат дали разпознаването работи, но не и ключа или разхода.',
-      works: 'Разпознаването на снимки е готово. В списъците на домакинството има бутон „Отметни от снимка“.',
+      works: 'Разпознаването на снимки е готово. В списъците на домакинството за него има бутон „Сканирай бон или количка“.',
       off: 'В момента разпознаването на снимки не работи.',
       owners: 'Само собствениците на домакинството виждат и променят ключа, моделите и лимитите.',
       none: 'На този сървър няма разпознаване на снимки.',
@@ -250,7 +250,7 @@ describe.each<[Language, Readonly<Record<'open' | 'title' | 'about' | 'works' | 
       open: 'Ajustes del reconocimiento',
       title: 'Reconocimiento de fotos',
       about: 'Todos en el hogar hacen fotos con esta clave. Los miembros ven si el reconocimiento funciona, pero no la clave ni el coste.',
-      works: 'El reconocimiento de fotos está listo. Las listas de este hogar tienen el botón «Tachar con una foto».',
+      works: 'El reconocimiento de fotos está listo. Las listas de este hogar tienen para ello el botón «Escanear ticket o carrito».',
       off: 'El reconocimiento de fotos no funciona en este momento.',
       owners: 'Solo los propietarios del hogar ven y cambian la clave, los modelos y los límites.',
       none: 'Este servidor no tiene reconocimiento de fotos.',

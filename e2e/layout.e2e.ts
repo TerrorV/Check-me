@@ -17,7 +17,7 @@ const longWord = 'Strawberryraspberryblackcurrantjam';
 const languages = [
   {
     code: 'en',
-    scan: 'Scan to tick off',
+    scan: 'Barcode',
     number: 'Barcode number',
     use: 'Use',
     name: 'Name',
@@ -29,7 +29,7 @@ const languages = [
   },
   {
     code: 'bg',
-    scan: 'Отметни със сканиране',
+    scan: 'Баркод',
     number: 'Баркод',
     use: 'Въведи',
     name: 'Име',
@@ -41,7 +41,7 @@ const languages = [
   },
   {
     code: 'es',
-    scan: 'Escanear para tachar',
+    scan: 'Código de barras',
     number: 'Código',
     use: 'Usar',
     name: 'Nombre',

@@ -351,12 +351,14 @@ export class SyncedListStore implements ListStore {
   /**
    * Takes over ops that were made elsewhere on this device and not sent, all or none. An op the server has already does
    * no harm (rule 2). The pictures those ops name come first; one that is taken over in vain does no harm either.
+   * The first op makes the list at the server; one that never had any is made without.
    */
   async adopt(listId: string, records: readonly OutboxRecord[], pictures: AsyncIterable<PictureRecord> | Iterable<PictureRecord>): Promise<void> {
     const db = await this.ready;
     // Known first, so that its pictures are not taken for lost ones.
-    if (!this.lists.has(listId)) {
-      this.lists.set(listId, { id: listId, ...unknownServerState, needsCreate: false });
+    const entry = this.lists.get(listId);
+    if (entry === undefined || (entry.version === null && records.length === 0)) {
+      this.lists.set(listId, { id: listId, ...unknownServerState, needsCreate: records.length === 0 });
     }
     for await (const picture of pictures) {
       await (await this.pictures).put(picture);

@@ -637,4 +637,18 @@ describe('SyncedListStore behind a gateway with accounts', () => {
     await store.idle();
     expect(serverNames(server)).toEqual(['milk', 'eggs']);
   });
+
+  it.each([false, true])('takes over a list that never had an item, and makes it at the server (looked for before: %s)', async (isKnown) => {
+    const { server, start } = setup();
+    const store = start();
+    if (isKnown) {
+      await store.open(listId);
+      await store.idle();
+      expect(store.getList()?.missing).toBe(true);
+    }
+    await store.adopt(listId, [], []);
+    await store.sync();
+    expect(serverNames(server)).toEqual([]);
+    expect(store.isOnlyHere(listId)).toBe(false);
+  });
 });

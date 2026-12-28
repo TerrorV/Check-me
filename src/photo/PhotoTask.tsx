@@ -1,0 +1,129 @@
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import { findDocument, type AccountSession } from '../account/AccountSession';
+import { useAccountIfAny } from '../account/useAccount';
+import { useTexts } from '../i18n/context';
+import type { InventoryApi } from '../inventory/client';
+import type { InventorySettings } from '../inventory/settings';
+import { listHash } from '../routing/shareLink';
+import { PhotoDialog } from './PhotoDialog';
+import { FindHousehold, HouseholdStep, SignInStep, UnknownAccount, type MissingHousehold } from './setup/AccountSteps';
+import { ConnectionStep, RecognitionStep } from './setup/RecognitionSteps';
+import { Waiting } from './setup/Step';
+
+interface PhotoTaskProps {
+  /** The list the photo is for. */
+  readonly listId: string;
+  /** The list on screen; undefined while another page is. */
+  readonly openId: string | undefined;
+  readonly account: AccountSession | undefined;
+  /** The inventory of the list on screen, as it is now; null when there is none. */
+  readonly inventory: () => InventoryApi | null;
+  readonly inventoryApi: (settings: InventorySettings) => InventoryApi;
+  /** Nothing is missing any more. */
+  readonly onReady: () => void;
+  readonly onClose: () => void;
+}
+
+/**
+ * What the photo button of a list opens (PLAN.md D25). What is missing for a photo is said and done here, one step at a
+ * time: signing in, a household, the settings of photo recognition; without accounts the address of the inventory instead
+ * of the first two. Then the photo dialog opens, on the same list. Signing in leaves the page; `App` opens this again.
+ */
+export function PhotoTask({ listId, openId, account, inventory, inventoryApi, onReady, onClose }: PhotoTaskProps) {
+  const { t } = useTexts();
+  const titleId = useId();
+  const who = useAccountIfAny(account);
+  const [recognition, setRecognition] = useState<InventoryApi | null>(null);
+  /** What the household step has to do; null: nothing (more), undefined: not known yet. */
+  const [missing, setMissing] = useState<MissingHousehold | null | undefined>(undefined);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [wasOpen, setWasOpen] = useState(openId === listId);
+  if (!wasOpen && openId === listId) {
+    setWasOpen(true);
+  }
+
+  const withAccounts = who !== null && who.status !== 'off';
+  const me = withAccounts && who.status !== 'ended' ? who.me : null;
+  const registered = who === null ? null : findDocument(who, listId);
+  const household = registered?.household ?? who?.household ?? null;
+  // The list on screen that a household has: there is nothing to find out.
+  const hasPlace = missing === null || (missing === undefined && registered !== null && wasOpen);
+  const isSettled = !withAccounts || (me !== null && household !== null && hasPlace);
+
+  if (!isConnecting && recognition === null && !withAccounts && inventory() === null) {
+    setIsConnecting(true);
+  }
+
+  useEffect(() => {
+    if (wasOpen && openId !== listId) {
+      onClose(); // the user went elsewhere
+    } else if (!wasOpen && isSettled) {
+      window.location.hash = listHash(listId);
+    }
+  }, [wasOpen, openId, listId, isSettled, onClose]);
+
+  const ready = useCallback(
+    (api: InventoryApi): void => {
+      setRecognition(api);
+      onReady();
+    },
+    [onReady],
+  );
+
+  if (recognition !== null) {
+    return <PhotoDialog inventory={recognition} onClose={onClose} />;
+  }
+  if (who !== null && who.invitation !== null) {
+    return null; // it comes first: the household one joins may be the one the list goes into
+  }
+
+  const step = (): ReactNode => {
+    if (account !== undefined && withAccounts) {
+      if (who.status !== 'signedIn' && who.providers === null) {
+        return <UnknownAccount account={account} onClose={onClose} />;
+      }
+      if (me === null) {
+        return <SignInStep account={account} onClose={onClose} />;
+      }
+      if (missing === undefined && !hasPlace) {
+        return <FindHousehold key={me.id} account={account} me={me} listId={listId} onFound={setMissing} onClose={onClose} />;
+      }
+      if (missing || household === null) {
+        return <HouseholdStep account={account} me={me} missing={missing ?? { list: null }} onDone={() => setMissing(null)} onClose={onClose} />;
+      }
+    } else if (isConnecting) {
+      return <ConnectionStep inventoryApi={inventoryApi} onDone={() => setIsConnecting(false)} onClose={onClose} />;
+    }
+    if (openId !== listId) {
+      return <Waiting onClose={onClose} />;
+    }
+    return (
+      <RecognitionStep
+        key={household?.id ?? 'device'}
+        inventory={inventory}
+        ofHousehold={account === undefined || household === null ? null : { account, household }}
+        onReady={ready}
+        onConnection={withAccounts ? undefined : () => setIsConnecting(true)}
+        onClose={onClose}
+      />
+    );
+  };
+
+  return (
+    // A tap beside it does not close it: what was typed would be gone.
+    <Dialog
+      open
+      onClose={(_, reason) => reason === 'escapeKeyDown' && onClose()}
+      fullWidth
+      maxWidth="sm"
+      aria-labelledby={titleId}
+      // On a phone the settings some steps show need the width.
+      slotProps={{ paper: { sx: { mx: { xs: 2, sm: 4 }, width: { xs: 'calc(100% - 32px)', sm: 'calc(100% - 64px)' } } } }}
+    >
+      <DialogTitle id={titleId}>{t('recognition.open')}</DialogTitle>
+      {step()}
+    </Dialog>
+  );
+}

@@ -47,7 +47,7 @@ function recordWrites(store: MemoryListStore): string[] {
   return writes;
 }
 
-const entryButton = () => screen.findByRole('button', { name: 'Tick off from a photo' });
+const entryButton = () => screen.findByRole('button', { name: 'Scan a receipt or cart' });
 
 function openApp(listItems: Item[], api: FakeInventoryApi | null) {
   if (api !== null) {
@@ -71,7 +71,7 @@ type User = ReturnType<typeof userEvent.setup>;
 async function openDialog(listItems: Item[], api: FakeInventoryApi) {
   const opened = openApp(listItems, api);
   await opened.user.click(await entryButton());
-  await screen.findByRole('dialog', { name: 'Tick off from a photo' });
+  await screen.findByLabelText('Photo from this device');
   return opened;
 }
 
@@ -95,7 +95,7 @@ const summary = (store: MemoryListStore) =>
   (store.getList()?.items ?? []).map((x) => [x.name, x.state, x.quantity, x.unit, x.barcode].filter((part) => part !== undefined).join(' '));
 
 // Loaded on first use by the app; here already, so that no test waits for it on a busy machine.
-beforeAll(() => import('./PhotoDialog'));
+beforeAll(() => import('./PhotoTask'));
 
 beforeEach(() => {
   vi.mocked(preparePhoto).mockReset().mockResolvedValue(smaller);
@@ -106,39 +106,16 @@ afterEach(() => {
 });
 
 describe('the photo button', () => {
-  it('shows when InventoryService reports recognition', async () => {
-    openApp([], seeing());
-    expect(await entryButton()).toBeInTheDocument();
-  });
-
   it.each([
-    ['InventoryService has no engine', () => new FakeInventoryApi()],
-    [
-      'InventoryService does not answer',
-      () => {
-        const api = seeing();
-        // Twice: the effect runs twice in StrictMode.
-        vi.spyOn(api, 'getCapabilities').mockResolvedValue({ ok: false, status: 0 });
-        return api;
-      },
-    ],
-    ['the inventory section is not configured', () => null],
-  ])('is absent when %s', async (_, make) => {
-    openApp([item('milk')], make());
-    await screen.findByRole('button', { name: 'Scan to tick off' });
-    await act(async () => undefined);
-    expect(screen.queryByRole('button', { name: 'Tick off from a photo' })).not.toBeInTheDocument();
-  });
-
-  it('appears once the connection is back', async () => {
-    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    const api = seeing();
+    ['photos can be recognised', seeing],
+    ['the server has no recognition', () => new FakeInventoryApi()],
+    ['this device does not know the inventory', () => null],
+  ])('is there when %s, and asks nothing before it is tapped', async (_, make) => {
+    const api = make();
     openApp([item('milk')], api);
-    await screen.findByRole('button', { name: 'Scan to tick off' });
-    expect(api.calls).toEqual([]);
-    online.mockReturnValue(true);
-    act(() => void window.dispatchEvent(new Event('online')));
-    expect(await entryButton()).toBeInTheDocument();
+    expect(await entryButton()).toHaveTextContent('Scan a receipt or cart');
+    await act(async () => undefined);
+    expect(api?.calls ?? []).toEqual([]);
   });
 });
 
@@ -146,6 +123,7 @@ describe('each mode', () => {
   it('single item: sends the smaller photo with the outstanding names and ticks the item', async () => {
     const api = seeing(recognized('Milk', { quantity: 1, unit: 'l' }));
     const { store, user, writes } = await openDialog([item('milk'), item('bread'), item('eggs', { state: 'done' })], api);
+    await user.click(screen.getByRole('button', { name: 'Single item' }));
     await choose(user, 'Photo from the camera');
     const dialog = await sheet();
     expect(preparePhoto).toHaveBeenCalledWith(original);
@@ -171,7 +149,7 @@ describe('each mode', () => {
       recognized('Chewing gum'),
     );
     const { store, user, writes } = await openDialog([item('milk'), item('bread'), item('eggs')], api);
-    await user.click(screen.getByRole('button', { name: 'Receipt' }));
+    expect(screen.getByRole('button', { name: 'Receipt' })).toHaveAttribute('aria-pressed', 'true');
     await choose(user);
     const dialog = await sheet();
     expect(api.recognitions[0].mode).toBe('receipt');
@@ -387,10 +365,10 @@ describe('nothing is applied', () => {
 
 describe('errors', () => {
   it.each([
-    [413, /too large for InventoryService/, false],
+    [413, /too large for the server/, false],
     [415, /cannot read this photo/, false],
     [429, /Too many photos in a short time/, true],
-    [501, /switched off in InventoryService/, false],
+    [501, /switched off on the server/, false],
     [502, /gave no usable answer/, true],
     [504, /took too long/, true],
     [0, /Could not reach InventoryService/, true],
@@ -433,7 +411,7 @@ describe('errors', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await sheet();
     expect(preparePhoto).toHaveBeenCalledTimes(1);
-    expect(api.recognitions.map((x) => x.mode)).toEqual(['item', 'cart']);
+    expect(api.recognitions.map((x) => x.mode)).toEqual(['receipt', 'cart']);
     expect(api.recognitions[1].photo).toBe(smaller);
   });
 

@@ -1,18 +1,16 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import BarcodeReader from '@mui/icons-material/BarcodeReader';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
-import QrCodeScannerRounded from '@mui/icons-material/QrCodeScannerRounded';
 import { useTexts } from '../i18n/context';
 import type { InventoryApi } from '../inventory/client';
 import { RefusedPictures } from '../pictures/RefusedPictures';
-import { useRecognition } from '../photo/useRecognition';
 import { ScanToTick } from '../scan/ScanToTick';
 import { useListStore } from '../store/StoreContext';
 import type { Item, ListView } from '../store/types';
@@ -22,21 +20,18 @@ import { AddField } from './AddField';
 import { EditItemDialog } from './EditItemDialog';
 import { ItemRow } from './ItemRow';
 
-// Its own chunk: most lists are used without photos.
-const PhotoDialog = __FEATURE_RECOGNITION__
-  ? lazy(() => import('../photo/PhotoDialog').then((module) => ({ default: module.PhotoDialog })))
-  : null;
-
 function newestFirst(a: Item, b: Item): number {
   return b.updatedAt.localeCompare(a.updatedAt);
 }
 
 interface ListScreenProps {
   readonly list: ListView;
-  /** The inventory as it is now, for scanned barcodes and photos; it gives null when there is none. */
+  /** The inventory as it is now, for scanned barcodes; it gives null when there is none. */
   readonly inventory: () => InventoryApi | null;
   /** The stores this device knows, to shop by section; undefined without the feature. */
   readonly stores: SyncedStores | undefined;
+  /** A photo of a receipt or a cart is wanted for this list; what is missing for one is asked for then (`PhotoTask`). */
+  readonly onPhoto: () => void;
 }
 
 /** What the scanner was opened with; `inventory` is null when there is none. */
@@ -44,15 +39,12 @@ interface ScanSession {
   readonly inventory: InventoryApi | null;
 }
 
-export function ListScreen({ list, inventory, stores }: ListScreenProps) {
+export function ListScreen({ list, inventory, stores, onPhoto }: ListScreenProps) {
   const { t } = useTexts();
   const store = useListStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [doneOpen, setDoneOpen] = useState(true);
   const [scan, setScan] = useState<ScanSession | null>(null);
-  const recognition = useRecognition(inventory);
-  /** InventoryService as it was when the photo dialog was opened; null while that is closed. */
-  const [photoWith, setPhotoWith] = useState<InventoryApi | null>(null);
   const [searching, setSearching] = useState(false);
 
   const outstanding = useMemo(() => list.items.filter((item) => item.state === 'outstanding'), [list.items]);
@@ -87,29 +79,29 @@ export function ListScreen({ list, inventory, stores }: ListScreenProps) {
         plainItems
       )}
 
-      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-          <AddField
-            doneItems={done}
-            onAdd={(name, amount) => void store.add(name, amount)}
-            onPutBack={(item, amount) =>
-              // With an amount, an add of the same name puts it back and sets the amount in one op (rule 4).
-              void (amount === undefined ? store.setState(item.id, 'outstanding') : store.add(item.name, amount))
-            }
-            onSearchingChange={setSearching}
-          />
+      <AddField
+        doneItems={done}
+        onAdd={(name, amount) => void store.add(name, amount)}
+        onPutBack={(item, amount) =>
+          // With an amount, an add of the same name puts it back and sets the amount in one op (rule 4).
+          void (amount === undefined ? store.setState(item.id, 'outstanding') : store.add(item.name, amount))
+        }
+        onSearchingChange={setSearching}
+      />
+      {(__FEATURE_RECOGNITION__ || __FEATURE_SCAN__) && (
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+          {__FEATURE_RECOGNITION__ && (
+            <Button variant="outlined" startIcon={<PhotoCameraRounded />} onClick={onPhoto} sx={{ textTransform: 'none' }}>
+              {t('recognition.open')}
+            </Button>
+          )}
+          {__FEATURE_SCAN__ && (
+            <Button startIcon={<BarcodeReader />} onClick={openScanner} sx={{ textTransform: 'none' }}>
+              {t('scan.open')}
+            </Button>
+          )}
         </Box>
-        {__FEATURE_SCAN__ && (
-          <IconButton color="primary" aria-label={t('scan.open')} onClick={openScanner}>
-            <QrCodeScannerRounded />
-          </IconButton>
-        )}
-        {__FEATURE_RECOGNITION__ && recognition !== null && (
-          <IconButton color="primary" aria-label={t('recognition.open')} onClick={() => setPhotoWith(recognition)}>
-            <PhotoCameraRounded />
-          </IconButton>
-        )}
-      </Box>
+      )}
 
       {!searching && done.length > 0 && (
         <section aria-label={t('list.doneSection')}>
@@ -135,12 +127,6 @@ export function ListScreen({ list, inventory, stores }: ListScreenProps) {
       )}
 
       {__FEATURE_SCAN__ && scan !== null && <ScanToTick inventory={scan.inventory} onClose={() => setScan(null)} />}
-
-      {PhotoDialog !== null && photoWith !== null && (
-        <Suspense fallback={null}>
-          <PhotoDialog inventory={photoWith} onClose={() => setPhotoWith(null)} />
-        </Suspense>
-      )}
 
       {editing !== undefined && (
         <EditItemDialog

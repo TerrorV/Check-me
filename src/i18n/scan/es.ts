@@ -2,7 +2,7 @@ import type { Translation } from '../messages';
 import type { texts as english } from './en';
 
 export const texts = {
-  'scan.open': 'Escanear para tachar',
+  'scan.open': 'Código de barras',
   'scan.title': 'Escanea un código de barras',
   'scan.close': 'Cerrar',
 

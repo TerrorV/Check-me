@@ -20,6 +20,7 @@ import { ClosedList } from './account/ClosedList';
 import { CopyListsDialog } from './account/CopyListsDialog';
 import { DeviceLists } from './account/DeviceLists';
 import { DocumentsScreen } from './account/DocumentsScreen';
+import { readPhotoList, writePhotoList } from './account/deviceStorage';
 import { describeAccountFailure } from './account/failures';
 import { HouseholdSection } from './account/HouseholdSection';
 import { JoinDialog } from './account/JoinDialog';
@@ -57,6 +58,11 @@ const InventorySection = __FEATURE_INVENTORY__
   : null;
 const StoresSection = __FEATURE_STORES__
   ? lazy(() => import('./stores/StoresSection').then((module) => ({ default: module.StoresSection })))
+  : null;
+
+// What the photo button opens. Its own chunk: most lists are used without photos.
+const PhotoTask = __FEATURE_RECOGNITION__
+  ? lazy(() => import('./photo/PhotoTask').then((module) => ({ default: module.PhotoTask })))
   : null;
 
 function subscribeToHash(onChange: () => void): () => void {
@@ -104,15 +110,15 @@ function useListFromLocation(store: ListStore, active: boolean, hasHousehold: bo
         const { hash } = window.location;
         if (last === null && hasHousehold) {
           started.current = false;
-          window.location.replace(documentsHash);
-          return;
+          window.location.replace(documentsHash); // and on to a list at once, perhaps: the listener below sees that
+        } else {
+          void (last === null ? store.create() : store.open(last)).then((list) => {
+            // Someone may have signed in or out meanwhile, or gone to another page: the address is no longer ours then.
+            if (mounted.current && window.location.hash === hash) {
+              window.history.replaceState(null, '', listHash(list.id));
+            }
+          });
         }
-        void (last === null ? store.create() : store.open(last)).then((list) => {
-          // Someone may have signed in or out meanwhile, or gone to another page: the address is no longer ours then.
-          if (mounted.current && window.location.hash === hash) {
-            window.history.replaceState(null, '', listHash(list.id));
-          }
-        });
       }
     } else {
       follow();
@@ -172,13 +178,36 @@ function useInventory(makeApi: MakeInventoryApi, account: AccountSession | null,
   }, [makeApi, hasAccount, ofHousehold]);
 }
 
+/** The list a photo is wanted for, from the tap on its photo button until the photo dialog is closed. */
+interface PhotoList {
+  readonly id: string | null;
+  readonly ask: (listId: string) => void;
+  /** The photo dialog is open: a reload of the page does not open it again. */
+  readonly ready: () => void;
+  readonly close: () => void;
+}
+
+/** Signing in leaves the page, so the list is kept until then: whoever comes back goes on where they were. */
+function usePhotoList(): PhotoList {
+  const [id, setId] = useState(__FEATURE_RECOGNITION__ ? readPhotoList : null);
+  const actions = useMemo(() => {
+    const set = (listId: string | null): void => {
+      writePhotoList(listId);
+      setId(listId);
+    };
+    return { ask: set, ready: () => writePhotoList(null), close: () => set(null) };
+  }, []);
+  return { id, ...actions };
+}
+
 interface ShellProps {
   readonly inventoryApi: MakeInventoryApi;
   readonly stores: SyncedStores | undefined;
   readonly account: AccountSession | undefined;
+  readonly photo: PhotoList;
 }
 
-function Shell({ inventoryApi, stores, account }: ShellProps) {
+function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
   const store = useListStore();
   const list = useOpenList();
   const texts = useTexts();
@@ -276,6 +305,14 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
     setOpenDialog(false);
     window.location.hash = listHash(id);
   };
+
+  const isElsewhere = showsInventoryPage || storesPage !== null || householdOf !== null || (closed !== null && listId === photo.id);
+  const { id: photoListId, close: closePhoto } = photo;
+  useEffect(() => {
+    if (photoListId !== null && isElsewhere) {
+      closePhoto();
+    }
+  }, [photoListId, isElsewhere, closePhoto]);
 
   const openInstead = (kind: 'list' | 'store', target: string): void => {
     setOpenDialog(false);
@@ -399,10 +436,23 @@ function Shell({ inventoryApi, stores, account }: ShellProps) {
         ) : (
           <Fragment key={list.id}>
             {account !== undefined && <ListHeading account={account} list={list} />}
-            <ListScreen list={list} inventory={listInventory} stores={stores} />
+            <ListScreen list={list} inventory={listInventory} stores={stores} onPhoto={() => photo.ask(list.id)} />
           </Fragment>
         )}
       </Container>
+      {PhotoTask !== null && photo.id !== null && !isElsewhere && (
+        <Suspense fallback={null}>
+          <PhotoTask
+            listId={photo.id}
+            openId={showsDocuments ? undefined : listId}
+            account={account}
+            inventory={listInventory}
+            inventoryApi={inventoryApi}
+            onReady={photo.ready}
+            onClose={photo.close}
+          />
+        </Suspense>
+      )}
       {openDialog && (
         <OpenListDialog
           currentLink={listId === undefined || closed !== null || showsDocuments || isUnshared ? null : shareLink(listId)}
@@ -481,14 +531,16 @@ const defaultInventoryApi: MakeInventoryApi = (connection) => {
 };
 
 export default function App({ store, updates, inventoryApi = defaultInventoryApi, stores, account }: AppProps) {
+  const photo = usePhotoList();
   return (
     <LanguageProvider>
       <BrandTheme>
         <ListStoreProvider store={store}>
           {account !== undefined && <SessionNotice account={account} />}
-          <Shell inventoryApi={inventoryApi} stores={stores} account={account} />
+          <Shell inventoryApi={inventoryApi} stores={stores} account={account} photo={photo} />
           {account !== undefined && <JoinDialog account={account} />}
-          {account !== undefined && <CopyListsDialog account={account} />}
+          {/* After the photo: it takes its own list to a household, if that is needed. */}
+          {account !== undefined && photo.id === null && <CopyListsDialog account={account} />}
           {updates !== undefined && <UpdatePrompt updates={updates} />}
         </ListStoreProvider>
       </BrandTheme>

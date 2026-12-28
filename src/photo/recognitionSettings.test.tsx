@@ -215,7 +215,7 @@ describe('entering a key', () => {
     [failure(413, 'too_large'), /too long for RecognitionService/],
     [failure(415, 'unsupported_type'), /cannot read what this app sends/],
     [failure(502, 'bad_answer'), /InventoryService cannot read/],
-    [failure(502, 'internal_error'), /RecognitionService has a problem at the moment/],
+    [failure(502, 'internal_error'), /Photo recognition has a problem at the moment/],
     [failure(504, 'timeout'), /did not answer in time/],
   ])('says why it was not saved ($status $code) and keeps it in the field', async (problem, text) => {
     const { user, service } = await openSettings();
@@ -403,11 +403,11 @@ describe('engines for the kinds of photos, and limits', () => {
 
   it('say what it means to switch everything off', async () => {
     const { user } = await openSettings(two());
-    expect(screen.queryByText('With all three off, the list has no photo button.')).not.toBeInTheDocument();
+    expect(screen.queryByText('With all three off, no photo is recognized.')).not.toBeInTheDocument();
     for (const name of ['Single item', 'Receipt', 'Cart']) {
       await user.selectOptions(select(name), 'Off');
     }
-    expect(screen.getByText('With all three off, the list has no photo button.')).toBeInTheDocument();
+    expect(screen.getByText('With all three off, no photo is recognized.')).toBeInTheDocument();
   });
 
   it('keep what was chosen when saving fails, and when a key is saved meanwhile', async () => {
@@ -501,11 +501,10 @@ async function everythingStored(): Promise<string> {
 }
 
 describe('in the whole app', () => {
-  it('a working key makes the photo button appear without a reload', async () => {
+  it('a working key lets the list take photos without a reload', async () => {
     const service = new FakeRecognitionService();
     const { user } = openApp(service, `#/l/${listId}`);
     await screen.findByLabelText('Add or search');
-    expect(screen.queryByRole('button', { name: 'Tick off from a photo' })).not.toBeInTheDocument();
 
     await user.click(button('Inventory'));
     await user.click(await screen.findByRole('button', { name: 'Inventory settings' }));
@@ -519,7 +518,8 @@ describe('in the whole app', () => {
     await user.click(button('Back to the inventory settings'));
     await user.click(await screen.findByRole('button', { name: 'Back to inventory' }));
     await user.click(await screen.findByRole('button', { name: 'Shopping list' }));
-    expect(await screen.findByRole('button', { name: 'Tick off from a photo' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Scan a receipt or cart' }));
+    expect(await screen.findByLabelText('Photo from this device')).toBeInTheDocument();
   });
 
   it('neither key is in any storage of the browser, nor on the page', async () => {

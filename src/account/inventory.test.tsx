@@ -1,6 +1,6 @@
 // The inventory of a household (CM-100): without address and key, with the switch on a list and who made a movement, in the
 // whole app with a fake gateway. Without accounts it is as before: src/inventory/*.test.tsx, and the last part here.
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { languageKey, type Language } from '../i18n/languages';
 import { inventorySettingsKey } from '../inventory/settings';
@@ -15,6 +15,9 @@ const feeds = 'Ticked items go to the inventory';
 const signedOut = 'You are no longer signed in. Sign in again first.';
 
 freshBrowserPerTest();
+
+// Loaded on first use by the app; here already, so that no test waits for it on a busy machine.
+beforeAll(() => import('../inventory/InventorySection'));
 
 const go = (hash: string) => act(() => void (window.location.hash = hash));
 const back = () => act(() => void document.dispatchEvent(new Event('visibilitychange')));
@@ -197,7 +200,7 @@ describe('switching households', () => {
     await switchTo('Home');
     go(`#/l/${otherListId}`);
     await item('Firewood');
-    await user.click(await button('Scan to tick off'));
+    await user.click(await button('Barcode'));
     await user.type(await screen.findByRole('textbox', { name: 'Barcode number' }), `${milkCode}{Enter}`);
     expect(await screen.findByText('Ticked off Firewood')).toBeInTheDocument();
     expect(inventoryCalls().filter((path) => path.includes('by-barcode'))).toEqual([`/parties/${cabin}/inventory/api/Items/by-barcode/${milkCode}`]);

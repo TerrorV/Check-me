@@ -254,7 +254,7 @@ it('the product scanner on the list still asks for the product reader and takes 
   loadQr.mockClear();
 
   inView = [qr(`https://checkme.example/#/l/${otherListId}`)];
-  await user.click(screen.getByRole('button', { name: 'Scan to tick off' }));
+  await user.click(screen.getByRole('button', { name: 'Barcode' }));
   await screen.findByText('Point the camera at a barcode.');
   await new Promise((resolve) => setTimeout(resolve, 400));
   expect(loadProducts).toHaveBeenCalledOnce();

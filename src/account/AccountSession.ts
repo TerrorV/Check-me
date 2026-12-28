@@ -93,13 +93,13 @@ export interface LooseDocument {
   readonly onlyHere: boolean;
 }
 
+function toLoose({ id, items, onlyHere }: KnownList): LooseDocument {
+  const names = [...items.filter((x) => x.state === 'outstanding'), ...items.filter((x) => x.state === 'done')].map((x) => x.name);
+  return { id, kind: 'list', name: '', items: names, onlyHere };
+}
+
 function listsWithItems(lists: readonly KnownList[]): readonly LooseDocument[] {
-  return lists
-    .filter((list) => list.items.length > 0)
-    .map(({ id, items, onlyHere }) => {
-      const names = [...items.filter((x) => x.state === 'outstanding'), ...items.filter((x) => x.state === 'done')].map((x) => x.name);
-      return { id, kind: 'list', name: '', items: names, onlyHere };
-    });
+  return lists.filter((list) => list.items.length > 0).map(toLoose);
 }
 
 /** Whether the server is known to have accounts. */
@@ -524,6 +524,27 @@ export class AccountSession {
             : null;
       return failure ?? (await this.finishCopy(data, id));
     });
+  }
+
+  /**
+   * This list, with or without items, when only this device has it: `isCopy` when it was made with nobody signed in, so that
+   * the account cannot open it yet. Null for any other.
+   */
+  async findOnlyHere(id: string): Promise<{ readonly list: LooseDocument; readonly isCopy: boolean } | null> {
+    const { data } = this.state;
+    if (data === null || data.owner === null) {
+      return null;
+    }
+    const [own, before] = [await data.store.known(), await readDeviceLists()].map((lists) => lists.find((x) => x.id === id && x.onlyHere));
+    const list = own ?? before;
+    return list === undefined ? null : { list: toLoose(list), isCopy: own === undefined };
+  }
+
+  /** Gives such a list to a household, for its members only. */
+  async moveToHousehold(householdId: string, id: string, name: string): Promise<AccountFailure | null> {
+    return this.state.data?.store.isOnlyHere(id) === true
+      ? this.addToHousehold(householdId, { id, kind: 'list', name, access: 'members' })
+      : this.copyList(householdId, id, name);
   }
 
   /** Asks the user about the lists of the device, also those they did not want copied before. */

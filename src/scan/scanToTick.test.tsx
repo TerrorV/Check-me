@@ -43,11 +43,7 @@ async function openScanner(store: ListStore, inventory?: FakeInventoryApi) {
   const user = userEvent.setup();
   const inventoryApi = vi.fn(() => inventory as FakeInventoryApi);
   render(<App store={store} inventoryApi={inventoryApi} />);
-  await user.click(await screen.findByRole('button', { name: 'Scan to tick off' }));
-  if (inventory !== undefined) {
-    // The list asks once by itself, for photo recognition (CM-064); what follows is the scanner's.
-    expect(inventory.calls.splice(0)).toEqual(['getCapabilities']);
-  }
+  await user.click(await screen.findByRole('button', { name: 'Barcode' }));
   return { user, inventoryApi };
 }
 
