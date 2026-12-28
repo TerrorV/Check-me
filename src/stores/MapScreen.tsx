@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -19,7 +20,7 @@ import { RefusedChanges } from './RefusedChanges';
 import { storeHash } from './route';
 import { cellBox, freeBox, freeEntrance, isOnMap, overlapping, type Cell, type MapBox, type StoreMap } from './storeMap';
 import type { SyncedStores } from './SyncedStores';
-import type { Section, StoreView } from './types';
+import type { Section, StoreChangeResult, StoreView } from './types';
 
 /** Fits a phone's screen with cells a finger can hit, and the starter set with room for the ways between. */
 const usualSize = { columns: 10, rows: 12 };
@@ -37,21 +38,19 @@ function MapEditor({ stores, store, map }: MapEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'size' | 'remove' | null>(null);
-  /** What takes the focus once it shows: a section is a box on the map, or a button in the list of the others. */
-  const focusNextRef = useRef<{ readonly id: string; readonly preventScroll: boolean } | null>(null);
 
-  const focusItem = (itemId: string, preventScroll: boolean): boolean => {
-    const element = editorRef.current?.querySelector<HTMLElement>(`[data-map-item="${itemId}"]`);
-    element?.focus({ preventScroll });
-    return element !== null && element !== undefined;
+  /** An item is a box on the map, or the button that puts it there. */
+  const focusItem = (itemId: string, preventScroll: boolean): void =>
+    editorRef.current?.querySelector<HTMLElement>(`[data-map-item="${itemId}"]`)?.focus({ preventScroll });
+  /**
+   * Focuses an item where its own change has put it. The store may well change before that, by an earlier change or an
+   * answer of the server, so the next change to show is not to be taken for this one.
+   */
+  const focusAfter = async (changed: Promise<StoreChangeResult>, itemId: string, preventScroll: boolean): Promise<void> => {
+    await changed;
+    flushSync(() => {}); // the stores have the change; now the page has it too
+    focusItem(itemId, preventScroll);
   };
-  useEffect(() => {
-    const next = focusNextRef.current;
-    if (next !== null) {
-      focusNextRef.current = null;
-      focusItem(next.id, next.preventScroll);
-    }
-  }, [store]);
 
   const placeOf = ({ x, y, width, height }: MapBox): string =>
     t('stores.map.boxPlace', { column: x + 1, row: y + 1, width, height });
@@ -100,18 +99,11 @@ function MapEditor({ stores, store, map }: MapEditorProps) {
       const { x, y } = next(entrance === undefined ? item.box : cellBox(entrance));
       return { type: 'setMap', map: { columns, rows, entrance: { x, y } } };
     });
-  const put = (section: Section): void => {
-    focusNextRef.current = { id: section.id, preventScroll: false };
-    void setBox(section.id, freeBox(map, taken));
-  };
-  const markEntrance = (): void => {
-    focusNextRef.current = { id: entranceId, preventScroll: false };
-    void setEntrance(freeEntrance(map, taken));
-  };
+  const put = (section: Section): void => void focusAfter(setBox(section.id, freeBox(map, taken)), section.id, false);
+  const markEntrance = (): void => void focusAfter(setEntrance(freeEntrance(map, taken)), entranceId, false);
   const takeOff = (item: MapItem): void => {
     setSelectedId(null);
-    focusNextRef.current = { id: item.id, preventScroll: true };
-    void (item.id === entranceId ? setEntrance(undefined) : setBox(item.id, undefined));
+    void focusAfter(item.id === entranceId ? setEntrance(undefined) : setBox(item.id, undefined), item.id, true);
   };
   const resize = async (columns: number, rows: number): Promise<string | null> => {
     const next = { ...map, columns, rows };

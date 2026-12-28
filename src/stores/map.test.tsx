@@ -310,6 +310,73 @@ it('marks the entrance, moves it and removes it', async () => {
   expect(serverBoxes()).toEqual([box(4, 10, 3, 2)]);
 });
 
+describe('the focus goes to what an action has moved, also while an earlier change is on its way', () => {
+  const actions = [
+    { action: 'a box put on the map', from: null, press: 'Put on the map: Dairy', to: /^2 Dairy: column/ },
+    { action: 'a box taken off the map', from: /^2 Dairy: column/, press: 'Take off the map', to: 'Put on the map: Dairy' },
+    { action: 'the entrance marked', from: null, press: 'Mark the entrance', to: /^Entrance: column/ },
+    { action: 'the entrance removed', from: /^Entrance: column/, press: 'Remove the entrance', to: 'Mark the entrance' },
+  ] as const;
+
+  /** The map before the action, with a box that the earlier change moves; the device is idle. */
+  const open = async (from: RegExp | null) => {
+    const drawn = from !== null;
+    seed(
+      { Bakery: box(0, 0, 2, 2), Dairy: drawn ? box(4, 4, 2, 2) : null, Drinks: box(7, 7, 2, 2) },
+      { ...map, ...(drawn && { entrance: { x: 5, y: 11 } }) },
+    );
+    const { stores, user } = startApp();
+    await findButton(/^1 Bakery/);
+    await act(() => stores.idle());
+    return { stores, user };
+  };
+
+  it.each(actions)('$action, when the server answers an earlier change first', async ({ from, press, to }) => {
+    const { stores, user } = await open(from);
+    phone.goOffline();
+    fireEvent.keyDown(button(/^1 Bakery/), { key: 'ArrowRight' });
+    await findButton('1 Bakery: column 2, row 1, 2 wide, 2 high');
+    await act(() => stores.idle());
+    // Comes with the answer, to see on the screen that it is there.
+    server.changeStore(storeId, { type: 'renameSection', sectionId: sectionId(3), name: 'Water' });
+    if (from !== null) {
+      await user.click(button(from));
+    }
+
+    const letGo = await holdDatabase(phone.dbName);
+    await user.click(button(press));
+    const online = phone.goOnline();
+    await findButton(/^3 Water: column/);
+    expect(screen.queryByRole('button', { name: to })).not.toBeInTheDocument();
+    await act(letGo);
+    expect(await findButton(to)).toHaveFocus();
+    await act(() => online);
+    expect(button(to)).toHaveFocus();
+  });
+
+  it.each(actions)('$action, when an earlier change is still being stored', async ({ from, press, to }) => {
+    const { stores, user } = await open(from);
+    if (from !== null) {
+      await user.click(button(from));
+    }
+    // Held once before and once between the two changes, so that they are stored, and shown, one after the other.
+    const letGo = await holdDatabase(phone.dbName);
+    const transactions = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    fireEvent.keyDown(button(/^1 Bakery/), { key: 'ArrowRight' });
+    await waitFor(() => expect(transactions).toHaveBeenCalledTimes(1));
+    const heldAgain = holdDatabase(phone.dbName);
+    await waitFor(() => expect(transactions).toHaveBeenCalledTimes(2));
+    await user.click(button(press));
+    await act(letGo);
+    await findButton('1 Bakery: column 2, row 1, 2 wide, 2 high');
+    expect(screen.queryByRole('button', { name: to })).not.toBeInTheDocument();
+    await act(await heldAgain);
+    expect(await findButton(to)).toHaveFocus();
+    await act(() => stores.idle());
+    expect(button(to)).toHaveFocus();
+  });
+});
+
 describe('several devices and no network', () => {
   it('keeps what was drawn offline over a reload and sends it later', async () => {
     seed({ Bakery: null });
