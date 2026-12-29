@@ -11,6 +11,7 @@ import type {
   InventoryResult,
   RecognitionAdmin,
   RecognitionAllowance,
+  RecognitionChoice,
   RecognitionEngine,
   RecognitionSettings,
 } from '../../inventory/client';
@@ -24,7 +25,8 @@ import {
 import { SettingsScreen } from '../../inventory/SettingsScreen';
 import { describeAdminFailure, describeTestCode } from '../failures';
 import { KeyHelp } from '../KeyHelp';
-import { canReadPhotos, enterKey, hasItsKey, switchKey, tryKey } from '../ownKey';
+import type { PhotoPurpose } from '../modes';
+import { canReadPhotos, enterKey, hasItsKey, suggestForShelf, switchKey, switchShelfOn, tryKey } from '../ownKey';
 import { isSecret } from '../secret';
 import { SecretField } from '../SecretField';
 import { describeNoneLeft } from '../status';
@@ -92,6 +94,7 @@ interface OfHousehold {
 
 interface RecognitionStepProps {
   readonly inventory: () => InventoryApi | null;
+  readonly purpose: PhotoPurpose;
   /** Null without accounts. */
   readonly ofHousehold: OfHousehold | null;
   /** The owner has asked to use a key of their own: it is entered whether photos can be recognised or not. */
@@ -103,8 +106,12 @@ interface RecognitionStepProps {
   readonly onClose: () => void;
 }
 
+/** Photos can be recognised, but not those of a shelf, which is what the user wants. */
+const lacksShelf = (purpose: PhotoPurpose, { recognition, modes }: Capabilities): boolean =>
+  purpose === 'shelf' && recognition && !modes.includes('shelf');
+
 /** Asks whether photos can be recognised. If not, whoever may set that up does it here; anyone else is told whom to ask. */
-export function RecognitionStep({ inventory, ofHousehold, wantsOwnKey, onReady, onConnection, onClose }: RecognitionStepProps) {
+export function RecognitionStep({ inventory, purpose, ofHousehold, wantsOwnKey, onReady, onConnection, onClose }: RecognitionStepProps) {
   const texts = useTexts();
   const { t } = texts;
   const [asked, setAsked] = useState<{ readonly api: InventoryApi; readonly answer: InventoryResult<Capabilities> } | null>(null);
@@ -118,7 +125,7 @@ export function RecognitionStep({ inventory, ofHousehold, wantsOwnKey, onReady, 
       if (!live) {
         return;
       }
-      if (answer.ok && answer.value.recognition && goesOn) {
+      if (answer.ok && answer.value.recognition && !lacksShelf(purpose, answer.value) && goesOn) {
         onReady(api);
       } else {
         setAsked({ api, answer });
@@ -127,7 +134,7 @@ export function RecognitionStep({ inventory, ofHousehold, wantsOwnKey, onReady, 
     return () => {
       live = false;
     };
-  }, [inventory, onReady, attempt, goesOn]);
+  }, [inventory, purpose, onReady, attempt, goesOn]);
 
   const again = (): void => {
     setAsked(null);
@@ -147,30 +154,39 @@ export function RecognitionStep({ inventory, ofHousehold, wantsOwnKey, onReady, 
       </Failed>
     );
   }
+  const shelfIsOff = lacksShelf(purpose, answer.value);
   if (ofHousehold === null) {
     return (
-      <AllSettings text={t('recognition.setup.admin')} done={t('common.tryAgain')} onDone={again} onClose={onClose}>
+      <AllSettings text={t(shelfIsOff ? 'recognition.setup.shelf.admin' : 'recognition.setup.admin')} done={t('common.tryAgain')} onDone={again} onClose={onClose}>
         <RecognitionSettingsScreen api={api} />
       </AllSettings>
     );
   }
   return ofHousehold.household.role === 'owner' ? (
-    <OwnerStep api={api} allowance={answer.value.allowance} wantsOwnKey={!goesOn} onDone={again} onClose={onClose} />
+    <OwnerStep api={api} shelfIsOff={shelfIsOff} allowance={answer.value.allowance} wantsOwnKey={!goesOn} onDone={again} onClose={onClose} />
   ) : (
-    <MemberStep {...ofHousehold} allowance={answer.value.allowance} onAgain={again} onClose={onClose} />
+    <MemberStep {...ofHousehold} shelfIsOff={shelfIsOff} allowance={answer.value.allowance} onAgain={again} onClose={onClose} />
   );
 }
 
 interface MemberStepProps extends OfHousehold {
+  /** Only photos of a shelf cannot be recognised. */
+  readonly shelfIsOff: boolean;
   readonly allowance: RecognitionAllowance | null;
   readonly onAgain: () => void;
   readonly onClose: () => void;
 }
 
 /** Only an owner can set it up, or enter a key when no included photos are left. */
-function MemberStep({ account, household: { id }, allowance, onAgain, onClose }: MemberStepProps) {
+function MemberStep({ account, household: { id }, shelfIsOff, allowance, onAgain, onClose }: MemberStepProps) {
   const texts = useTexts();
   const { t, formatChoice } = texts;
+  const lines = (): readonly string[] => {
+    if (shelfIsOff) {
+      return [t('recognition.setup.shelf')];
+    }
+    return allowance === null ? [t('recognition.household.off')] : describeNoneLeft(allowance, false, texts);
+  };
   const [owners, setOwners] = useState<readonly string[]>([]);
   useEffect(() => {
     let live = true;
@@ -186,7 +202,7 @@ function MemberStep({ account, household: { id }, allowance, onAgain, onClose }:
   return (
     <Step
       lines={[
-        ...(allowance === null ? [t('recognition.household.off')] : describeNoneLeft(allowance, false, texts)),
+        ...lines(),
         ...(owners.length === 0 ? [] : [t('recognition.setup.ask', { names: formatChoice(owners) })]),
       ]}
       onClose={onClose}
@@ -228,13 +244,15 @@ function AllSettings({ text, done, children, onDone, onClose }: AllSettingsProps
  * key. Null when a key is not what is missing.
  */
 function withoutKey({ engines, modes }: RecognitionSettings): RecognitionEngine | null {
-  const chosen = (['receipt', 'cart', 'item'] as const).flatMap((mode) => engines.find((engine) => engine.name === modes[mode]?.engine) ?? []);
+  const chosen = (['receipt', 'cart', 'item', 'shelf'] as const).flatMap((mode) => engines.find((engine) => engine.name === modes[mode]?.engine) ?? []);
   const asked = chosen.length > 0 ? chosen : engines;
   return asked.some(hasItsKey) ? null : (asked[0] ?? null);
 }
 
 interface OwnerStepProps {
   readonly api: InventoryApi;
+  /** Only photos of a shelf cannot be recognised. */
+  readonly shelfIsOff: boolean;
   /** Of the included photos, when the household uses those. */
   readonly allowance: RecognitionAllowance | null;
   readonly wantsOwnKey: boolean;
@@ -242,7 +260,7 @@ interface OwnerStepProps {
   readonly onClose: () => void;
 }
 
-function OwnerStep({ api, allowance, wantsOwnKey, onDone, onClose }: OwnerStepProps) {
+function OwnerStep({ api, shelfIsOff, allowance, wantsOwnKey, onDone, onClose }: OwnerStepProps) {
   const texts = useTexts();
   const { t } = texts;
   const admin = useMemo(() => api.recognitionAdmin(null), [api]);
@@ -294,7 +312,11 @@ function OwnerStep({ api, allowance, wantsOwnKey, onDone, onClose }: OwnerStepPr
     };
     return (
       <Step
-        lines={describeNoneLeft(allowance, true, texts)}
+        lines={
+          shelfIsOff
+            ? [t('recognition.setup.shelf.notIncluded'), ...(value.engines.length > 0 ? [t('recognition.included.ownKey')] : [])]
+            : describeNoneLeft(allowance, true, texts)
+        }
         onClose={onClose}
         action={
           value.engines.length > 0 && (
@@ -311,12 +333,61 @@ function OwnerStep({ api, allowance, wantsOwnKey, onDone, onClose }: OwnerStepPr
   // A service that wants no key is not what was asked for: it takes the place of the key only when it has been chosen.
   const isNoneEntered = !canReadPhotos(value) && value.engines.every((x) => x.key === null);
   const engine = withoutKey(value) ?? (isAsked && isNoneEntered ? value.engines.find((x) => x.needsKey) : undefined) ?? null;
+  // Photos are read with the household's own key; for those of a shelf only a model is missing.
+  const shelf = shelfIsOff && engine === null && value.usesKey !== 'included' && !value.modes.shelf ? suggestForShelf(value) : null;
+  if (shelf !== null && !showsAll) {
+    return <ShelfStep choice={shelf} settings={value} admin={admin} onDone={onDone} onAll={() => setShowsAll(true)} onClose={onClose} />;
+  }
   return engine === null || showsAll ? (
-    <AllSettings text={t('recognition.setup.check')} done={t('recognition.settings.continue')} onDone={onDone} onClose={onClose}>
+    <AllSettings text={t(shelfIsOff ? 'recognition.setup.shelf' : 'recognition.setup.check')} done={t('recognition.settings.continue')} onDone={onDone} onClose={onClose}>
       <RecognitionSettingsScreen api={api} role="owner" />
     </AllSettings>
   ) : (
     <KeyStep engine={engine} settings={value} admin={admin} onDone={onDone} onAll={() => setShowsAll(true)} onClose={onClose} />
+  );
+}
+
+interface ShelfStepProps {
+  /** What to read photos of a shelf with. */
+  readonly choice: RecognitionChoice;
+  readonly settings: RecognitionSettings;
+  readonly admin: RecognitionAdmin;
+  readonly onDone: () => void;
+  readonly onAll: () => void;
+  readonly onClose: () => void;
+}
+
+/** The household set photos up before there were any of a shelf: they cost it money, so the owner says yes once. */
+function ShelfStep({ choice, settings, admin, onDone, onAll, onClose }: ShelfStepProps) {
+  const texts = useTexts();
+  const { t } = texts;
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [busy, setBusy] = useState(false);
+  const switchOn = async (): Promise<void> => {
+    setBusy(true);
+    setProblem(null);
+    const saved = await switchShelfOn(admin, settings, choice);
+    setBusy(false);
+    if (saved.ok) {
+      onDone();
+    } else {
+      setProblem(describeAdminFailure(saved, texts));
+    }
+  };
+  return (
+    <Step
+      lines={[t('recognition.setup.shelf'), t('recognition.setup.shelf.model', { model: choice.model })]}
+      problem={problem}
+      onClose={onClose}
+      action={
+        <>
+          <Button onClick={onAll}>{t('recognition.settings.open')}</Button>
+          <Button variant="contained" disabled={busy} onClick={() => void switchOn()}>
+            {t('recognition.setup.shelf.on')}
+          </Button>
+        </>
+      }
+    />
   );
 }
 

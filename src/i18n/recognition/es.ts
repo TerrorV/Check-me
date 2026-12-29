@@ -5,6 +5,36 @@ export const texts = {
   'recognition.open': 'Escanear ticket o carrito',
   'recognition.close': 'Cerrar',
 
+  'recognition.shelf.open': 'Buscar en el estante',
+  'recognition.shelf.hint': 'Haz una foto del estante. Lo que se vea de tu lista quedará marcado. Acércate lo suficiente para distinguir los envases.',
+  'recognition.shelf.privacy':
+    'La foto y los nombres de tu lista se envían al servidor y al servicio que reconoce las fotos para él. Allí la foto no se guarda, y este dispositivo la olvida cuando cierras esta pantalla. Los productos los tachas tú.',
+  'recognition.shelf.looking': {
+    one: 'Buscando {count} producto en el estante… Tarda unos 10 segundos.',
+    other: 'Buscando {count} productos en el estante… Tarda unos 10 segundos.',
+  },
+  'recognition.shelf.photo': 'Foto del estante',
+  'recognition.shelf.larger': 'Ampliar la foto',
+  'recognition.shelf.smaller': 'Reducir la foto',
+  'recognition.shelf.found': {
+    one: 'Está marcado {count} producto de tu lista.',
+    other: 'Están marcados {count} productos de tu lista.',
+  },
+  'recognition.shelf.maybeMore': 'Puede haber más en sitios sin marca.',
+  'recognition.shelf.list': 'Vistos en la foto',
+  'recognition.shelf.show': 'Mostrar {name} en la foto, número {number}',
+  'recognition.shelf.marks': { one: '{count} marca en la foto', other: '{count} marcas en la foto' },
+  'recognition.shelf.mark': 'Número {number}: {name}',
+  'recognition.shelf.mark.place': 'marca {place} de {count}',
+  'recognition.shelf.mark.unsure': 'no es seguro',
+  'recognition.shelf.mark.ticked': 'tachado',
+  'recognition.shelf.notSeen': 'Aquí no se ve: {names}.',
+  'recognition.shelf.others': { one: '{count} más', other: '{count} más' },
+  'recognition.shelf.nothing': 'En esta foto no se ve nada de tu lista. Haz otra, más de cerca o del estante siguiente.',
+  'recognition.shelf.nothingLeft': 'En esta lista no queda nada por comprar, así que no hay nada que buscar.',
+  'recognition.shelf.another': 'Otra foto',
+  'recognition.shelf.discard': 'Tendrías que hacerla otra vez. Lo que ya has tachado sigue tachado.',
+
   'recognition.setup.wait': 'Un momento…',
   'recognition.setup.signIn': 'Las fotos se reconocen para un hogar, así que primero inicia sesión. Después volverás a esta lista.',
   'recognition.setup.nobody': 'Ahora mismo nadie puede iniciar sesión aquí, así que no se pueden reconocer fotos.',
@@ -23,6 +53,13 @@ export const texts = {
   'recognition.setup.check':
     'El reconocimiento de fotos aún no funciona. Comprueba que haya una clave, que los tickets y los carritos estén activados y que no se haya alcanzado ningún límite de este mes.',
   'recognition.setup.ask': 'Pregunta a {names}.',
+  'recognition.setup.shelf': 'La búsqueda de productos en un estante aún no está activada.',
+  'recognition.setup.shelf.model':
+    'Las fotos de estantes las reconocerá el modelo {model}. Una foto así puede costar más que la de un ticket. En los ajustes puedes elegir otro modelo.',
+  'recognition.setup.shelf.on': 'Activar',
+  'recognition.setup.shelf.notIncluded': 'La búsqueda de productos en un estante no forma parte de lo incluido aquí.',
+  'recognition.setup.shelf.admin':
+    'Aquí la búsqueda de productos en un estante no está configurada. Quien administra el servidor puede elegir un modelo para ella con la clave de administrador.',
   'recognition.setup.connect':
     'Las fotos las reconoce el servidor que guarda tu inventario. Este dispositivo aún no sabe cómo conectarse con él.',
   'recognition.setup.connection': 'Dirección y clave',
@@ -33,6 +70,7 @@ export const texts = {
   'recognition.mode.item': 'Producto',
   'recognition.mode.receipt': 'Ticket',
   'recognition.mode.cart': 'Carrito',
+  'recognition.mode.shelf': 'Estante',
   'recognition.hint.item': 'Un solo producto, lo más grande posible en la foto.',
   'recognition.hint.receipt': 'El ticket entero, liso y lo bastante nítido para leerlo.',
   'recognition.hint.cart': 'Varios productos en un carrito, en una bolsa o en una mesa. Los que queden tapados no se reconocerán.',
@@ -159,7 +197,7 @@ export const texts = {
 
   'recognition.settings.choices': 'Motor para cada tipo de foto',
   'recognition.settings.off': 'Desactivado',
-  'recognition.settings.allOff': 'Si los tres están desactivados, no se reconoce ninguna foto.',
+  'recognition.settings.allOff': 'Si todos están desactivados, no se reconoce ninguna foto.',
   'recognition.settings.limits': 'Límites al mes',
   'recognition.settings.limitsHelp': 'Para todos en conjunto. Deja el campo vacío si no quieres límite; 0 detiene todas las fotos.',
   'recognition.settings.photoLimit': 'Fotos',
@@ -225,9 +263,9 @@ export const texts = {
   'recognition.more': 'Más: modelos y límites',
   'recognition.model.about': 'El modelo es el programa que mira la foto. No hace falta que cambies nada aquí.',
   'recognition.model.compare':
-    'Uno más barato basta para la mayoría de los tickets y productos sueltos. Si en las fotos de un carrito lleno faltan cosas, elige uno mejor con los carritos.',
+    'Uno más barato basta para la mayoría de los tickets y productos sueltos. Si en las fotos de un carrito lleno o de un estante faltan cosas, elige uno mejor para ellas.',
   'recognition.model.cheaper': 'más barato',
-  'recognition.model.carts': 'mejor con los carritos',
+  'recognition.model.carts': 'mejor con carritos y estantes',
   'recognition.model.dearest': 'el más caro',
   'recognition.household.choices': 'Modelo para cada tipo de foto',
   'recognition.household.notNeeded': 'Sin clave. Este servicio funciona sin ella.',

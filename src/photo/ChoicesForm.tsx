@@ -6,12 +6,11 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
-import type { RecognitionAdmin, PhotoMode, RecognitionChoice, RecognitionSettings } from '../inventory/client';
+import { recognitionModes, type RecognitionAdmin, type RecognitionChoice, type RecognitionMode, type RecognitionSettings } from '../inventory/client';
 import type { Problem } from '../inventory/failures';
 import { ProblemAlert } from '../inventory/ProblemAlert';
 import { quantityText } from '../screens/amount';
 import { describeAdminFailure } from './failures';
-import { photoModes } from './modes';
 
 const photoLimitPattern = /^\d{1,9}$/;
 /** At most 2 decimals, so that "1.000" is not taken for 1 by somebody who writes a thousand that way. */
@@ -35,7 +34,7 @@ function valueOf(choice: RecognitionChoice | null): string {
 
 /**
  * What a model means for whoever pays, by the family in its name; nothing for others. Prices of 2026-12-23, carts as in the
- * first trial (Checkme.API docs/analysis/platform-direction.md).
+ * first trial (Checkme.API docs/analysis/platform-direction.md), shelves as in RecognitionService's trial REC-012.
  */
 const meaningOf = [
   ['haiku', 'recognition.model.cheaper'],
@@ -46,7 +45,7 @@ const meaningOf = [
 const findMeaning = (model: string) => meaningOf.find(([family]) => model.toLowerCase().includes(family))?.[1];
 
 /** What the user has changed and not saved yet; the rest shows the settings as they are. */
-type Draft = Partial<Record<PhotoMode, string>> & { readonly photoLimit?: string; readonly costLimit?: string };
+type Draft = Partial<Record<RecognitionMode, string>> & { readonly photoLimit?: string; readonly costLimit?: string };
 
 interface ChoicesFormProps {
   readonly settings: RecognitionSettings;
@@ -75,7 +74,7 @@ export function ChoicesForm({ settings, currency, admin, onSaved, ofHousehold }:
   const offers = new Map(
     settings.engines.flatMap(({ name, models }) => models.map((model) => [valueOf({ engine: name, model }), { engine: name, model }])),
   );
-  const chosen = (mode: PhotoMode): string => {
+  const chosen = (mode: RecognitionMode): string => {
     const value = draft[mode] ?? valueOf(settings.modes[mode]);
     return offers.has(value) ? value : off;
   };
@@ -108,11 +107,10 @@ export function ChoicesForm({ settings, currency, admin, onSaved, ofHousehold }:
     if (monthlyPhotoLimit === undefined || monthlyCostLimit === undefined) {
       return;
     }
-    const choice = (mode: PhotoMode): RecognitionChoice | null => offers.get(chosen(mode)) ?? null;
+    const choice = (mode: RecognitionMode): RecognitionChoice | null => offers.get(chosen(mode)) ?? null;
     setBusy(true);
     const result = await admin.saveChoices({
-      // `shelf` is not shown here, so it goes back as it came: left out it would be switched off.
-      modes: { ...settings.modes, item: choice('item'), receipt: choice('receipt'), cart: choice('cart') },
+      modes: { item: choice('item'), receipt: choice('receipt'), cart: choice('cart'), shelf: choice('shelf') },
       monthlyPhotoLimit,
       monthlyCostLimit,
     });
@@ -138,7 +136,7 @@ export function ChoicesForm({ settings, currency, admin, onSaved, ofHousehold }:
           {meanings.size > 1 && ` ${t('recognition.model.compare')}`}
         </Typography>
       )}
-      {photoModes.map((mode) => (
+      {recognitionModes.map((mode) => (
         <TextField
           key={mode}
           select
@@ -157,7 +155,7 @@ export function ChoicesForm({ settings, currency, admin, onSaved, ofHousehold }:
           ))}
         </TextField>
       ))}
-      {photoModes.every((mode) => chosen(mode) === off) && <Alert severity="info">{t('recognition.settings.allOff')}</Alert>}
+      {recognitionModes.every((mode) => chosen(mode) === off) && <Alert severity="info">{t('recognition.settings.allOff')}</Alert>}
       <div>
         <Typography variant="subtitle1" component="h3">
           {t('recognition.settings.limits')}

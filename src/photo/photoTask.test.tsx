@@ -6,6 +6,7 @@ import type { Me } from '../account/api';
 import type { RecognitionSettings } from '../inventory/client';
 import { languageKey, type Language } from '../i18n/languages';
 import { loadLanguage } from '../i18n/load';
+import { inventorySettingsKey } from '../inventory/settings';
 import { button, freshBrowserPerTest, gateway, item, openPage, signInAs, user } from '../test/accountPages';
 import { engine, enteredKey, FakeRecognitionService } from '../test/fakeRecognition';
 
@@ -440,6 +441,153 @@ describe('an installation', () => {
     expect(await step(/^Photo recognition is not set up here/)).toBeInTheDocument();
     expect(await screen.findByLabelText('Admin key')).toBeInTheDocument();
     recognition = true;
+    await next('Try again');
+    expect(await photoDialog()).toBeInTheDocument();
+  });
+});
+
+describe('finding things on a shelf', () => {
+  const shelf = 'Find on the shelf';
+  const tapShelf = async () => user.click(await button(shelf));
+  const shelfStep = async (text: string | RegExp) => within(await screen.findByRole('dialog', { name: shelf })).findByText(text);
+  const isReady = async () => {
+    expect(await photoDialog()).toBeInTheDocument(); // another dialog than that of the steps
+    expect(await shelfStep(/^Take a photo of the shelf\./)).toBeInTheDocument();
+  };
+  const isOff = 'Finding products on a shelf is not switched on yet.';
+  const models = ['claude-haiku-5-5', 'claude-sonnet-5-5'];
+
+  it('opens at once when it is included', async () => {
+    const service = including(10);
+    await openList('Boris', service);
+    await tapShelf();
+    await isReady();
+    isOnList();
+    expect(service.calls).toEqual([]);
+  });
+
+  it('asks nobody for it to take a photo of a receipt', async () => {
+    await openList('Boris', ready());
+    await tapPhoto();
+    expect(await photoDialog()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Receipt' })).toBeInTheDocument();
+  });
+
+  it('is switched on by an owner with one tap, and keeps the other choices', async () => {
+    const service = new FakeRecognitionService({ engines: [engine('claude', { key: enteredKey('ABCD'), models })], monthlyPhotoLimit: 50 });
+    const { item: chosen } = service.settings.modes;
+    await openList('Ana', service);
+    await tapShelf();
+    expect(await shelfStep(isOff)).toBeInTheDocument();
+    expect(await shelfStep(/^Photos of a shelf will be read by the model claude-sonnet-5-5\./)).toBeInTheDocument();
+    expect(service.saved).toEqual([]);
+    await next('Switch on');
+    await isReady();
+    expect(service.settings).toMatchObject({
+      modes: { item: chosen, receipt: chosen, cart: chosen, shelf: { engine: 'claude', model: 'claude-sonnet-5-5' } },
+      monthlyPhotoLimit: 50,
+    });
+  });
+
+  it('says that switching it on did not work', async () => {
+    const service = ready();
+    service.failNext.set('saveChoices', { ok: false, status: 502 });
+    await openList('Ana', service);
+    await tapShelf();
+    await next('Switch on');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await next('Switch on');
+    await isReady();
+  });
+
+  it('can be set up with another model in the settings', async () => {
+    const service = ready();
+    await openList('Ana', service);
+    await tapShelf();
+    await shelfStep(isOff);
+    await next('Photo recognition settings');
+    await next('More: models and limits');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Shelf' }), 'claude-large');
+    await next('Save choices');
+    await screen.findByText('Saved. It counts from the next photo on.');
+    await next();
+    await isReady();
+    expect(service.settings.modes.shelf).toEqual({ engine: 'claude', model: 'claude-large' });
+  });
+
+  it('works right after the first key', async () => {
+    const none = { item: null, receipt: null, cart: null, shelf: null };
+    const service = new FakeRecognitionService({ engines: [engine('claude', { models })], modes: none });
+    await openList('Ana', service);
+    await tapShelf();
+    await shelfStep(/^One thing is missing: a key for claude/);
+    await user.type(screen.getByLabelText('New API key'), newKey);
+    await next('Save and check');
+    await isReady();
+    expect(service.settings.modes).toMatchObject({ cart: { model: 'claude-haiku-5-5' }, shelf: { model: 'claude-sonnet-5-5' } });
+  });
+
+  it('tells a member whom to ask', async () => {
+    const service = ready();
+    const { home } = await openList('Boris', service);
+    await tapShelf();
+    expect(await shelfStep(isOff)).toBeInTheDocument();
+    expect(await shelfStep('Ask Ana.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Switch on' })).not.toBeInTheDocument();
+    gateway.recognition.set(home, including(10));
+    await next('Try again');
+    await isReady();
+  });
+
+  it('that is not included is there for an owner with a key of their own', async () => {
+    const service = including(10, { engines: [engine('claude', { models })] });
+    service.includedModes = ['item', 'receipt', 'cart'];
+    await openList('Ana', service);
+    await tapShelf();
+    expect(await shelfStep('Finding products on a shelf is not part of what is included here.')).toBeInTheDocument();
+    expect(await shelfStep('With a key of your own you can go on right away.')).toBeInTheDocument();
+    expect(screen.queryByText(usedUp)).not.toBeInTheDocument();
+    await next('Use my own key');
+    await shelfStep(/^One thing is missing: a key for claude/);
+    await user.type(screen.getByLabelText('New API key'), newKey);
+    await next('Save and check');
+    // The other kinds had a model chosen before.
+    await next('Switch on');
+    await isReady();
+    expect(service.settings).toMatchObject({ usesKey: 'own', modes: { shelf: { model: 'claude-sonnet-5-5' } } });
+  });
+
+  it('that is used up says that, not that it is switched off', async () => {
+    await openList('Boris', including(0));
+    await tapShelf();
+    expect(await shelfStep(usedUp)).toBeInTheDocument();
+    expect(screen.queryByText(isOff)).not.toBeInTheDocument();
+  });
+
+  it('is still what was wanted after signing in', async () => {
+    gateway.recognition.set(gateway.household('Home', ['Ana']), including(10));
+    const { page } = await openOwnList('milk');
+    await tapShelf();
+    await shelfStep(/sign in first/);
+    await throughSignIn(page, 'Ana');
+    await next();
+    await isReady();
+  });
+
+  it('without accounts is set up by whoever runs the server', async () => {
+    gateway.accounts = 'missing';
+    localStorage.setItem(inventorySettingsKey, JSON.stringify({ baseUrl: 'http://inventory.test:5190', apiKey: 'key' }));
+    const page = openPage('');
+    await page.started;
+    let recognitionModes = ['item', 'receipt', 'cart'];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+      return Response.json(pathname.endsWith('/capabilities') ? { productLookup: false, recognition: true, recognitionModes } : []);
+    });
+    await tapShelf();
+    expect(await shelfStep(/^Finding products on a shelf is not set up here\./)).toBeInTheDocument();
+    expect(await screen.findByLabelText('Admin key')).toBeInTheDocument();
+    recognitionModes = [...recognitionModes, 'shelf'];
     await next('Try again');
     expect(await photoDialog()).toBeInTheDocument();
   });

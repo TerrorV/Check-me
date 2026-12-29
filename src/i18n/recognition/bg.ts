@@ -5,6 +5,36 @@ export const texts = {
   'recognition.open': 'Сканирай бон или количка',
   'recognition.close': 'Затвори',
 
+  'recognition.shelf.open': 'Намери на рафта',
+  'recognition.shelf.hint': 'Снимай рафта. Продуктите от списъка, които се виждат, ще бъдат отбелязани. Застани толкова близо, че опаковките да се различават.',
+  'recognition.shelf.privacy':
+    'Снимката и имената от списъка се изпращат на сървъра и на услугата, която разпознава снимките за него. Там снимката не се пази, а от това устройство изчезва, щом затвориш този екран. Продуктите отмяташ ти.',
+  'recognition.shelf.looking': {
+    one: 'Търси се {count} продукт на рафта… Отнема около 10 секунди.',
+    other: 'Търсят се {count} продукта на рафта… Отнема около 10 секунди.',
+  },
+  'recognition.shelf.photo': 'Снимка на рафта',
+  'recognition.shelf.larger': 'Увеличи снимката',
+  'recognition.shelf.smaller': 'Намали снимката',
+  'recognition.shelf.found': {
+    one: 'Отбелязан е {count} продукт от списъка.',
+    other: 'Отбелязани са {count} продукта от списъка.',
+  },
+  'recognition.shelf.maybeMore': 'Може да има още и на неотбелязани места.',
+  'recognition.shelf.list': 'Видени на снимката',
+  'recognition.shelf.show': 'Покажи {name} на снимката, номер {number}',
+  'recognition.shelf.marks': { one: '{count} място, отбелязано на снимката', other: '{count} места, отбелязани на снимката' },
+  'recognition.shelf.mark': 'Номер {number}: {name}',
+  'recognition.shelf.mark.place': 'отбелязано място {place} от {count}',
+  'recognition.shelf.mark.unsure': 'не е сигурно',
+  'recognition.shelf.mark.ticked': 'отметнато',
+  'recognition.shelf.notSeen': 'Тук не се вижда: {names}.',
+  'recognition.shelf.others': { one: 'още {count}', other: 'още {count}' },
+  'recognition.shelf.nothing': 'На тази снимка не се вижда нищо от списъка. Направи друга, по-отблизо или на следващия рафт.',
+  'recognition.shelf.nothingLeft': 'В този списък не остава нищо за купуване, затова няма какво да се търси.',
+  'recognition.shelf.another': 'Друга снимка',
+  'recognition.shelf.discard': 'Ще трябва да я направиш отново. Каквото вече е отметнато, остава отметнато.',
+
   'recognition.setup.wait': 'Момент…',
   'recognition.setup.signIn':
     'Снимките се разпознават за домакинство, затова първо влез в профила си. След това ще се върнеш в този списък.',
@@ -24,6 +54,13 @@ export const texts = {
   'recognition.setup.check':
     'Разпознаването на снимки още не работи. Провери дали има ключ, дали касовите бонове и количките са включени и дали някой лимит за месеца не е достигнат.',
   'recognition.setup.ask': 'Попитай {names}.',
+  'recognition.setup.shelf': 'Търсенето на продукти на рафта още не е включено.',
+  'recognition.setup.shelf.model':
+    'Снимките на рафтове ще се разпознават от модела {model}. Такава снимка може да струва повече от снимка на касов бон. В настройките можеш да избереш друг модел.',
+  'recognition.setup.shelf.on': 'Включи',
+  'recognition.setup.shelf.notIncluded': 'Търсенето на продукти на рафта не е част от включеното в плана.',
+  'recognition.setup.shelf.admin':
+    'Тук търсенето на продукти на рафта не е настроено. Който поддържа сървъра, може да избере модел за него с администраторския ключ.',
   'recognition.setup.connect':
     'Снимките се разпознават от сървъра, който пази наличностите ти. Това устройство още не знае как да се свърже с него.',
   'recognition.setup.connection': 'Адрес и ключ',
@@ -34,6 +71,7 @@ export const texts = {
   'recognition.mode.item': 'Продукт',
   'recognition.mode.receipt': 'Касов бон',
   'recognition.mode.cart': 'Количка',
+  'recognition.mode.shelf': 'Рафт',
   'recognition.hint.item': 'Един продукт, възможно най-едър на снимката.',
   'recognition.hint.receipt': 'Целият касов бон, изгладен и достатъчно ясен за четене.',
   'recognition.hint.cart': 'Няколко продукта в количка, в торба или на маса. Скритите няма да се разпознаят.',
@@ -158,7 +196,7 @@ export const texts = {
 
   'recognition.settings.choices': 'Услуга за всеки вид снимка',
   'recognition.settings.off': 'Изключено',
-  'recognition.settings.allOff': 'Ако и трите са изключени, снимки не се разпознават.',
+  'recognition.settings.allOff': 'Ако всички са изключени, снимки не се разпознават.',
   'recognition.settings.limits': 'Лимити за месец',
   'recognition.settings.limitsHelp': 'Общо за всички. Остави полето празно, ако не искаш лимит; 0 спира всички снимки.',
   'recognition.settings.photoLimit': 'Снимки',
@@ -224,9 +262,9 @@ export const texts = {
   'recognition.more': 'Още: модели и лимити',
   'recognition.model.about': 'Моделът е програмата, която разглежда снимката. Не е нужно да променяш нищо тук.',
   'recognition.model.compare':
-    'По-евтиният стига за повечето касови бонове и отделни продукти. Ако при снимка на пълна количка липсват неща, избери модел, който е по-добър с колички.',
+    'По-евтиният стига за повечето касови бонове и отделни продукти. Ако при снимка на пълна количка или рафт липсват неща, избери модел, който е по-добър с тях.',
   'recognition.model.cheaper': 'по-евтин',
-  'recognition.model.carts': 'по-добър с колички',
+  'recognition.model.carts': 'по-добър с колички и рафтове',
   'recognition.model.dearest': 'най-скъп',
   'recognition.household.choices': 'Модел за всеки вид снимка',
   'recognition.household.notNeeded': 'Няма ключ. Тази услуга работи и без него.',

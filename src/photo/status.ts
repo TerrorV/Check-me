@@ -1,8 +1,7 @@
 // Whether photos of a household can be read, how many are left and why not, in words (PLAN.md D25).
 import type { Texts } from '../i18n/messages';
-import type { Capabilities, RecognitionAllowance, RecognitionSettings, RecognitionUsage } from '../inventory/client';
+import { recognitionModes, type Capabilities, type RecognitionAllowance, type RecognitionSettings, type RecognitionUsage } from '../inventory/client';
 import { canReadPhotos, hasItsKey } from './ownKey';
-import { photoModes } from './modes';
 
 /** How many of the included photos are left; null when nothing counts them. */
 export function describeLeft({ allowance }: Capabilities, { t }: Texts): string | null {
@@ -31,7 +30,7 @@ export function findObstacle(settings: RecognitionSettings, usage: RecognitionUs
     return 'noService';
   }
   if (!canReadPhotos(settings)) {
-    return settings.engines.some(hasItsKey) && photoModes.every((mode) => settings.modes[mode] === null) ? 'allOff' : 'noKey';
+    return settings.engines.some(hasItsKey) && recognitionModes.every((mode) => settings.modes[mode] === null) ? 'allOff' : 'noKey';
   }
   return usage !== null && isLimitReached(settings, usage) ? 'limit' : 'unknown';
 }

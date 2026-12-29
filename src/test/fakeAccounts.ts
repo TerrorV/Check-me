@@ -254,9 +254,9 @@ export class FakeGateway {
       return json(200, stock.map(toItem));
     }
     if (call === 'capabilities') {
-      const { recognition, allowance } = this.recognition.get(partyId)?.capabilities ?? { recognition: stock.length > 0, allowance: null };
+      const { recognition, modes, allowance } = this.recognition.get(partyId)?.capabilities ?? { recognition: stock.length > 0, modes: [], allowance: null };
       const recognitionAllowance = allowance === null ? {} : { recognitionAllowance: { plan: allowance.plan, unlimited: allowance.limit === null, ...allowance.limit } };
-      return json(200, { productLookup: false, recognition, ...recognitionAllowance });
+      return json(200, { productLookup: false, recognition, recognitionModes: modes, ...recognitionAllowance });
     }
     const found = stock.find(({ item }) => (id === 'by-barcode' ? item.name === this.barcodes.get(rest) : String(item.id) === id));
     if (id === undefined) {

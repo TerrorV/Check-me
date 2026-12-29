@@ -2,6 +2,7 @@
 // an account carries its ID in the name (deviceOwner.ts): the databases, and the keys in localStorage.
 import { brand } from '../brand';
 import { ownedName } from '../deviceOwner';
+import type { PhotoPurpose } from '../photo/modes';
 import { forgetLastListId } from '../routing/lastList';
 import { openLocalDb, type OutboxRecord } from '../store/localDb';
 import { openPicturesDb, type PictureRecord } from '../store/picturesDb';
@@ -23,8 +24,8 @@ const notCopiedKey = 'checkme.notCopied';
 const returnKey = 'checkme.signInReturn';
 /** An invitation that was opened and not answered yet; for this tab only, so that it outlives signing in and a reload. */
 const invitationKey = 'checkme.invitation';
-/** The list a photo is wanted for while something is missing for it; for this tab only, to go on after signing in. */
-const photoListKey = 'checkme.photoList';
+/** The photo that is wanted while something is missing for it; for this tab only, to go on after signing in. */
+const wantedPhotoKey = 'checkme.wantedPhoto';
 /** What the camera or the choice of files was opened for; for this tab only, to say after a reload that nothing came of it. */
 const awaitedPictureKey = 'checkme.awaitedPicture';
 
@@ -126,16 +127,24 @@ export function writeInvitation(token: string | null): void {
   write(session, invitationKey, token);
 }
 
-export function readPhotoList(): string | null {
-  const listId = readJson(session, photoListKey);
-  return typeof listId === 'string' ? listId : null;
+/** A photo for a list, and what it is for. */
+export interface WantedPhoto {
+  readonly listId: string;
+  readonly purpose: PhotoPurpose;
 }
 
-export function writePhotoList(listId: string | null): void {
-  write(session, photoListKey, listId);
+export function readWantedPhoto(): WantedPhoto | null {
+  const value = readJson(session, wantedPhotoKey);
+  return typeof value === 'object' && value !== null && 'listId' in value && typeof value.listId === 'string'
+    ? { listId: value.listId, purpose: 'purpose' in value && value.purpose === 'shelf' ? 'shelf' : 'bought' }
+    : null;
 }
 
-/** Of an item (`itemId`), or a photo of a receipt or a cart for the list (`mode`: which). */
+export function writeWantedPhoto(wanted: WantedPhoto | null): void {
+  write(session, wantedPhotoKey, wanted);
+}
+
+/** Of an item (`itemId`), or a photo for the list (`mode`: a receipt, a cart, a shelf and so on). */
 export interface AwaitedPicture {
   readonly listId: string;
   readonly itemId?: string;

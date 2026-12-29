@@ -254,7 +254,7 @@ for (const code of ['en', 'bg', 'es']) {
     await fits('owner');
     await claude.getByRole('button').first().click(); // replace the key
     await main.locator('button[aria-expanded]').last().click(); // more
-    await expect(main.getByRole('combobox')).toHaveCount(3);
+    await expect(main.getByRole('combobox')).toHaveCount(4);
     await fits('owner-key');
 
     await context.unroute(/\/inventory\/api\/recognition\//);

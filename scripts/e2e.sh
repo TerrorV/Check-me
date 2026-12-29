@@ -177,6 +177,7 @@ if [[ -n "$recognition_dir" ]]; then
     Recognition__Included__Modes__Item__Engine=fake Recognition__Included__Modes__Item__Model=fake \
     Recognition__Included__Modes__Receipt__Engine=fake Recognition__Included__Modes__Receipt__Model=fake \
     Recognition__Included__Modes__Cart__Engine=fake Recognition__Included__Modes__Cart__Model=fake \
+    Recognition__Included__Modes__Shelf__Engine=fake Recognition__Included__Modes__Shelf__Model=fake \
     Recognition__Included__Plans__free=2 Recognition__Included__Plans__unlimited=unlimited \
     Recognition__Included__DefaultPlan=free \
     Recognition__Included__Total__Photos=unlimited Recognition__Included__Total__Cost=unlimited \

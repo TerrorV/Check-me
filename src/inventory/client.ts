@@ -28,6 +28,7 @@ export type ReorderSuggestionStatus = Schemas['ReorderSuggestionStatus'];
 export type RecognitionMode = Schemas['RecognitionMode'];
 /** The kinds of photos that say what was bought; `shelf` finds things to buy. */
 export type PhotoMode = Exclude<RecognitionMode, 'shelf'>;
+export const recognitionModes: readonly RecognitionMode[] = ['item', 'receipt', 'cart', 'shelf'];
 /** Whose key photos are read with: the installation's, which it includes for households, or the household's own. */
 export type RecognitionKeyChoice = Schemas['RecognitionKeyChoice'];
 
@@ -115,6 +116,8 @@ export interface Shortfall {
 export interface Capabilities {
   readonly productLookup: boolean;
   readonly recognition: boolean;
+  /** The kinds of photos that can be recognised now; none from a server that does not say. */
+  readonly modes: readonly RecognitionMode[];
   /** Null when the household uses its own key, or the installation includes no photos (INV-098). */
   readonly allowance: RecognitionAllowance | null;
 }
@@ -153,14 +156,21 @@ export interface CandidateAnswer {
   /** The name's position among those sent. */
   readonly index: number;
   readonly answer: Schemas['CandidateAnswer'];
-  /** The position in `Recognition.items` of the product meant; null for a no. */
+  /** The position in `Recognition.items` of the product meant; null for a no, and for a shelf. */
   readonly item: number | null;
+  /** For a shelf only: what the photo shows there, such as brand and kind; null when the engine did not say. */
+  readonly seen?: string | null;
+  /** For a shelf only: one or more places where it is. There can be others. */
+  readonly boxes?: readonly PhotoBox[];
 }
+
+/** A place on a photo: its corners as fractions of the width and height of the photo as it is shown (INV-099). */
+export type PhotoBox = Readonly<Schemas['RecognitionBox']>;
 
 /** What a photo seems to show. */
 export interface Recognition {
   readonly items: readonly RecognizedItem[];
-  /** One for each name sent along; null when the server is too old to answer for them. */
+  /** One for each name sent along, for a shelf only those that were found; null when the server is too old to answer for them. */
   readonly answers: readonly CandidateAnswer[] | null;
 }
 
@@ -437,6 +447,10 @@ function toChoice(choice: Schemas['RecognitionModeEngine'] | null | undefined): 
   return engine === undefined || model === undefined ? null : { engine, model };
 }
 
+function toAnswer({ index, answer, item, seen, boxes }: Schemas['RecognitionCandidate']): CandidateAnswer {
+  return { index, answer, item: item ?? null, ...(boxes != null && { seen: text(seen) ?? null, boxes }) };
+}
+
 function toAllowance(allowance: Schemas['RecognitionAllowance'] | null | undefined): RecognitionAllowance | null {
   if (allowance == null) {
     return null;
@@ -702,6 +716,7 @@ export function createInventoryApi(
         (capabilities) => ({
           productLookup: capabilities.productLookup === true,
           recognition: capabilities.recognition === true,
+          modes: recognitionModes.filter((mode) => capabilities.recognitionModes?.includes(mode)),
           allowance: toAllowance(capabilities.recognitionAllowance),
         }),
       ),
@@ -718,7 +733,7 @@ export function createInventoryApi(
           }),
         (result) => ({
           items: (result.items ?? []).map(toRecognizedItem),
-          answers: result.candidates?.map(({ index, answer, item }) => ({ index, answer, item: item ?? null })) ?? null,
+          answers: result.candidates?.map(toAnswer) ?? null,
         }),
       ),
     recognitionAdmin: (adminKey) => {

@@ -7,14 +7,17 @@ import { useTexts } from '../i18n/context';
 import type { InventoryApi } from '../inventory/client';
 import type { InventorySettings } from '../inventory/settings';
 import { listHash } from '../routing/shareLink';
+import type { PhotoPurpose } from './modes';
 import { PhotoDialog } from './PhotoDialog';
 import { FindHousehold, HouseholdStep, SignInStep, UnknownAccount, type MissingHousehold } from './setup/AccountSteps';
 import { ConnectionStep, RecognitionStep } from './setup/RecognitionSteps';
 import { Waiting } from './setup/Step';
+import { ShelfDialog } from './ShelfDialog';
 
 interface PhotoTaskProps {
   /** The list the photo is for. */
   readonly listId: string;
+  readonly purpose: PhotoPurpose;
   /** The list on screen; undefined while another page is. */
   readonly openId: string | undefined;
   readonly account: AccountSession | undefined;
@@ -27,11 +30,11 @@ interface PhotoTaskProps {
 }
 
 /**
- * What the photo button of a list opens (PLAN.md D25). What is missing for a photo is said and done here, one step at a
+ * What a photo button of a list opens (PLAN.md D25). What is missing for a photo is said and done here, one step at a
  * time: signing in, a household, the settings of photo recognition; without accounts the address of the inventory instead
- * of the first two. Then the photo dialog opens, on the same list. Signing in leaves the page; `App` opens this again.
+ * of the first two. Then the dialog for the photo opens, on the same list. Signing in leaves the page; `App` opens this again.
  */
-export function PhotoTask({ listId, openId, account, inventory, inventoryApi, onReady, onClose }: PhotoTaskProps) {
+export function PhotoTask({ listId, purpose, openId, account, inventory, inventoryApi, onReady, onClose }: PhotoTaskProps) {
   const { t } = useTexts();
   const titleId = useId();
   const who = useAccountIfAny(account);
@@ -79,7 +82,8 @@ export function PhotoTask({ listId, openId, account, inventory, inventoryApi, on
       setWantsOwnKey(true);
       setRecognition(null);
     };
-    return <PhotoDialog inventory={recognition} onOwnKey={withAccounts && household?.role === 'owner' ? enterKey : undefined} onClose={onClose} />;
+    const ForPhoto = purpose === 'shelf' ? ShelfDialog : PhotoDialog;
+    return <ForPhoto inventory={recognition} onOwnKey={withAccounts && household?.role === 'owner' ? enterKey : undefined} onClose={onClose} />;
   }
   if (who !== null && who.invitation !== null) {
     return null; // it comes first: the household one joins may be the one the list goes into
@@ -109,6 +113,7 @@ export function PhotoTask({ listId, openId, account, inventory, inventoryApi, on
       <RecognitionStep
         key={household?.id ?? 'device'}
         inventory={inventory}
+        purpose={purpose}
         ofHousehold={account === undefined || household === null ? null : { account, household }}
         wantsOwnKey={wantsOwnKey}
         onReady={ready}
@@ -129,7 +134,7 @@ export function PhotoTask({ listId, openId, account, inventory, inventoryApi, on
       // On a phone the settings some steps show need the width.
       slotProps={{ paper: { sx: { mx: { xs: 2, sm: 4 }, width: { xs: 'calc(100% - 32px)', sm: 'calc(100% - 64px)' } } } }}
     >
-      <DialogTitle id={titleId}>{t('recognition.open')}</DialogTitle>
+      <DialogTitle id={titleId}>{t(purpose === 'shelf' ? 'recognition.shelf.open' : 'recognition.open')}</DialogTitle>
       {step()}
     </Dialog>
   );

@@ -1,24 +1,56 @@
-import type {
-  InventoryResult,
-  RecognitionAdmin,
-  RecognitionChoices,
-  RecognitionEngine,
-  RecognitionKeyChoice,
-  RecognitionSettings,
-  RecognitionTest,
+import {
+  recognitionModes,
+  type InventoryResult,
+  type RecognitionAdmin,
+  type RecognitionChoice,
+  type RecognitionChoices,
+  type RecognitionEngine,
+  type RecognitionKeyChoice,
+  type RecognitionSettings,
+  type RecognitionTest,
 } from '../inventory/client';
-import { photoModes } from './modes';
 
 export const hasItsKey = ({ needsKey, key }: RecognitionEngine): boolean => !needsKey || key !== null;
 
 /** Whether some kind of photo goes to a service that can be used with the household's own key. */
 export function canReadPhotos({ engines, modes }: Pick<RecognitionSettings, 'engines' | 'modes'>): boolean {
-  return photoModes.some((mode) => engines.some((engine) => engine.name === modes[mode]?.engine && hasItsKey(engine)));
+  return recognitionModes.some((mode) => engines.some((engine) => engine.name === modes[mode]?.engine && hasItsKey(engine)));
 }
 
 /** All that is chosen, to send it back with a change: what a PUT leaves out is off. */
 function choicesOf({ modes, monthlyPhotoLimit, monthlyCostLimit }: RecognitionSettings): RecognitionChoices {
   return { modes, monthlyPhotoLimit, monthlyCostLimit };
+}
+
+/**
+ * What to read photos of a shelf with: small packs far away are the hard part, and the installation recommends its first
+ * model for photos in general. In the trial on real shelves (RecognitionService REC-012) Sonnet found nearly everything and
+ * Haiku missed 1 in 20. Null for an engine without models.
+ */
+function chooseForShelf({ name, models }: RecognitionEngine): RecognitionChoice | null {
+  const model = models.find((x) => x.toLowerCase().includes('sonnet')) ?? models.at(0);
+  return model === undefined ? null : { engine: name, model };
+}
+
+/** Null for an engine without models. */
+function chooseForAll(engine: RecognitionEngine): RecognitionChoices['modes'] | null {
+  const model = engine.models.at(0);
+  if (model === undefined) {
+    return null;
+  }
+  const choice = { engine: engine.name, model };
+  return { item: choice, receipt: choice, cart: choice, shelf: chooseForShelf(engine) };
+}
+
+/** A choice for photos of a shelf with a service that can be used now, that for carts first; null when there is none. */
+export function suggestForShelf({ engines, modes }: RecognitionSettings): RecognitionChoice | null {
+  const usable = engines.filter(hasItsKey);
+  const engine = usable.find(({ name }) => name === modes.cart?.engine) ?? usable.at(0);
+  return engine === undefined ? null : chooseForShelf(engine);
+}
+
+export function switchShelfOn(admin: RecognitionAdmin, settings: RecognitionSettings, shelf: RecognitionChoice): Promise<InventoryResult<void>> {
+  return admin.saveChoices({ ...choicesOf(settings), modes: { ...settings.modes, shelf } });
 }
 
 /** From the next photo on; the household's own key and choices are kept for later. */
@@ -36,15 +68,14 @@ export async function tryKey(admin: RecognitionAdmin, settings: RecognitionSetti
     return tested;
   }
   const engines = settings.engines.map((x) => (x.name === engine ? { ...x, needsKey: false } : x));
-  const model = engines.find((x) => x.name === engine)?.models[0];
-  const readsNone = model !== undefined && !canReadPhotos({ engines, modes: settings.modes });
-  if (!readsNone && settings.usesKey !== 'included') {
+  const tried = engines.find((x) => x.name === engine);
+  const modes = tried === undefined || canReadPhotos({ engines, modes: settings.modes }) ? null : chooseForAll(tried);
+  if (modes === null && settings.usesKey !== 'included') {
     return tested;
   }
-  const choice = readsNone ? { engine, model } : null;
   const saved = await admin.saveChoices({
     ...choicesOf(settings),
-    ...(choice !== null && { modes: { ...settings.modes, item: choice, receipt: choice, cart: choice } }),
+    ...(modes !== null && { modes }),
     ...(settings.usesKey !== undefined && { usesKey: 'own' as const }),
   });
   return saved.ok ? tested : saved;

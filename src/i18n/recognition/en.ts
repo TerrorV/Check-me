@@ -3,6 +3,37 @@ export const texts = {
   'recognition.open': 'Scan a receipt or cart',
   'recognition.close': 'Close',
 
+  // Finding things of the list on a photo of a shelf (ShelfDialog). The marks are never said to be all there are.
+  'recognition.shelf.open': 'Find on the shelf',
+  'recognition.shelf.hint': 'Take a photo of the shelf. What it shows of your list gets a mark. Go close enough to tell the packs apart.',
+  'recognition.shelf.privacy':
+    'The photo and the names on your list go to the server and to the service that reads photos for it. The photo is not kept there, and this device forgets it when you close this. You tick things off yourself.',
+  'recognition.shelf.looking': {
+    one: 'Looking for {count} product on the shelf… This takes about 10 seconds.',
+    other: 'Looking for {count} products on the shelf… This takes about 10 seconds.',
+  },
+  'recognition.shelf.photo': 'Photo of the shelf',
+  'recognition.shelf.larger': 'Make the photo larger',
+  'recognition.shelf.smaller': 'Make the photo smaller',
+  'recognition.shelf.found': {
+    one: '{count} product from your list is marked.',
+    other: '{count} products from your list are marked.',
+  },
+  'recognition.shelf.maybeMore': 'There may be more in places without a mark.',
+  'recognition.shelf.list': 'Seen on the photo',
+  'recognition.shelf.show': 'Show {name} on the photo, number {number}',
+  'recognition.shelf.marks': { one: '{count} mark on the photo', other: '{count} marks on the photo' },
+  'recognition.shelf.mark': 'Number {number}: {name}',
+  'recognition.shelf.mark.place': 'mark {place} of {count}',
+  'recognition.shelf.mark.unsure': 'not sure',
+  'recognition.shelf.mark.ticked': 'ticked off',
+  'recognition.shelf.notSeen': 'Not seen here: {names}.',
+  'recognition.shelf.others': { one: '{count} more', other: '{count} more' },
+  'recognition.shelf.nothing': 'Nothing from your list was seen on this photo. Take another one, closer or of the next shelf.',
+  'recognition.shelf.nothingLeft': 'Nothing is left to get on this list, so there is nothing to look for.',
+  'recognition.shelf.another': 'Another photo',
+  'recognition.shelf.discard': 'You would have to take it again. What you have ticked off stays ticked off.',
+
   // What is still missing before the first photo, one step at a time (PhotoTask).
   'recognition.setup.wait': 'One moment…',
   'recognition.setup.signIn': 'Photos are read for a household, so sign in first. Afterwards you come back to this list.',
@@ -20,6 +51,13 @@ export const texts = {
   'recognition.setup.check':
     'Photo recognition does not work yet. Check that there is a key, that receipts and carts are switched on, and that no limit of this month is reached.',
   'recognition.setup.ask': 'Ask {names}.',
+  'recognition.setup.shelf': 'Finding products on a shelf is not switched on yet.',
+  'recognition.setup.shelf.model':
+    'Photos of a shelf will be read by the model {model}. Such a photo can cost more than one of a receipt. You can choose another model in the settings.',
+  'recognition.setup.shelf.on': 'Switch on',
+  'recognition.setup.shelf.notIncluded': 'Finding products on a shelf is not part of what is included here.',
+  'recognition.setup.shelf.admin':
+    'Finding products on a shelf is not set up here. Whoever runs the server can choose a model for it, with the admin key.',
   'recognition.setup.connect': 'Photos are read by the server that keeps your inventory. This device does not know yet how to reach it.',
   'recognition.setup.connection': 'Address and key',
   'recognition.setup.admin':
@@ -29,6 +67,7 @@ export const texts = {
   'recognition.mode.item': 'Single item',
   'recognition.mode.receipt': 'Receipt',
   'recognition.mode.cart': 'Cart',
+  'recognition.mode.shelf': 'Shelf',
   'recognition.hint.item': 'One product, as large as possible in the photo.',
   'recognition.hint.receipt': 'The whole receipt, flat and sharp enough to read.',
   'recognition.hint.cart': 'Several products, in a cart, in a bag or on a table. Hidden ones are missed.',
@@ -154,7 +193,7 @@ export const texts = {
 
   'recognition.settings.choices': 'Engine for each kind of photo',
   'recognition.settings.off': 'Off',
-  'recognition.settings.allOff': 'With all three off, no photo is recognized.',
+  'recognition.settings.allOff': 'With all of them off, no photo is recognized.',
   'recognition.settings.limits': 'Limits per month',
   'recognition.settings.limitsHelp': 'For everybody together. Leave a field empty for no limit; 0 stops every photo.',
   'recognition.settings.photoLimit': 'Photos',
@@ -224,9 +263,9 @@ export const texts = {
   'recognition.more': 'More: models and limits',
   'recognition.model.about': 'The model is the program that looks at the photo. You need not change anything here.',
   'recognition.model.compare':
-    'A cheaper one is enough for most receipts and single items. If things are missing from photos of a full cart, choose one that is better with carts.',
+    'A cheaper one is enough for most receipts and single items. If things are missing from photos of a full cart or a shelf, choose one that is better with those.',
   'recognition.model.cheaper': 'cheaper',
-  'recognition.model.carts': 'better with carts',
+  'recognition.model.carts': 'better with carts and shelves',
   'recognition.model.dearest': 'most expensive',
   'recognition.household.choices': 'Model for each kind of photo',
   'recognition.household.notNeeded': 'No key. This service works without one.',

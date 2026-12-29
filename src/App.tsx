@@ -21,7 +21,7 @@ import { ClosedList } from './account/ClosedList';
 import { CopyListsDialog } from './account/CopyListsDialog';
 import { DeviceLists } from './account/DeviceLists';
 import { DocumentsScreen } from './account/DocumentsScreen';
-import { readAwaitedPicture, readPhotoList, writeAwaitedPicture, writePhotoList } from './account/deviceStorage';
+import { readAwaitedPicture, readWantedPhoto, writeAwaitedPicture, writeWantedPhoto, type WantedPhoto } from './account/deviceStorage';
 import { describeAccountFailure } from './account/failures';
 import { HouseholdSection } from './account/HouseholdSection';
 import { JoinDialog } from './account/JoinDialog';
@@ -182,46 +182,46 @@ function useInventory(makeApi: MakeInventoryApi, account: AccountSession | null,
   }, [makeApi, hasAccount, ofHousehold]);
 }
 
-/** The list a photo is wanted for, from the tap on its photo button until the photo dialog is closed. */
-interface PhotoList {
-  readonly id: string | null;
-  readonly ask: (listId: string) => void;
+/** The photo that is wanted, from the tap on a photo button of a list until the photo dialog is closed. */
+interface PhotoWish {
+  readonly wanted: WantedPhoto | null;
+  readonly ask: (wanted: WantedPhoto) => void;
   /** The photo dialog is open: a reload of the page does not open it again. */
   readonly ready: () => void;
   readonly close: () => void;
 }
 
-/** The list of `readPhotoList`, or the one a photo was being taken for when the page was loaded again. */
-function interruptedPhotoList(): string | null {
+/** That of `readWantedPhoto`, or the one that was being taken when the page was loaded again. */
+function interruptedPhoto(): WantedPhoto | null {
   const awaited = readAwaitedPicture();
-  return readPhotoList() ?? (awaited?.mode === undefined ? null : awaited.listId);
+  return readWantedPhoto() ?? (awaited?.mode === undefined ? null : { listId: awaited.listId, purpose: awaited.mode === 'shelf' ? 'shelf' : 'bought' });
 }
 
-/** Signing in leaves the page, so the list is kept until then: whoever comes back goes on where they were. */
-function usePhotoList(): PhotoList {
-  const [id, setId] = useState(__FEATURE_RECOGNITION__ ? interruptedPhotoList : null);
+/** Signing in leaves the page, so the wish is kept until then: whoever comes back goes on where they were. */
+function usePhotoWish(): PhotoWish {
+  const [wanted, setWanted] = useState(__FEATURE_RECOGNITION__ ? interruptedPhoto : null);
   const actions = useMemo(() => {
-    const set = (listId: string | null): void => {
-      writePhotoList(listId);
-      setId(listId);
+    const set = (next: WantedPhoto | null): void => {
+      writeWantedPhoto(next);
+      setWanted(next);
     };
     return {
       ask: set,
-      ready: () => writePhotoList(null),
+      ready: () => writeWantedPhoto(null),
       close: () => {
         writeAwaitedPicture(null);
         set(null);
       },
     };
   }, []);
-  return { id, ...actions };
+  return { wanted, ...actions };
 }
 
 interface ShellProps {
   readonly inventoryApi: MakeInventoryApi;
   readonly stores: SyncedStores | undefined;
   readonly account: AccountSession | undefined;
-  readonly photo: PhotoList;
+  readonly photo: PhotoWish;
 }
 
 function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
@@ -345,13 +345,13 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
     window.location.hash = listHash(id);
   };
 
-  const isElsewhere = showsInventoryPage || storesPage !== null || showsHousehold || (closed !== null && listId === photo.id);
-  const { id: photoListId, close: closePhoto } = photo;
+  const { wanted: wantedPhoto, close: closePhoto } = photo;
+  const isElsewhere = showsInventoryPage || storesPage !== null || showsHousehold || (closed !== null && listId === wantedPhoto?.listId);
   useEffect(() => {
-    if (photoListId !== null && isElsewhere) {
+    if (wantedPhoto !== null && isElsewhere) {
       closePhoto();
     }
-  }, [photoListId, isElsewhere, closePhoto]);
+  }, [wantedPhoto, isElsewhere, closePhoto]);
 
   const openInstead = (kind: 'list' | 'store', target: string): void => {
     setOpenDialog(false);
@@ -471,7 +471,7 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
         ) : (
           <Fragment key={list.id}>
             {account !== undefined && <ListHeading account={account} list={list} onOpenList={() => setOpenDialog(true)} />}
-            <ListScreen list={list} inventory={listInventory} stores={stores} onPhoto={() => photo.ask(list.id)} />
+            <ListScreen list={list} inventory={listInventory} stores={stores} onPhoto={(purpose) => photo.ask({ listId: list.id, purpose })} />
           </Fragment>
         )}
       </Container>
@@ -487,10 +487,11 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
           <HelpLink />
         </Box>
       )}
-      {PhotoTask !== null && photo.id !== null && !isElsewhere && (
+      {PhotoTask !== null && wantedPhoto !== null && !isElsewhere && (
         <Suspense fallback={null}>
           <PhotoTask
-            listId={photo.id}
+            listId={wantedPhoto.listId}
+            purpose={wantedPhoto.purpose}
             openId={showsDocuments ? undefined : listId}
             account={account}
             inventory={listInventory}
@@ -578,7 +579,7 @@ const defaultInventoryApi: MakeInventoryApi = (connection) => {
 };
 
 export default function App({ store, updates, inventoryApi = defaultInventoryApi, stores, account }: AppProps) {
-  const photo = usePhotoList();
+  const photo = usePhotoWish();
   return (
     <LanguageProvider>
       <BrandTheme>
@@ -587,7 +588,7 @@ export default function App({ store, updates, inventoryApi = defaultInventoryApi
           <Shell inventoryApi={inventoryApi} stores={stores} account={account} photo={photo} />
           {account !== undefined && <JoinDialog account={account} />}
           {/* After the photo: it takes its own list to a household, if that is needed. */}
-          {account !== undefined && photo.id === null && <CopyListsDialog account={account} />}
+          {account !== undefined && photo.wanted === null && <CopyListsDialog account={account} />}
           {updates !== undefined && <UpdatePrompt updates={updates} />}
         </ListStoreProvider>
       </BrandTheme>

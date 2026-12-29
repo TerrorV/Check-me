@@ -1,0 +1,304 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
+import List from '@mui/material/List';
+import ListItemButton from '@mui/material/ListItemButton';
+import ListItemText from '@mui/material/ListItemText';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import { useTheme } from '@mui/material/styles';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import CheckBoxOutlineBlankRounded from '@mui/icons-material/CheckBoxOutlineBlankRounded';
+import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded';
+import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
+import { readAwaitedPicture } from '../account/deviceStorage';
+import { useTexts } from '../i18n/context';
+import type { Texts } from '../i18n/messages';
+import { ProblemAlert } from '../inventory/ProblemAlert';
+import { useBackCloses } from '../navigation/useBackCloses';
+import { formatAmount } from '../screens/amount';
+import { ConfirmDialog } from '../screens/ConfirmDialog';
+import { sameName } from '../store/applyOp';
+import { useListStore, useOpenList } from '../store/StoreContext';
+import type { Item } from '../store/types';
+import type { PhotoDialogProps } from './PhotoDialog';
+import { numberText, toFinds, type MarkedPlace, type ShelfFind } from './shelf';
+import { ShelfPhoto } from './ShelfPhoto';
+import { Busy, PhotoButtons, PhotoFields } from './TakePhoto';
+import { maxCandidates, usePhotoReader } from './usePhotoReader';
+
+/** What was not found is said in one short line: more names than this are only counted. */
+const maxNotSeen = 3;
+
+function describeNotSeen(items: readonly Item[], { t, formatList }: Texts): string {
+  const names = items.map((item) => item.name);
+  const shown = names.length > maxNotSeen + 1 ? names.slice(0, maxNotSeen) : names;
+  const rest = names.length - shown.length;
+  return t('recognition.shelf.notSeen', { names: formatList(rest === 0 ? shown : [...shown, t('recognition.shelf.others', { count: rest })]) });
+}
+
+interface FindRowProps {
+  readonly find: ShelfFind;
+  /** As it is on the list now; undefined when it was removed. */
+  readonly item: Item | undefined;
+  readonly isSelected: boolean;
+  readonly onToggle: (item: Item) => void;
+  readonly onShow: () => void;
+}
+
+/** A found item: the box ticks it off on the list, its name shows where it is. */
+function FindRow({ find, item, isSelected, onToggle, onShow }: FindRowProps) {
+  const texts = useTexts();
+  const { t } = texts;
+  const notesId = useId();
+  const row = useRef<HTMLLIElement>(null);
+  const name = item?.name ?? find.name;
+  const amount = item === undefined ? null : formatAmount(item, texts);
+  const isDone = item?.state === 'done';
+  const notes = [
+    ...(find.isSure ? [] : [t('recognition.unsure')]),
+    ...(find.seen === null || sameName(find.seen, name) ? [] : [t('recognition.seen', { seen: find.seen })]),
+    ...(find.boxes.length > 1 ? [t('recognition.shelf.marks', { count: find.boxes.length })] : []),
+    ...(item === undefined ? [t('recognition.notOnList')] : []),
+  ];
+  useEffect(() => {
+    if (isSelected) {
+      row.current?.scrollIntoView?.({ block: 'nearest' }); // it may have been tapped on the photo
+    }
+  }, [isSelected]);
+  return (
+    <Box ref={row} component="li" sx={{ display: 'flex', alignItems: 'center' }}>
+      <IconButton
+        role="checkbox"
+        aria-checked={isDone}
+        aria-label={name}
+        aria-describedby={notesId}
+        disabled={item === undefined}
+        onClick={() => item !== undefined && onToggle(item)}
+        sx={{ p: 1.5 }}
+      >
+        {isDone ? <CheckBoxRounded color="primary" /> : <CheckBoxOutlineBlankRounded />}
+      </IconButton>
+      <ListItemButton
+        selected={isSelected}
+        aria-label={t('recognition.shelf.show', { number: find.number, name })}
+        aria-describedby={notesId}
+        aria-pressed={isSelected}
+        onClick={onShow}
+        sx={{ pl: 0.5, pr: 1, gap: 1.5 }}
+      >
+        <Box
+          component="span"
+          sx={{ flexShrink: 0, minWidth: 28, px: 0.5, borderRadius: '6px', backgroundColor: '#000', color: '#fff', border: '1px solid #fff', fontWeight: 700, textAlign: 'center' }}
+        >
+          {numberText(find)}
+        </Box>
+        <ListItemText
+          primary={amount === null ? name : `${name} · ${amount}`}
+          secondary={
+            <Box id={notesId} component="span">
+              {notes.map((note) => (
+                <Box key={note} component="span" sx={{ display: 'block' }}>
+                  {note}
+                </Box>
+              ))}
+            </Box>
+          }
+          sx={{ overflowWrap: 'anywhere' }}
+          slotProps={{ primary: isDone ? { sx: { textDecoration: 'line-through', color: 'text.secondary' } } : undefined }}
+        />
+      </ListItemButton>
+    </Box>
+  );
+}
+
+/** What the last photo shows. */
+interface Shown {
+  readonly url: string;
+  readonly finds: readonly ShelfFind[];
+  readonly asked: readonly Item[];
+}
+
+/**
+ * Finds what is still to get on a photo of a shelf (PLAN.md D27): every place that was found has a numbered mark. It ticks
+ * nothing by itself; the user does, when a thing is in the cart. The photo is in memory while the dialog is open.
+ */
+export function ShelfDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) {
+  const store = useListStore();
+  const texts = useTexts();
+  const { t } = texts;
+  const titleId = useId();
+  const isPhone = useMediaQuery(useTheme().breakpoints.down('sm'));
+  const items = useOpenList()?.items ?? [];
+  const outstanding = items.filter((item) => item.state === 'outstanding');
+  const [isLost] = useState(() => readAwaitedPicture()?.mode === 'shelf');
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [selected, setSelected] = useState<MarkedPlace | null>(null);
+  /** The dialog was to close with something found that is not ticked yet. */
+  const [asking, setAsking] = useState(false);
+  const camera = useRef<HTMLInputElement>(null);
+  const files = useRef<HTMLInputElement>(null);
+
+  const photoUrl = useRef<string | null>(null);
+  const forgetPhoto = useCallback((): void => {
+    if (photoUrl.current !== null) {
+      URL.revokeObjectURL(photoUrl.current);
+      photoUrl.current = null;
+    }
+  }, []);
+  useEffect(() => forgetPhoto, [forgetPhoto]);
+
+  const reader = usePhotoReader({
+    inventory,
+    mode: 'shelf',
+    isLost,
+    canEnterKey: onOwnKey !== undefined,
+    onRead: ({ photo, recognition, asked }) => {
+      forgetPhoto();
+      photoUrl.current = URL.createObjectURL(photo);
+      setShown({ url: photoUrl.current, finds: toFinds(recognition, asked), asked });
+      setSelected(null);
+    },
+  });
+  const { step } = reader;
+
+  const result = step.kind === 'read' ? shown : null;
+  const finds = result?.finds ?? [];
+  const itemOf = ({ itemId }: ShelfFind): Item | undefined => items.find((item) => item.id === itemId);
+  const notSeen = (result?.asked ?? []).flatMap(({ id }) =>
+    finds.some((find) => find.itemId === id) ? [] : (outstanding.find((item) => item.id === id) ?? []),
+  );
+  const isChoosing = step.kind === 'choose' || (step.kind === 'read' && finds.length === 0);
+  const isNothingLeft = outstanding.length === 0;
+
+  const mayLose = step.kind === 'busy' || (step.kind === 'choose' && step.again === true) || finds.some((find) => itemOf(find)?.state === 'outstanding');
+  /** For Escape or Back, which is easily made by mistake when a large photo is moved. */
+  const mayClose = (): boolean => {
+    if (asking || mayLose) {
+      setAsking(!asking);
+      return false;
+    }
+    return true;
+  };
+  const close = useBackCloses(mayClose, onClose);
+
+  /** With several marks a second tap on the name goes on to the next one. */
+  const showNext = ({ number, boxes }: ShelfFind): void =>
+    setSelected((now) => ({ number, place: now?.number === number ? (now.place + 1) % boxes.length : 0 }));
+
+  return (
+    <Dialog
+      open
+      onClose={(_, reason) => {
+        // A tap beside the dialog happens by mistake: with a photo at hand it does nothing.
+        if ((reason !== 'backdropClick' || isChoosing) && mayClose()) {
+          close(onClose);
+        }
+      }}
+      fullWidth
+      fullScreen={isPhone && finds.length > 0}
+      maxWidth="sm"
+      aria-labelledby={titleId}
+    >
+      <DialogTitle id={titleId} sx={finds.length > 0 ? { py: 1 } : undefined}>
+        {t('recognition.shelf.open')}
+      </DialogTitle>
+      {/* In every step, so that a screen reader says what changes. */}
+      <Box aria-live="polite" sx={{ flexShrink: 0, px: 3 }}>
+        {step.kind === 'busy' && (
+          <Busy
+            text={
+              step.doing === 'shrinking'
+                ? t('recognition.shrinking')
+                : t('recognition.shelf.looking', { count: Math.min(outstanding.length, maxCandidates) })
+            }
+          />
+        )}
+        {finds.length > 0 && <Typography sx={{ pb: 1 }}>{t('recognition.shelf.found', { count: finds.length })}</Typography>}
+      </Box>
+      {result !== null && finds.length > 0 ? (
+        <Box
+          sx={{
+            ...{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 },
+            // No room for a photo that stays while the names are scrolled, such as on a phone held sideways.
+            '@media (max-height: 559px)': { display: 'block', overflowY: 'auto' },
+          }}
+        >
+          <ShelfPhoto
+            url={result.url}
+            finds={finds}
+            nameOf={(find) => itemOf(find)?.name ?? find.name}
+            isTicked={(find) => itemOf(find)?.state === 'done'}
+            selected={selected}
+            onSelect={setSelected}
+          >
+            <Typography variant="body2" color="text.secondary">
+              {t('recognition.shelf.maybeMore')}
+            </Typography>
+          </ShelfPhoto>
+          <Box sx={{ overflowY: 'auto', minHeight: 0, px: { xs: 0, sm: 2 }, '@media (max-height: 559px)': { overflowY: 'visible' } }}>
+            <List disablePadding aria-label={t('recognition.shelf.list')}>
+              {finds.map((find) => (
+                <FindRow
+                  key={find.number}
+                  find={find}
+                  item={itemOf(find)}
+                  isSelected={find.number === selected?.number}
+                  onToggle={(item) => void store.setState(item.id, item.state === 'done' ? 'outstanding' : 'done')}
+                  onShow={() => showNext(find)}
+                />
+              ))}
+            </List>
+            <Stack spacing={1} sx={{ px: { xs: 3, sm: 1 }, py: 1 }}>
+              {notSeen.length > 0 && <Typography sx={{ overflowWrap: 'anywhere' }}>{describeNotSeen(notSeen, texts)}</Typography>}
+              {isNothingLeft && <Alert severity="success">{t('list.empty')}</Alert>}
+            </Stack>
+          </Box>
+        </Box>
+      ) : (
+        isChoosing && (
+          <DialogContent>
+            <Stack spacing={2}>
+              {step.kind === 'choose' && step.error !== undefined && <ProblemAlert problem={step.error} />}
+              {isNothingLeft ? (
+                <Alert severity="info">{t('recognition.shelf.nothingLeft')}</Alert>
+              ) : (
+                <>
+                  {result !== null && <Alert severity="info">{t('recognition.shelf.nothing')}</Alert>}
+                  <Typography>{t('recognition.shelf.hint')}</Typography>
+                  <PhotoButtons reader={reader} camera={camera} files={files} onOwnKey={onOwnKey && (() => close(onOwnKey))} />
+                  <DialogContentText variant="body2">{t('recognition.shelf.privacy')}</DialogContentText>
+                </>
+              )}
+            </Stack>
+          </DialogContent>
+        )
+      )}
+      <PhotoFields reader={reader} camera={camera} files={files} />
+      <DialogActions>
+        <Button onClick={() => close(onClose)}>{t(step.kind === 'busy' ? 'common.cancel' : 'recognition.close')}</Button>
+        {finds.length > 0 && !isNothingLeft && (
+          <Button variant="contained" startIcon={<PhotoCameraRounded />} onClick={() => reader.open(camera)}>
+            {t('recognition.shelf.another')}
+          </Button>
+        )}
+      </DialogActions>
+      {asking && (
+        <ConfirmDialog
+          title={t('recognition.discard.title')}
+          lines={[t('recognition.shelf.discard')]}
+          confirmLabel={t('recognition.discard')}
+          onConfirm={() => close(onClose)}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </Dialog>
+  );
+}

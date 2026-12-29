@@ -299,7 +299,7 @@ describe('an owner with a key of their own', () => {
     await user.click(await button('Save and check'));
     expect(await screen.findByText(works)).toBeInTheDocument();
     const small = { engine: 'claude', model: 'claude-small' };
-    expect(service.settings.modes).toEqual({ item: small, receipt: small, cart: small, shelf: null });
+    expect(service.settings.modes).toEqual({ item: small, receipt: small, cart: small, shelf: small });
   });
 
   it('keeps what they have switched off, also when they test the key', async () => {
@@ -319,7 +319,7 @@ describe('an owner with a key of their own', () => {
     expect(within(screen.getByRole('combobox', { name: 'Cart' })).getAllByRole('option').map((x) => x.textContent)).toEqual([
       'Off',
       'claude-haiku-5-5 (cheaper)',
-      'claude-sonnet-5-6 (better with carts)',
+      'claude-sonnet-5-6 (better with carts and shelves)',
       'claude-opus-5-6 (most expensive)',
       'claude-new',
     ]);

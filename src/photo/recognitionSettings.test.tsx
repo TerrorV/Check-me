@@ -351,6 +351,7 @@ describe('engines for the kinds of photos, and limits', () => {
     known.settings = { ...known.settings, modes: { ...known.settings.modes, shelf: { engine: 'claude', model: 'claude-large' } } };
     const { user, service } = await openSettings(known);
     expect(select('Single item')).toHaveDisplayValue('claude: claude-small');
+    expect(select('Shelf')).toHaveDisplayValue('claude: claude-large');
     expect(within(select('Cart')).getAllByRole('option').map((x) => x.textContent)).toEqual([
       'Off',
       'claude: claude-small',
@@ -371,7 +372,6 @@ describe('engines for the kinds of photos, and limits', () => {
           item: { engine: 'claude', model: 'claude-small' },
           receipt: { engine: 'local', model: 'local-large' },
           cart: null,
-          // Not shown here, but a PUT without it would switch it off.
           shelf: { engine: 'claude', model: 'claude-large' },
         },
         monthlyPhotoLimit: 250,
@@ -406,12 +406,14 @@ describe('engines for the kinds of photos, and limits', () => {
   });
 
   it('say what it means to switch everything off', async () => {
-    const { user } = await openSettings(two());
-    expect(screen.queryByText('With all three off, no photo is recognized.')).not.toBeInTheDocument();
-    for (const name of ['Single item', 'Receipt', 'Cart']) {
+    const known = two();
+    known.settings = { ...known.settings, modes: { ...known.settings.modes, shelf: { engine: 'claude', model: 'claude-large' } } };
+    const { user } = await openSettings(known);
+    for (const name of ['Single item', 'Receipt', 'Cart', 'Shelf']) {
+      expect(screen.queryByText('With all of them off, no photo is recognized.')).not.toBeInTheDocument();
       await user.selectOptions(select(name), 'Off');
     }
-    expect(screen.getByText('With all three off, no photo is recognized.')).toBeInTheDocument();
+    expect(screen.getByText('With all of them off, no photo is recognized.')).toBeInTheDocument();
   });
 
   it('keep what was chosen when saving fails, and when a key is saved meanwhile', async () => {

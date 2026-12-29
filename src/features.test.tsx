@@ -48,6 +48,7 @@ describe('feature switches', () => {
   it('with everything on, shows the inventory, stores, scan and photo buttons', async () => {
     await renderApp({});
     expect(await screen.findByRole('button', { name: 'Scan a receipt or cart' })).toBeInTheDocument();
+    expect(button('Find on the shelf')).toBeInTheDocument();
     expect(places()).toEqual(['Lists', 'Inventory', 'Stores']);
     expect(button('Barcode')).toBeInTheDocument();
   });
@@ -58,6 +59,7 @@ describe('feature switches', () => {
     expect(places()).toEqual([]);
     expect(button('Barcode')).not.toBeInTheDocument();
     expect(button('Scan a receipt or cart')).not.toBeInTheDocument();
+    expect(button('Find on the shelf')).not.toBeInTheDocument();
     expect(button('Open list')).toBeInTheDocument();
     expect(inventoryApi).not.toHaveBeenCalled();
   });
@@ -101,6 +103,7 @@ describe('feature switches', () => {
   it('switches recognition off without asking InventoryService', async () => {
     const { inventoryApi } = await renderApp({ recognition: false });
     expect(button('Scan a receipt or cart')).not.toBeInTheDocument();
+    expect(button('Find on the shelf')).not.toBeInTheDocument();
     expect(button('Barcode')).toBeInTheDocument();
     expect(inventoryApi).not.toHaveBeenCalled();
   });

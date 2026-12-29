@@ -128,6 +128,8 @@ export class FakeInventoryApi implements InventoryApi {
   inPhoto: readonly RecognizedItem[];
   /** What every photo answers for these names, with the position in `inPhoto`; others get a no. Null: a server without answers. */
   answers: Answers | null = null;
+  /** Where the photo of a shelf shows these names; others are not on it. */
+  onShelf: Readonly<Record<string, Pick<CandidateAnswer, 'answer' | 'seen' | 'boxes'>>> = {};
   /** Every recognize call, answered or not. */
   readonly recognitions: { photo: Blob; mode: RecognitionMode; candidates: readonly string[]; signal?: AbortSignal }[] = [];
   locations: StockLocation[];
@@ -180,7 +182,7 @@ export class FakeInventoryApi implements InventoryApi {
     this.entries = init.entries ?? [];
     this.items = init.items ?? [];
     this.barcodes = init.barcodes ?? {};
-    this.capabilities = { productLookup: false, recognition: false, allowance: null, ...init.capabilities };
+    this.capabilities = { productLookup: false, recognition: false, modes: [], allowance: null, ...init.capabilities };
     this.products = init.products ?? {};
     this.recognition = init.recognition;
     this.inPhoto = init.inPhoto ?? [];
@@ -282,7 +284,13 @@ export class FakeInventoryApi implements InventoryApi {
     signal?: AbortSignal,
   ): Promise<InventoryResult<Recognition>> {
     this.recognitions.push({ photo, mode, candidates, signal });
-    return this.injected('recognize') ?? { ok: true, value: { items: [...this.inPhoto], answers: this.answersFor(candidates) } };
+    const value =
+      mode === 'shelf' ? { items: [], answers: this.foundOnShelf(candidates) } : { items: [...this.inPhoto], answers: this.answersFor(candidates) };
+    return this.injected('recognize') ?? { ok: true, value };
+  }
+
+  private foundOnShelf(candidates: readonly string[]): CandidateAnswer[] {
+    return candidates.flatMap((name, index) => (name in this.onShelf ? [{ index, item: null, ...this.onShelf[name] }] : []));
   }
 
   private answersFor(candidates: readonly string[]): CandidateAnswer[] | null {

@@ -184,10 +184,38 @@ describe('InventoryService client', () => {
     [{ plan: 'unlimited', unlimited: true }, { plan: 'unlimited', limit: null }],
   ])('reads what the plan of a household includes (%#)', async (recognitionAllowance, allowance) => {
     const { api } = recording(() => json(200, { productLookup: false, recognition: true, recognitionAllowance }));
-    expect(await api.getCapabilities()).toEqual({ ok: true, value: { productLookup: false, recognition: true, allowance } });
+    expect(await api.getCapabilities()).toEqual({ ok: true, value: { productLookup: false, recognition: true, modes: [], allowance } });
   });
 
-  it('reads and changes whose key is used, and sends back the mode it does not show', async () => {
+  it('reads which kinds of photos can be recognised, and passes over one it does not know', async () => {
+    const { api } = recording(() => json(200, { productLookup: false, recognition: true, recognitionModes: ['shelf', 'fridge', 'receipt'] }));
+    expect(await api.getCapabilities()).toMatchObject({ value: { modes: ['receipt', 'shelf'] } });
+  });
+
+  it('reads where the photo of a shelf shows what was asked for', async () => {
+    const boxes = [{ x1: 0.1, y1: 0.2, x2: 0.3, y2: 0.4 }];
+    // Node's Request takes no FormData of jsdom; what is sent has a test above.
+    const post = vi.spyOn(globalThis, 'Request').mockImplementation(function (url: RequestInfo | URL, init?: RequestInit) {
+      return new RealRequest(url, { method: init?.method, headers: init?.headers });
+    } as never);
+    const { api } = recording(() =>
+      json(200, { items: [], candidates: [{ index: 1, answer: 'yes', seen: 'Milka Oreo', boxes }, { index: 3, answer: 'unsure', boxes }] }),
+    );
+    const result = await api.recognize(new Blob(['photo'], { type: 'image/jpeg' }), 'shelf', ['a', 'b', 'c', 'd']);
+    post.mockRestore();
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        items: [],
+        answers: [
+          { index: 1, answer: 'yes', item: null, seen: 'Milka Oreo', boxes },
+          { index: 3, answer: 'unsure', item: null, seen: null, boxes },
+        ],
+      },
+    });
+  });
+
+  it('reads and changes whose key is used, and sends back every mode', async () => {
     const small = { engine: 'claude', model: 'small' };
     const { requests, api } = recording((request) =>
       request.method === 'PUT' ? new Response(null, { status: 204 }) : json(200, { engines: [], modes: { shelf: small }, usesKey: 'included' }),

@@ -1,18 +1,20 @@
 // In-memory RecognitionService as InventoryService passes it on (INV-092), for component tests: the rules of its
 // docs/api.md that the settings screen relies on (admin key, one key per engine, a PUT that replaces modes and limits,
 // a removed key falls back to the configuration's, when it is ready).
-import type {
-  Capabilities,
-  InventoryFailure,
-  InventoryResult,
-  RecognitionAllowance,
-  RecognitionAdmin,
-  RecognitionChoices,
-  RecognitionEngine,
-  RecognitionEngineKey,
-  RecognitionSettings,
-  RecognitionTest,
-  RecognitionUsage,
+import {
+  recognitionModes,
+  type Capabilities,
+  type InventoryFailure,
+  type InventoryResult,
+  type RecognitionAllowance,
+  type RecognitionAdmin,
+  type RecognitionChoices,
+  type RecognitionEngine,
+  type RecognitionEngineKey,
+  type RecognitionMode,
+  type RecognitionSettings,
+  type RecognitionTest,
+  type RecognitionUsage,
 } from '../inventory/client';
 
 export const adminKey = 'admin-key-of-the-tests';
@@ -32,6 +34,8 @@ export class FakeRecognitionService {
   usage: RecognitionUsage;
   /** What the plan of the household includes, while `settings.usesKey` is `included` (INV-098). */
   allowance: RecognitionAllowance = { plan: 'free', limit: { photos: 10, left: 10 } };
+  /** The kinds of photos that are included. */
+  includedModes: readonly RecognitionMode[] = recognitionModes;
   /** The included photos of the whole installation are used up. */
   isTotalReached = false;
   /** What the next tests answer. */
@@ -61,8 +65,8 @@ export class FakeRecognitionService {
   }
 
   /** What `GET /api/capabilities` reports. */
-  get capabilities(): Pick<Capabilities, 'recognition' | 'allowance'> {
-    return { recognition: this.isReady, allowance: this.settings.usesKey === 'included' ? this.allowance : null };
+  get capabilities(): Pick<Capabilities, 'recognition' | 'modes' | 'allowance'> {
+    return { recognition: this.isReady, modes: this.isReady ? this.usableModes : [], allowance: this.settings.usesKey === 'included' ? this.allowance : null };
   }
 
   /** Why a photo is not even looked at. */
@@ -71,13 +75,19 @@ export class FakeRecognitionService {
     return this.isReady ? null : isIncluded && this.allowance.limit?.left !== 0 ? 'total_reached' : 'limit_reached';
   }
 
+  private get usableModes(): readonly RecognitionMode[] {
+    const { engines, modes, usesKey } = this.settings;
+    return usesKey === 'included'
+      ? this.includedModes
+      : recognitionModes.filter((mode) => engines.some((x) => x.name === modes[mode]?.engine && (x.key !== null || !x.needsKey)));
+  }
+
   private get isReady(): boolean {
-    const { engines, modes, monthlyPhotoLimit, monthlyCostLimit, usesKey } = this.settings;
+    const { monthlyPhotoLimit, monthlyCostLimit, usesKey } = this.settings;
     if (usesKey === 'included') {
       return this.allowance.limit?.left !== 0 && !this.isTotalReached;
     }
-    const usable = Object.values(modes).some((mode) => engines.some((x) => x.name === mode?.engine && (x.key !== null || !x.needsKey)));
-    return usable && this.usage.photos < (monthlyPhotoLimit ?? Infinity) && this.usage.estimatedCost < (monthlyCostLimit ?? Infinity);
+    return this.usableModes.length > 0 && this.usage.photos < (monthlyPhotoLimit ?? Infinity) && this.usage.estimatedCost < (monthlyCostLimit ?? Infinity);
   }
 
   private setKeyOf(name: string, key: RecognitionEngineKey | null): void {
