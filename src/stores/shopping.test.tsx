@@ -229,7 +229,7 @@ describe('in a store', () => {
     await openOnce();
     const { user } = startApp([item('bread'), item('milk', { barcode: milkCode })]);
     await pick(user, 'Lidl');
-    await user.click(button('Barcode'));
+    await user.click(button('Scan'));
     await user.type(await screen.findByRole('textbox', { name: 'Barcode number' }), `${milkCode}{Enter}`);
     await screen.findByText('Ticked off milk');
     await user.click(button('Undo milk'));

@@ -525,7 +525,7 @@ describe('in the whole app', () => {
     await user.click(button('Back to the inventory settings'));
     await user.click(await screen.findByRole('button', { name: 'Back to inventory' }));
     await user.click(await screen.findByRole('link', { name: 'Lists' }));
-    await user.click(await screen.findByRole('button', { name: 'Scan a receipt or cart' }));
+    await user.click(await screen.findByRole('button', { name: 'Scan' }));
     expect(await screen.findByLabelText('Photo from this device')).toBeInTheDocument();
   });
 

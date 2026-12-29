@@ -26,6 +26,8 @@ const languages = {
     confirm: 'Confirm',
     threshold: 'Threshold',
     dismiss: 'Dismiss',
+    scan: 'Scan',
+    take: 'Take a photo',
     photo: 'Scan a receipt or cart',
     recognition: 'Photo recognition settings',
     adminKey: 'Admin key',
@@ -54,6 +56,8 @@ const languages = {
     confirm: 'Потвърди',
     threshold: 'Минимум',
     dismiss: 'Пропусни',
+    scan: 'Сканирай',
+    take: 'Направи снимка',
     photo: 'Сканирай бон или количка',
     recognition: 'Настройки за разпознаване',
     adminKey: 'Администраторски ключ',
@@ -82,6 +86,8 @@ const languages = {
     confirm: 'Confirmar',
     threshold: 'Mínimo',
     dismiss: 'Descartar',
+    scan: 'Escanear',
+    take: 'Hacer una foto',
     photo: 'Escanear ticket o carrito',
     recognition: 'Ajustes del reconocimiento',
     adminKey: 'Clave de administrador',
@@ -290,7 +296,7 @@ for (const [language, words] of Object.entries(languages)) {
       await field.fill(words.products[2]);
       await field.press('Enter');
       await expect(page.getByRole('checkbox', { name: words.products[2] })).toBeVisible();
-      await button(page, words.photo).click();
+      await button(page, words.scan).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByRole('alert')).toBeVisible(); // this browser has no camera
       await dialog.locator('[aria-expanded="false"]').click();
@@ -311,7 +317,10 @@ for (const [language, words] of Object.entries(languages)) {
       await page.route('**/api/capabilities', (route) => route.fulfill({ json: { recognition: false, productLookup: false } }));
       await page.addInitScript(() => localStorage.removeItem('checkme.inventory.settings'));
       await open(page, '');
-      await button(page, words.photo).click();
+      await button(page, words.scan).click();
+      if (features.scan) {
+        await button(page, words.take).click(); // barcodes work without
+      }
       const dialog = page.getByRole('dialog', { name: words.photo });
       await expect(dialog.getByRole('textbox').first()).toBeVisible();
       await fits(page, 'photo-connection');

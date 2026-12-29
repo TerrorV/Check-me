@@ -17,7 +17,7 @@ const longWord = 'Strawberryraspberryblackcurrantjam';
 const languages = [
   {
     code: 'en',
-    scan: 'Barcode',
+    scan: 'Scan',
     number: 'Barcode number',
     use: 'Use',
     name: 'Name',
@@ -29,7 +29,7 @@ const languages = [
   },
   {
     code: 'bg',
-    scan: 'Баркод',
+    scan: 'Сканирай',
     number: 'Баркод',
     use: 'Въведи',
     name: 'Име',
@@ -41,7 +41,7 @@ const languages = [
   },
   {
     code: 'es',
-    scan: 'Código de barras',
+    scan: 'Escanear',
     number: 'Código',
     use: 'Usar',
     name: 'Nombre',
@@ -60,7 +60,7 @@ for (const { code, scan, number, use, name, add, products } of languages) {
       navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotFoundError'));
     }, code);
     await page.goto('/');
-    await page.getByRole('button', { name: scan }).click();
+    await page.getByRole('button', { name: scan, exact: true }).click();
     await expect(page.getByRole('alert')).toBeVisible();
 
     const field = page.getByRole('textbox', { name: number });

@@ -54,7 +54,7 @@ function recordWrites(store: MemoryListStore): string[] {
   return writes;
 }
 
-const entryButton = () => screen.findByRole('button', { name: 'Scan a receipt or cart' });
+const entryButton = () => screen.findByRole('button', { name: 'Scan' });
 
 function openApp(listItems: Item[], api: FakeInventoryApi | null) {
   if (api !== null) {
@@ -130,7 +130,7 @@ describe('the photo button', () => {
   ])('is there when %s, and asks nothing before it is tapped', async (_, make) => {
     const api = make();
     openApp([item('milk')], api);
-    expect(await entryButton()).toHaveTextContent('Scan a receipt or cart');
+    expect(await entryButton()).toHaveTextContent('Scan');
     await act(async () => undefined);
     expect(api?.calls ?? []).toEqual([]);
   });

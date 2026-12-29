@@ -17,6 +17,9 @@ const formatNames: readonly (readonly [ReadInputBarcodeFormat, string])[] = [
   ['QRCode', 'qr_code'],
 ];
 
+/** Longest side of the picture that is read, in pixels: a camera that is open for a photo gives far more, too much for each frame. */
+const longestSide = 1920;
+
 /**
  * zxing-cpp compiled to WebAssembly, for browsers without BarcodeDetector (Safari, Firefox, desktop Chrome).
  * It reads the given formats (Barcode Detection API names) only.
@@ -40,15 +43,18 @@ export async function createFallbackDetector(wanted: readonly string[]): Promise
 
   return {
     async detect(video) {
-      const { videoWidth: width, videoHeight: height } = video;
-      if (width === 0 || height === 0) {
+      const { videoWidth, videoHeight } = video;
+      if (videoWidth === 0 || videoHeight === 0) {
         return [];
       }
+      const scale = Math.min(1, longestSide / Math.max(videoWidth, videoHeight));
+      const width = Math.round(videoWidth * scale);
+      const height = Math.round(videoHeight * scale);
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
       }
-      context.drawImage(video, 0, 0);
+      context.drawImage(video, 0, 0, width, height);
       const results = await readBarcodes(context.getImageData(0, 0, width, height), { formats });
       return results.map((result) => ({
         rawValue: result.text,

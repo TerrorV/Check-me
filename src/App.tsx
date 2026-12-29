@@ -194,9 +194,13 @@ function useInventory(makeApi: MakeInventoryApi, account: AccountSession | null,
 /** The photo that is wanted, from the tap on a photo button of a list until the photo dialog is closed. */
 interface PhotoWish {
   readonly wanted: WantedPhoto | null;
+  /** It was wanted before the page was loaded, and something was missing then. */
+  readonly isResumed: boolean;
   readonly ask: (wanted: WantedPhoto) => void;
   /** The photo dialog is open: a reload of the page does not open it again. */
   readonly ready: () => void;
+  /** Something is missing: whoever leaves the page to sign in, or loads it again, goes on with that. */
+  readonly missing: () => void;
   readonly close: () => void;
 }
 
@@ -209,10 +213,12 @@ function interruptedPhoto(): WantedPhoto | null {
 /** Signing in leaves the page, so the wish is kept until then: whoever comes back goes on where they were. */
 function usePhotoWish(): PhotoWish {
   const [wanted, setWanted] = useState(__FEATURE_RECOGNITION__ ? interruptedPhoto : null);
+  const [isResumed, setIsResumed] = useState(() => __FEATURE_RECOGNITION__ && readWantedPhoto() !== null);
   const actions = useMemo(() => {
     const set = (next: WantedPhoto | null): void => {
       writeWantedPhoto(next);
       setWanted(next);
+      setIsResumed(false);
     };
     return {
       ask: set,
@@ -223,7 +229,8 @@ function usePhotoWish(): PhotoWish {
       },
     };
   }, []);
-  return { wanted, ...actions };
+  const missing = useCallback(() => writeWantedPhoto(wanted), [wanted]);
+  return { wanted, isResumed, missing, ...actions };
 }
 
 interface ShellProps {
@@ -501,11 +508,13 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
           <PhotoTask
             listId={wantedPhoto.listId}
             purpose={wantedPhoto.purpose}
+            isResumed={photo.isResumed}
             openId={showsDocuments ? undefined : listId}
             account={account}
             inventory={listInventory}
             inventoryApi={inventoryApi}
             onReady={photo.ready}
+            onMissing={photo.missing}
             onClose={photo.close}
           />
         </Suspense>

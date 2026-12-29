@@ -2,7 +2,6 @@ import type { Translation } from '../messages';
 import type { texts as english } from './en';
 
 export const texts = {
-  'scan.open': 'Баркод',
   'scan.title': 'Сканирай баркод',
   'scan.close': 'Затвори',
 
@@ -24,6 +23,13 @@ export const texts = {
   'scan.problem.failed': 'Камерата не се включи. Може би я използва друго приложение. Опитай пак или въведи номера по-долу.',
   'scan.problem.stopped': 'Камерата спря. Опитай пак или въведи номера по-долу.',
   'scan.problem.reader': 'Четецът на баркодове не се зареди. Провери интернет връзката и опитай пак или въведи номера по-долу.',
+
+  // Barcodes in the camera for photos (CameraBarcodes).
+  'scan.camera.hint': 'Покажи баркод, за да отметнеш продукта, или снимай продукт, касов бон или количка.',
+  'scan.camera.unreadable': 'В момента баркодовете не могат да се четат. Въведи номера или направи снимка.',
+  'scan.camera.privacy': 'Баркодовете се четат на това устройство, без снимка.',
+  'scan.type': 'Въведи номера на баркод',
+  'scan.new': 'Нов баркод',
 
   'scan.lookingUp': 'Продуктът се търси…',
   'scan.ticked': 'Отметнати',

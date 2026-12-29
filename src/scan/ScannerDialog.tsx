@@ -1,15 +1,13 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
-import Box from '@mui/material/Box';
+import { useState, type ReactNode } from 'react';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import TextField from '@mui/material/TextField';
 import { useTexts } from '../i18n/context';
-import { parseTypedBarcode, type BarcodeError } from './barcode';
 import { CameraView, type ScanMode } from './CameraView';
 import { loadDetector as loadProductDetector, loadQrDetector, type LoadDetector } from './detector';
+import { NumberForm } from './NumberForm';
 
 interface ScannerDialogProps {
   /** What to scan: products (the default), or QR codes, which have no number to type. */
@@ -44,22 +42,6 @@ export function ScannerDialog({
 }: ScannerDialogProps) {
   const { t } = useTexts();
   const [attempt, setAttempt] = useState(0);
-  const [typed, setTyped] = useState('');
-  const [error, setError] = useState<BarcodeError | null>(null);
-
-  const submit = (event: FormEvent): void => {
-    event.preventDefault();
-    if (paused) {
-      return;
-    }
-    const result = parseTypedBarcode(typed);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    setTyped('');
-    onDetected(result.barcode);
-  };
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="scanner-title">
@@ -75,34 +57,7 @@ export function ScannerDialog({
           onRetry={() => setAttempt((n) => n + 1)}
         />
         {children}
-        {mode === 'product' && (
-          <Box
-            component="form"
-            noValidate
-            onSubmit={submit}
-            sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', mt: 2 }}
-          >
-            <TextField
-              fullWidth
-              size="small"
-              label={t('scan.number')}
-              autoComplete="off"
-              value={typed}
-              onChange={(e) => {
-                setTyped(e.target.value);
-                setError(null);
-              }}
-              error={error !== null}
-              helperText={error === null ? ' ' : t(error)}
-              slotProps={{ htmlInput: { inputMode: 'numeric' } }}
-              // Room for 13 digits and the field's own padding; where that is not left, the button goes below.
-              sx={{ flex: '1 1 calc(14ch + 28px)' }}
-            />
-            <Button type="submit" variant="outlined" disabled={paused} sx={{ height: 40, flexShrink: 0 }}>
-              {t('scan.useNumber')}
-            </Button>
-          </Box>
-        )}
+        {mode === 'product' && <NumberForm disabled={paused} onNumber={onDetected} />}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t('scan.close')}</Button>

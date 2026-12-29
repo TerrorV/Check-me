@@ -185,6 +185,8 @@ export const texts = {
   'update.later': 'Más tarde',
   'update.reload': 'Recargar',
 
+  // With any of the features `scan` and `recognition`: opens the camera.
+  'list.scan': 'Escanear',
   'list.empty': 'No queda nada por comprar.',
   'list.outstanding': 'Por comprar',
   'list.done': 'Tachados',

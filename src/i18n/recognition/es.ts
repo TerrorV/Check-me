@@ -283,7 +283,7 @@ export const texts = {
   'recognition.household.keyHelp': 'Se envía a este servidor y no se guarda en este navegador. Nadie podrá volver a leerla aquí.',
   'recognition.household.noEngines': 'Este servidor no tiene ningún servicio que reconozca fotos. Solo puede añadirlo quien administra el servidor.',
   'recognition.household.works':
-    'El reconocimiento de fotos está listo. Las listas de este hogar tienen para ello el botón «Escanear ticket o carrito».',
+    'El reconocimiento de fotos está listo. Las listas de este hogar tienen para ello el botón «Escanear».',
   'recognition.household.off':
     'El reconocimiento de fotos no funciona en este momento. Puede que aún no esté configurado, que se haya alcanzado el límite mensual o que el servidor no pueda conectar con él. Un propietario del hogar puede comprobarlo.',
   'recognition.household.forOwners': 'Solo los propietarios del hogar ven y cambian la clave, los modelos y los límites.',

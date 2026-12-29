@@ -283,7 +283,7 @@ export const texts = {
     'Everyone in the household takes photos with this key. Members see whether photo recognition works, but not the key or the cost.',
   'recognition.household.keyHelp': 'It is sent to this server and not kept in this browser. Nobody can read it here again.',
   'recognition.household.noEngines': 'This server has no service that reads photos. Only whoever runs the server can add one.',
-  'recognition.household.works': 'Photo recognition is ready. The lists of this household have the button “Scan a receipt or cart” for it.',
+  'recognition.household.works': 'Photo recognition is ready. The lists of this household have the button “Scan” for it.',
   'recognition.household.off':
     'Photo recognition does not work at the moment. It may not be set up yet, the monthly limit may be reached, or the server cannot reach it. An owner of the household can look into it.',
   'recognition.household.forOwners': 'Only the owners of the household see and change the key, the models and the limits.',

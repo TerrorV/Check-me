@@ -2,6 +2,7 @@
  * Product numbers (EAN/UPC). One product always gives the same text, whatever read it: UPC-A and
  * UPC-E become the EAN-13 with a leading 0, which is also how InventoryService stores them (INV-070).
  */
+import type { DetectedCode } from './detector';
 
 /** Check digit of a GTIN given without it: weights 3, 1, 3, ... from the right. */
 function checkDigit(body: string): number {
@@ -51,6 +52,16 @@ export function barcodeFromScan(rawValue: string, format: string): string | null
     return upcA === null ? null : toCanonical(upcA);
   }
   return toCanonical(rawValue);
+}
+
+/** The first valid product number among the codes of a frame, as a list of at most one. */
+export function readBarcode(codes: readonly DetectedCode[]): readonly string[] {
+  return codes.flatMap((code) => barcodeFromScan(code.rawValue, code.format) ?? []).slice(0, 1);
+}
+
+/** On a receipt or a voucher and never on a product: GS1 keeps 980 for refund receipts, and 981 to 984 and 99 for coupons. */
+export function isReceiptCode(barcode: string): boolean {
+  return barcode.length === 13 && /^(98[0-4]|99)/.test(barcode);
 }
 
 /** The product number as a GTIN-14, the longest way to write it. */

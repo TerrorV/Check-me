@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barcodeFromScan, parseTypedBarcode } from './barcode';
+import { barcodeFromScan, isReceiptCode, parseTypedBarcode } from './barcode';
 
 describe('barcodeFromScan', () => {
   it.each([
@@ -48,5 +48,19 @@ describe('parseTypedBarcode', () => {
     expect(parseTypedBarcode('')).toEqual({ ok: false, error: 'scan.numberIncomplete' });
     expect(parseTypedBarcode('40063813339')).toEqual({ ok: false, error: 'scan.numberIncomplete' });
     expect(parseTypedBarcode('4006381333932')).toEqual({ ok: false, error: 'scan.numberWrong' });
+  });
+});
+
+describe('isReceiptCode', () => {
+  it.each([
+    ['9801234567892', true], // a refund receipt
+    ['9812345678901', true], // a coupon
+    ['9912345678909', true],
+    ['4006381333931', false],
+    ['9783161484100', false], // a book
+    ['9850000000000', false], // not in use
+    ['99123456', false], // an EAN-8 has no such prefix
+  ])('of %s is %s', (barcode, expected) => {
+    expect(isReceiptCode(barcode)).toBe(expected);
   });
 });

@@ -26,7 +26,7 @@ const item = (id: number, name: string, extra: Partial<Item> = {}): Item => ({
 
 const words = {
   bg: {
-    open: 'Сканирай бон или количка',
+    open: 'Сканирай',
     hint: 'Продукт, касов бон или пълна количка. Снимай достатъчно отблизо, за да се чете.',
     buttons: ['Направи снимка', 'Избери снимка', 'Какво става със снимката', 'Затвори'],
     device: 'Снимка от това устройство',
@@ -66,7 +66,7 @@ const words = {
     },
   },
   es: {
-    open: 'Escanear ticket o carrito',
+    open: 'Escanear',
     hint: 'Un producto, un ticket o un carrito lleno. Acércate lo suficiente para que se pueda leer.',
     buttons: ['Hacer una foto', 'Elegir una foto', 'Qué pasa con la foto', 'Cerrar'],
     device: 'Foto de este dispositivo',
@@ -211,7 +211,7 @@ describe.each(['bg', 'es'] as const)('in %s', (language) => {
 
 // Loose goods, which have no name to read on them, are then named in the household's language (CM-118).
 it.each([
-  ['en', 'Scan a receipt or cart', 'Photo from this device'],
+  ['en', 'Scan', 'Photo from this device'],
   ['bg', words.bg.open, words.bg.device],
   ['es', words.es.open, words.es.device],
 ] as const)('sends the language of the app with a photo: %s', async (language, open, device) => {

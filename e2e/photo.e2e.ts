@@ -18,6 +18,7 @@ test.use({ viewport: { width: 360, height: 740 } });
 
 const languages = {
   en: {
+    scan: 'Scan',
     open: 'Scan a receipt or cart',
     signIn: 'Photos are read for a household, so sign in first. Afterwards you come back to this list.',
     household: 'Name of the household',
@@ -36,6 +37,7 @@ const languages = {
     confirm: 'Confirm (1)',
   },
   bg: {
+    scan: 'Сканирай',
     open: 'Сканирай бон или количка',
     signIn: 'Снимките се разпознават за домакинство, затова първо влез в профила си. След това ще се върнеш в този списък.',
     household: 'Име на домакинството',
@@ -54,6 +56,7 @@ const languages = {
     confirm: 'Потвърди (1)',
   },
   es: {
+    scan: 'Escanear',
     open: 'Escanear ticket o carrito',
     signIn: 'Las fotos se reconocen para un hogar, así que primero inicia sesión. Después volverás a esta lista.',
     household: 'Nombre del hogar',
@@ -95,8 +98,16 @@ for (const [language, t] of Object.entries(languages)) {
     await page.evaluate(() => navigator.serviceWorker.ready);
     await fits('1-list');
     let taps = 1;
-    await button(page, t.open).click();
+    await button(page, t.scan).click();
+    /** What is missing is asked for in a dialog of its own. */
     const dialog = page.getByRole('dialog', { name: t.open });
+    if (features.scan) {
+      // The camera comes first, because barcodes need nothing of all this (CM-122).
+      await expect(page.getByRole('dialog', { name: t.scan }).getByRole('alert')).toBeVisible();
+      await fits('1b-camera');
+      taps += 1; // this button, or the shutter
+      await button(page, t.take).click();
+    }
 
     await expect(dialog.getByText(t.signIn)).toBeVisible();
     await fits('2-sign-in');
@@ -109,7 +120,7 @@ for (const [language, t] of Object.entries(languages)) {
     taps += 1;
     await button(page, t.next).click();
 
-    await expect(dialog.getByRole('alert')).toBeVisible(); // this browser has no camera; with one: camera.e2e.ts
+    await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible(); // this browser has no camera; with one: camera.e2e.ts
     await expect(page).toHaveURL(new RegExp(`${hash}$`));
     await fits('4-photo');
     await expect(button(page, t.take)).toBeEnabled();
@@ -126,7 +137,7 @@ for (const [language, t] of Object.entries(languages)) {
     await expect(page.getByRole('checkbox', { name: 'Sample apples' })).toBeChecked();
     await expect(page).toHaveURL(new RegExp(`${hash}$`));
     await fits('6-done');
-    expect(taps).toBe(6);
+    expect(taps).toBe(features.scan ? 7 : 6);
 
     // The list is the household's now, and only its members open it.
     const { parties } = (await call(context, 'GET', '/accounts/v1/me')) as { parties: { id: string; name: string }[] };
@@ -136,14 +147,17 @@ for (const [language, t] of Object.entries(languages)) {
 
     // Once it is set up, nothing comes in between, until the included photos are used up.
     // After the photo the app finds out by itself whether there is another one.
-    await button(page, t.open).click();
+    await button(page, t.scan).click();
     const left = page.waitForResponse((response) => response.url().endsWith('/api/capabilities'));
     await page.getByLabel(t.device).setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: picture });
     await expect(sheet).toBeVisible();
     await (await left).finished();
     await sheet.getByRole('button', { name: t.close }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await button(page, t.open).click();
+    await button(page, t.scan).click();
+    if (features.scan) {
+      await button(page, t.take).click();
+    }
     await expect(dialog.getByText(t.usedUp)).toBeVisible();
     await expect(dialog.getByText(t.paid)).toBeVisible();
     await fits('7-used-up');
@@ -181,7 +195,7 @@ async function openPhotoDialog(browser: Browser, ...names: string[]): Promise<Pa
     await page.getByLabel('Add or search').press('Enter');
     await expect(page.getByRole('checkbox', { name })).not.toBeChecked();
   }
-  await button(page, 'Scan a receipt or cart').click();
+  await button(page, 'Scan').click();
   await expect(page.getByLabel('Photo from this device')).toBeAttached();
   return page;
 }
@@ -256,7 +270,7 @@ test('a photo asks when it is not sure, the answer ticks the item, and the next 
   // They are to get again.
   await diapers.click();
   await expect(diapers).not.toBeChecked();
-  await button(page, 'Scan a receipt or cart').click();
+  await button(page, 'Scan').click();
   await pickReceipt(page);
   await expect(sheet.getByRole('list', { name: 'Tick these' }).getByRole('checkbox', { name: 'памперси' })).toBeChecked();
   await expect(sheet.locator('[data-question]')).toHaveCount(0);
@@ -279,7 +293,7 @@ test('Back closes the photo dialog and asks first when something was found', asy
   await page.goBack();
   await button(page, 'Discard').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await button(page, 'Scan a receipt or cart').click();
+  await button(page, 'Scan').click();
   await expect(page.getByLabel('Photo from this device')).toBeAttached();
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);

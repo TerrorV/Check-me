@@ -11,7 +11,7 @@ const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
 const newKey = 'sk-test-0123456789-WXYZ';
 const page = '#/inventory/recognition';
 const more = 'More: models and limits';
-const works = 'Photo recognition is ready. The lists of this household have the button “Scan a receipt or cart” for it.';
+const works = 'Photo recognition is ready. The lists of this household have the button “Scan” for it.';
 const off = /^Photo recognition does not work at the moment\./;
 /** What only an owner may see: the key's end, the engine, limits, photos and cost. */
 const secrets = /ABCD|claude|1234|56\.78|USD|Estimated|Limits|API key/;
@@ -102,7 +102,7 @@ describe('an owner', () => {
 
     await user.click(await button('Back to the household'));
     await goTo('Lists');
-    await user.click(await button('Scan a receipt or cart'));
+    await user.click(await button('Scan'));
     expect(await screen.findByLabelText('Photo from this device')).toBeInTheDocument();
   });
 
@@ -423,7 +423,7 @@ describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | '
       open: 'Настройки за разпознаване',
       look: 'Виж дали работи',
       about: 'С този ключ снимат всички в домакинството. Членовете виждат дали разпознаването работи, но не и ключа или разхода.',
-      works: 'Разпознаването на снимки е готово. В списъците на домакинството за него има бутон „Сканирай бон или количка“.',
+      works: 'Разпознаването на снимки е готово. В списъците на домакинството за него има бутон „Сканирай“.',
       off: 'В момента разпознаването на снимки не работи.',
       owners: 'Само собствениците на домакинството виждат и променят ключа, моделите и лимитите.',
       none: 'На този сървър няма разпознаване на снимки.',
@@ -442,7 +442,7 @@ describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | '
       open: 'Ajustes del reconocimiento',
       look: 'Ver si funciona',
       about: 'Todos en el hogar hacen fotos con esta clave. Los miembros ven si el reconocimiento funciona, pero no la clave ni el coste.',
-      works: 'El reconocimiento de fotos está listo. Las listas de este hogar tienen para ello el botón «Escanear ticket o carrito».',
+      works: 'El reconocimiento de fotos está listo. Las listas de este hogar tienen para ello el botón «Escanear».',
       off: 'El reconocimiento de fotos no funciona en este momento.',
       owners: 'Solo los propietarios del hogar ven y cambian la clave, los modelos y los límites.',
       none: 'Este servidor no tiene reconocimiento de fotos.',

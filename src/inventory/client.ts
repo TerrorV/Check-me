@@ -169,6 +169,8 @@ export type PhotoBox = Readonly<Schemas['RecognitionBox']>;
 
 /** What a photo seems to show. */
 export interface Recognition {
+  /** What the photo shows, when it was sent as `auto`. */
+  readonly kind?: 'item' | 'receipt' | 'cart';
   readonly items: readonly RecognizedItem[];
   /** One for each name sent along, for a shelf only those that were found; null when the server is too old to answer for them. */
   readonly answers: readonly CandidateAnswer[] | null;
@@ -747,6 +749,7 @@ export function createInventoryApi(
             signal,
           }),
         (result) => ({
+          ...(result.kind != null && { kind: result.kind }),
           items: (result.items ?? []).map(toRecognizedItem),
           answers: result.candidates?.map(toAnswer) ?? null,
         }),

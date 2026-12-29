@@ -183,6 +183,8 @@ export const texts = {
   'update.later': 'Later',
   'update.reload': 'Reload',
 
+  // With any of the features `scan` and `recognition`: opens the camera.
+  'list.scan': 'Scan',
   'list.empty': 'Nothing left to get.',
   'list.outstanding': 'Outstanding',
   'list.done': 'Done',

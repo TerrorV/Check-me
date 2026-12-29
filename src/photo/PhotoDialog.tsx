@@ -7,29 +7,41 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import { readAwaitedPicture } from '../account/deviceStorage';
 import { useTexts } from '../i18n/context';
-import type { InventoryApi, MatchAnswer, RecognitionMode } from '../inventory/client';
+import type { InventoryApi, MatchAnswer } from '../inventory/client';
 import { useBackCloses } from '../navigation/useBackCloses';
+import { TypedBarcodes, type BarcodesHandle } from '../scan/CameraBarcodes';
+import { recentTicks } from '../scan/recentTicks';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
 import { useListStore, useOpenList } from '../store/StoreContext';
 import { ConfirmPhoto } from './ConfirmPhoto';
 import { cameraPaper } from './cameraPaper';
+import { readsBarcodes } from './modes';
 import { PhotoCamera } from './PhotoCamera';
 import { applyLines, toLines, type PhotoLine, type ReadyLine } from './photoLines';
+import type { Readiness, Ready } from './readiness';
 import { Busy, PhotoButtons, PhotoFields } from './TakePhoto';
 import { usePhotoReader } from './usePhotoReader';
 import { usePhotoSource } from './usePhotoSource';
 
-export interface PhotoDialogProps {
-  readonly inventory: InventoryApi;
-  /** What the photos are sent as. */
-  readonly mode: RecognitionMode;
+interface PhotoDialogProps {
+  /** Null while it is being asked whether something is missing for a photo, and when something is: barcodes work without. */
+  readonly ready: Ready | null;
+  /** Something is missing. */
+  readonly isMissing: boolean;
+  /** Leads to what is missing. */
+  readonly onMissing: () => void;
+  /** The inventory of the list as it is now, to look barcodes up in; null when there is none. */
+  readonly barcodeInventory: () => InventoryApi | null;
   /** Leads to where the owner of a household enters a key of their own; undefined for anyone else. */
   readonly onOwnKey?: () => void;
   readonly onClose: () => void;
 }
 
-/** Ticks off and adds what a photo shows (PLAN.md D14), after the user has confirmed every line. */
-export function PhotoDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogProps) {
+/**
+ * Ticks off and adds what a photo shows (PLAN.md D14), after the user has confirmed every line. In a build with scanning
+ * its camera also ticks off by barcode, at once (D29).
+ */
+export function PhotoDialog({ ready, isMissing, onMissing, barcodeInventory, onOwnKey, onClose }: PhotoDialogProps) {
   const store = useListStore();
   const texts = useTexts();
   const { t } = texts;
@@ -45,17 +57,23 @@ export function PhotoDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogP
   const [asking, setAsking] = useState(false);
   const applying = useRef(false);
   const reader = usePhotoReader({
-    inventory,
-    mode,
+    ready,
     isLost,
     canEnterKey: onOwnKey !== undefined,
-    onRead: ({ recognition, asked }) => setFound(toLines(recognition, asked.map((item) => item.id), store.getList()?.items ?? [], texts)),
+    onRead: ({ recognition, asked }) => {
+      const now = store.getList()?.items ?? [];
+      const ticked = __FEATURE_SCAN__ ? recentTicks(now) : undefined;
+      setFound(toLines(recognition, asked.map((item) => item.id), now, texts, ticked));
+    },
   });
   const { step } = reader;
   const camera = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
-  const source = usePhotoSource({ reader, camera, files, hasUse: true });
+  const readiness: Readiness = ready !== null ? 'ready' : isMissing ? 'missing' : 'pending';
+  const source = usePhotoSource({ reader, camera, files, hasUse: true, readiness, onMissing: () => close(onMissing) });
   const { isAiming } = source;
+  const barcodes = useRef<BarcodesHandle>(null);
+  const withBarcodes = readsBarcodes('bought');
 
   const confirm = async (lines: readonly ReadyLine[], answers: readonly MatchAnswer[]): Promise<void> => {
     if (applying.current) {
@@ -65,7 +83,7 @@ export function PhotoDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogP
     setIsApplying(true);
     if (answers.length > 0) {
       // They only spare the user a question later: the list does not wait for them, and when they get lost nobody is told.
-      void inventory.rememberAnswers(answers);
+      void ready?.api.rememberAnswers(answers);
     }
     try {
       await applyLines(store, lines);
@@ -83,6 +101,9 @@ export function PhotoDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogP
   const mayClose = (): boolean => {
     if (isApplying) {
       return false; // it closes by itself
+    }
+    if (barcodes.current?.leave() === true) {
+      return false;
     }
     if (isAiming && isAnother) {
       source.leave();
@@ -116,14 +137,21 @@ export function PhotoDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogP
       maxWidth="sm"
       aria-labelledby={titleId}
       slotProps={{ paper: { sx: isAiming ? cameraPaper : undefined } }}
+      onPointerDownCapture={source.touch}
+      onKeyDownCapture={source.touch}
     >
-      {!isAiming && <DialogTitle id={titleId}>{t(isConfirming ? 'recognition.check' : 'recognition.open')}</DialogTitle>}
+      {!isAiming && <DialogTitle id={titleId}>{t(isConfirming ? 'recognition.check' : withBarcodes ? 'list.scan' : 'recognition.open')}</DialogTitle>}
       {isConfirming ? (
         <ConfirmPhoto initialLines={found} items={items} onConfirm={(lines, answers) => void confirm(lines, answers)} onCancel={() => close(onClose)} />
       ) : isAiming ? (
         <PhotoCamera
           purpose="bought"
           titleId={titleId}
+          readiness={readiness}
+          isWaiting={source.isWaiting}
+          barcodeInventory={barcodeInventory}
+          barcodes={barcodes}
+          onMissing={() => close(onMissing)}
           onPhoto={(photo) => void source.pick(photo)}
           onChoose={source.choose}
           onProblem={source.fail}
@@ -141,6 +169,8 @@ export function PhotoDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogP
                 onOwnKey={onOwnKey && (() => close(onOwnKey))}
               />
             )}
+            {/* Where there is a live picture, the camera reads them. */}
+            {__FEATURE_SCAN__ && withBarcodes && isChoosing && source.problem !== null && <TypedBarcodes inventory={barcodeInventory} handle={barcodes} />}
             <Box aria-live="polite">
               {isApplying ? (
                 <Busy text={t('recognition.applying')} />
@@ -156,7 +186,7 @@ export function PhotoDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogP
           </DialogActions>
         </>
       )}
-      <PhotoFields camera={camera} files={files} onPicked={source.pick} onShown={source.start} />
+      {readiness === 'ready' && <PhotoFields camera={camera} files={files} onPicked={source.pick} onShown={source.start} />}
       {asking && !isApplying && (
         <ConfirmDialog
           title={t('recognition.discard.title')}

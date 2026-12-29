@@ -1,6 +1,5 @@
 /** Texts of the barcode scanner; in builds with the feature `scan` only. */
 export const texts = {
-  'scan.open': 'Barcode',
   'scan.title': 'Scan a barcode',
   'scan.close': 'Close',
 
@@ -23,6 +22,13 @@ export const texts = {
   'scan.problem.stopped': 'The camera stopped. Try again, or enter the number below.',
   'scan.problem.reader':
     'The barcode reader did not load. Check the internet connection and try again, or enter the number below.',
+
+  // Barcodes in the camera for photos (CameraBarcodes).
+  'scan.camera.hint': 'Show a barcode to tick it off, or take a photo of a product, a receipt or a cart.',
+  'scan.camera.unreadable': 'Barcodes cannot be read at the moment. Type the number, or take a photo.',
+  'scan.camera.privacy': 'Barcodes are read on this device, without a photo.',
+  'scan.type': 'Type a barcode number',
+  'scan.new': 'New barcode',
 
   'scan.lookingUp': 'Looking the product up…',
   'scan.ticked': 'Ticked off',

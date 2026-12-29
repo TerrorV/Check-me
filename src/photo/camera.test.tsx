@@ -1,5 +1,5 @@
-// The camera in the app that the photo buttons open at once, and what they open where there is none (CM-121). What is made
-// of a photo: photo.test.tsx and shelf.test.tsx.
+// The camera in the app that the buttons open at once, and what they open where there is none (CM-121). What is made of a
+// photo: photo.test.tsx and shelf.test.tsx. The barcodes that it reads: scanCamera.test.tsx.
 import { StrictMode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -23,7 +23,9 @@ const picked = new File(['from the gallery'], 'photo.jpg', { type: 'image/jpeg' 
 
 const words = {
   en: {
-    bought: 'Scan a receipt or cart',
+    bought: 'Scan',
+    photoOnly: 'Scan a receipt or cart',
+    scanHint: 'Show a barcode to tick it off, or take a photo of a product, a receipt or a cart.',
     shelf: 'Find on the shelf',
     picture: 'Camera picture',
     starting: 'Starting the camera…',
@@ -37,6 +39,7 @@ const words = {
     cancel: 'Cancel',
     fromCamera: 'Photo from the camera',
     fromFiles: 'Photo from this device',
+    number: 'Type a barcode number',
     privacy: 'What happens to the photo',
     kept: /^The photo goes to the server .* It is not kept\./,
     refused: /^The camera is blocked for this page\. To allow it, tap the icon next to the address/,
@@ -47,7 +50,9 @@ const words = {
     check: 'Is this right?',
   },
   bg: {
-    bought: 'Сканирай бон или количка',
+    bought: 'Сканирай',
+    photoOnly: 'Сканирай бон или количка',
+    scanHint: 'Покажи баркод, за да отметнеш продукта, или снимай продукт, касов бон или количка.',
     shelf: 'Намери на рафта',
     picture: 'Картина от камерата',
     starting: 'Камерата се включва…',
@@ -61,6 +66,7 @@ const words = {
     cancel: 'Отказ',
     fromCamera: 'Снимка от камерата',
     fromFiles: 'Снимка от това устройство',
+    number: 'Въведи номера на баркод',
     privacy: 'Какво става със снимката',
     kept: /^Снимката се изпраща на сървъра .* Не се пази\./,
     refused: /^Камерата е блокирана за тази страница\. За да я разрешиш, докосни иконата до адреса/,
@@ -71,7 +77,9 @@ const words = {
     check: 'Така ли е?',
   },
   es: {
-    bought: 'Escanear ticket o carrito',
+    bought: 'Escanear',
+    photoOnly: 'Escanear ticket o carrito',
+    scanHint: 'Enseña un código de barras para tachar el producto, o haz una foto de un producto, un ticket o un carrito.',
     shelf: 'Buscar en el estante',
     picture: 'Imagen de la cámara',
     starting: 'Encendiendo la cámara…',
@@ -85,6 +93,7 @@ const words = {
     cancel: 'Cancelar',
     fromCamera: 'Foto de la cámara',
     fromFiles: 'Foto de este dispositivo',
+    number: 'Escribir el número del código',
     privacy: 'Qué pasa con la foto',
     kept: /^La foto se envía al servidor .* No se guarda\./,
     refused: /^La cámara está bloqueada para esta página\. Para permitirla, toca el icono junto a la dirección/,
@@ -160,6 +169,13 @@ beforeEach(() => {
     return { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream;
   });
   vi.stubGlobal('isSecureContext', true);
+  vi.stubGlobal(
+    'BarcodeDetector',
+    class {
+      static getSupportedFormats = async () => ['ean_13', 'ean_8'];
+      detect = async () => []; // there is no barcode in any picture here
+    },
+  );
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
   onDevice('phone');
   URL.createObjectURL = () => 'blob:photo'; // jsdom has neither
@@ -240,19 +256,24 @@ const sentFrom = () => vi.mocked(preparePhoto).mock.calls.map(([photo]) => photo
 describe.each(['en', 'bg', 'es'] as const)('in %s', (language) => {
   const w = words[language];
 
-  it('goes from one tap over the shutter to the confirmation sheet', async () => {
+  it.each([
+    ['with barcodes', true, w.bought, w.scanHint],
+    ['in a build without scanning', false, w.photoOnly, w.hint],
+  ])('goes from one tap over the shutter to the confirmation sheet, %s', async (_, scan, title, hint) => {
+    vi.stubGlobal('__FEATURE_SCAN__', scan);
     giveStills(4000, 3000);
     hasLight = true;
     let start: () => void = () => undefined;
     vi.mocked(HTMLMediaElement.prototype.play).mockReturnValue(new Promise((resolve) => (start = resolve)));
     const { api, user } = await tap({ language });
     await screen.findByLabelText(w.picture);
-    const dialog = screen.getByRole('dialog', { name: w.bought });
+    const dialog = screen.getByRole('dialog', { name: title });
     expect(within(dialog).getByRole('status')).toHaveTextContent(w.starting);
     await waitFor(() => expect(HTMLMediaElement.prototype.play).toHaveBeenCalled());
     await act(async () => start());
     const take = await shutter(w.take);
-    expect(within(dialog).getByRole('status')).toHaveTextContent(w.hint);
+    expect(within(dialog).getByRole('status')).toHaveTextContent(hint);
+    expect(screen.queryAllByRole('button', { name: w.number })).toHaveLength(scan ? 1 : 0);
     expect(picture(w)).toBeInTheDocument();
     expect(take).toHaveFocus();
     for (const name of [w.choose, w.light, w.close, w.privacy]) {
@@ -566,7 +587,7 @@ describe('a second photo', () => {
     await closed();
     // From now on the server does not answer.
     vi.spyOn(api, 'getCapabilities').mockReturnValue(new Promise(() => undefined));
-    await user.click(await button('Scan a receipt or cart'));
+    await user.click(await button('Scan'));
     await shutter();
     await back();
     await closed();
@@ -576,7 +597,7 @@ describe('a second photo', () => {
     expect(api.getCapabilities).not.toHaveBeenCalled();
   });
 
-  it('is asked about before the camera opens when the last one has used up what is included', async () => {
+  it('leads to what is missing when the last one has used up what is included', async () => {
     const { api, user } = await tap();
     await user.click(await shutter());
     await screen.findByRole('dialog', { name: 'Is this right?' });
@@ -584,15 +605,16 @@ describe('a second photo', () => {
     api.capabilities = { ...api.capabilities, recognition: false, modes: [] };
     await user.click(await button('Cancel'));
     await closed();
-    await user.click(await button('Scan a receipt or cart'));
+    await user.click(await button('Scan'));
     await user.click(await shutter()); // not known here yet
     await screen.findByRole('dialog', { name: 'Is this right?' });
     await user.click(await button('Cancel'));
     await closed();
-    getUserMedia.mockClear();
-    await user.click(await button('Scan a receipt or cart'));
+    await user.click(await button('Scan'));
+    await user.click(await shutter());
     expect(await screen.findByLabelText('Admin key')).toBeInTheDocument();
-    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(isReleased()).toBe(true);
+    expect(sentFrom()).toHaveLength(2);
   });
 });
 

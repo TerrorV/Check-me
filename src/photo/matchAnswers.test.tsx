@@ -29,7 +29,7 @@ const other = (candidate: string, product: string): MatchAnswer => ({ candidate,
 
 const words = {
   en: {
-    open: 'Scan a receipt or cart',
+    open: 'Scan',
     shelf: 'Find on the shelf',
     camera: 'Photo from the camera',
     device: 'Photo from this device',
@@ -46,7 +46,7 @@ const words = {
     cancel: 'Cancel',
   },
   bg: {
-    open: 'Сканирай бон или количка',
+    open: 'Сканирай',
     shelf: 'Намери на рафта',
     camera: 'Снимка от камерата',
     device: 'Снимка от това устройство',
@@ -63,7 +63,7 @@ const words = {
     cancel: 'Отказ',
   },
   es: {
-    open: 'Escanear ticket o carrito',
+    open: 'Escanear',
     shelf: 'Buscar en el estante',
     camera: 'Foto de la cámara',
     device: 'Foto de este dispositivo',

@@ -2,7 +2,6 @@ import type { Translation } from '../messages';
 import type { texts as english } from './en';
 
 export const texts = {
-  'scan.open': 'Código de barras',
   'scan.title': 'Escanea un código de barras',
   'scan.close': 'Cerrar',
 
@@ -26,6 +25,13 @@ export const texts = {
   'scan.problem.stopped': 'La cámara se ha parado. Vuelve a intentarlo o escribe el número abajo.',
   'scan.problem.reader':
     'El lector de códigos no se ha cargado. Comprueba la conexión a internet y vuelve a intentarlo, o escribe el número abajo.',
+
+  // Barcodes in the camera for photos (CameraBarcodes).
+  'scan.camera.hint': 'Enseña un código de barras para tachar el producto, o haz una foto de un producto, un ticket o un carrito.',
+  'scan.camera.unreadable': 'Ahora no se pueden leer los códigos de barras. Escribe el número o haz una foto.',
+  'scan.camera.privacy': 'Los códigos de barras se leen en este dispositivo, sin foto.',
+  'scan.type': 'Escribir el número del código',
+  'scan.new': 'Código nuevo',
 
   'scan.lookingUp': 'Buscando el producto…',
   'scan.ticked': 'Tachados',

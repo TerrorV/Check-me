@@ -7,7 +7,8 @@ import { writeCameraVideo } from './fakeCamera';
 
 // CM-062: scan to tick off, with a generated video as Chromium's camera, against the real API (scripts/e2e.sh).
 
-test.skip(!loadBrand(brandNameFromEnv()).features.scan, 'this brand has scanning switched off');
+const { features } = loadBrand(brandNameFromEnv());
+test.skip(!features.scan, 'this brand has scanning switched off');
 
 const milkCode = '4006381333931';
 const breadCode = '5901234123457';
@@ -46,7 +47,7 @@ async function serverItems(request: APIRequestContext, listId: string): Promise<
   return items.map((item) => `${item.name} ${item.state} ${item.barcode ?? '-'}`);
 }
 
-const openScanner = (page: Page) => page.getByRole('button', { name: 'Barcode', exact: true }).click();
+const openScanner = (page: Page) => page.getByRole('button', { name: 'Scan', exact: true }).click();
 const closeScanner = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -72,10 +73,14 @@ test('scanned products are ticked off; an unknown one is linked once and then kn
   await page.goto(`/#/l/${listId}`);
   await expect(page.getByRole('checkbox', { name: 'milk' })).toBeVisible();
 
-  // One opening of the scanner: the first product is ticked, the second is asked about.
+  // One opening of the scanner: the first product is ticked, the second can be asked about.
   await openScanner(page);
   await expect(page.getByText('Ticked off milk')).toBeVisible();
   const question = page.getByRole('dialog', { name: 'Which item is this?' });
+  if (features.recognition) {
+    // The camera is for photos too: nothing opens by itself in front of it (CM-122).
+    await page.getByRole('button', { name: 'New barcode' }).click({ timeout: 30_000 });
+  }
   await expect(question).toContainText(breadCode, { timeout: 30_000 });
   await question.getByRole('button', { name: 'bread' }).click();
   await expect(page.getByText('Ticked off bread')).toBeVisible();

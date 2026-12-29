@@ -22,7 +22,12 @@ freshBrowserPerTest();
 beforeAll(() => Promise.all([import('./PhotoTask'), import('./RecognitionSettingsScreen'), loadLanguage('bg'), loadLanguage('es')]));
 
 const ready = () => new FakeRecognitionService({ engines: [engine('claude', { key: enteredKey('ABCD') })] });
-const tapPhoto = async () => user.click(await button(name));
+const openCamera = async () => user.click(await button('Scan'));
+/** The camera opens whatever is missing, for barcodes (CM-122); that is asked for when a photo is wanted. No camera here: with a button. */
+const tapPhoto = async () => {
+  await openCamera();
+  await user.click(await button('Take a photo'));
+};
 const step = async (text: string | RegExp) => within(await screen.findByRole('dialog', { name })).findByText(text);
 const next = async (label = 'Continue') => user.click(await button(label));
 const photoDialog = () => screen.findByLabelText('Photo from this device');
@@ -73,7 +78,7 @@ async function openOwnList(...items: string[]) {
 describe('nothing is missing', () => {
   it.each(['Ana', 'Boris'] as const)('opens the photo dialog at once for %s', async (who) => {
     await openList(who, ready());
-    await tapPhoto();
+    await openCamera();
     expect(await photoDialog()).toBeInTheDocument();
     isOnList();
     await user.click(await button('Close'));
@@ -411,6 +416,10 @@ describe('an installation', () => {
     await tapPhoto();
     expect(await step('This server has no photo recognition.')).toBeInTheDocument();
     await next('Cancel');
+    // Back to where barcodes work without it.
+    const dialog = await screen.findByRole('dialog', { name: 'Scan' });
+    expect(within(dialog).getByLabelText('Barcode number')).toBeInTheDocument();
+    await next('Close');
     await noDialog();
   });
 
@@ -606,6 +615,7 @@ it('closes when the user goes to another page', async () => {
 
 interface Words {
   readonly open: string;
+  readonly take: string;
   readonly signIn: string;
   readonly household: string;
   readonly along: string;
@@ -621,7 +631,8 @@ describe.each<[Language, Words]>([
   [
     'bg',
     {
-      open: 'Сканирай бон или количка',
+      open: 'Сканирай',
+      take: 'Направи снимка',
       signIn: 'Снимките се разпознават за домакинство, затова първо влез в профила си. След това ще се върнеш в този списък.',
       household:
         'Снимките се разпознават за домакинство. Създай едно: можеш да си единственият му член и да поканиш други по-късно. Ако имаш покана за друго домакинство, отвори нея.',
@@ -637,7 +648,8 @@ describe.each<[Language, Words]>([
   [
     'es',
     {
-      open: 'Escanear ticket o carrito',
+      open: 'Escanear',
+      take: 'Hacer una foto',
       signIn: 'Las fotos se reconocen para un hogar, así que primero inicia sesión. Después volverás a esta lista.',
       household:
         'Las fotos se reconocen para un hogar. Crea uno: puedes ser su único miembro e invitar a otras personas más tarde. Si alguien te ha invitado al suyo, abre esa invitación.',
@@ -656,6 +668,7 @@ describe.each<[Language, Words]>([
     const page = openPage('');
     await page.started;
     await user.click(await button(words.open));
+    await user.click(await button(words.take));
     expect(await screen.findByText(words.signIn)).toBeInTheDocument();
     await throughSignIn(page, 'Ana');
     expect(await screen.findByText(words.household)).toBeInTheDocument();

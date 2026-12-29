@@ -23,14 +23,12 @@ test('a switched-off feature has no button, no route and no requested file', asy
   await expect(page.getByRole('heading', { name: brand.name })).toBeVisible();
   await expect(page.getByLabel('Add or search')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Inventory' })).toHaveCount(inventory ? 1 : 0);
-  await expect(page.getByRole('button', { name: 'Barcode', exact: true })).toHaveCount(scan ? 1 : 0);
+  await expect(page.getByRole('button', { name: 'Scan', exact: true })).toHaveCount(scan || recognition ? 1 : 0);
   await expect(page.getByRole('link', { name: 'Stores' })).toHaveCount(stores ? 1 : 0);
   // This server has no accounts; it answers unknown addresses with the app's page (CM-097).
   await expect(page.getByRole('button', { name: /Sign in|Account/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Household' })).toHaveCount(0);
-  if (!recognition) {
-    await expect(page.getByRole('button', { name: 'Scan a receipt or cart' })).toHaveCount(0);
-  }
+  await expect(page.getByRole('button', { name: 'Find on the shelf' })).toHaveCount(recognition ? 1 : 0);
 
   const routes = [
     ...(inventory ? [] : ['#/inventory', '#/inventory/settings']),

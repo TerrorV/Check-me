@@ -4,35 +4,33 @@ import DialogTitle from '@mui/material/DialogTitle';
 import { findDocument, type AccountSession } from '../account/AccountSession';
 import { useAccountIfAny } from '../account/useAccount';
 import { useTexts } from '../i18n/context';
-import type { Capabilities, InventoryApi, RecognitionMode } from '../inventory/client';
+import type { Capabilities, InventoryApi } from '../inventory/client';
 import type { InventorySettings } from '../inventory/settings';
 import { listHash } from '../routing/shareLink';
-import { photoTexts, type PhotoPurpose } from './modes';
+import { photoTexts, readsBarcodes, type PhotoPurpose } from './modes';
 import { PhotoDialog } from './PhotoDialog';
-import { modeFor, recallReady, rememberReady } from './readiness';
+import { canTake, modeFor, recallReady, rememberReady, type Ready } from './readiness';
 import { FindHousehold, HouseholdStep, SignInStep, UnknownAccount, type MissingHousehold } from './setup/AccountSteps';
 import { ConnectionStep, RecognitionStep } from './setup/RecognitionSteps';
 import { Waiting } from './setup/Step';
 import { ShelfDialog } from './ShelfDialog';
 
-/** Nothing is missing any more. */
-interface Ready {
-  readonly api: InventoryApi;
-  readonly mode: RecognitionMode;
-}
-
 interface PhotoTaskProps {
   /** The list the photo is for. */
   readonly listId: string;
   readonly purpose: PhotoPurpose;
+  /** The page was left or loaded again while something was missing: it goes on with that. */
+  readonly isResumed: boolean;
   /** The list on screen; undefined while another page is. */
   readonly openId: string | undefined;
   readonly account: AccountSession | undefined;
   /** The inventory of the list on screen, as it is now; null when there is none. */
   readonly inventory: () => InventoryApi | null;
   readonly inventoryApi: (settings: InventorySettings) => InventoryApi;
-  /** Nothing is missing any more. */
+  /** The dialog for the photo is open, or its camera. */
   readonly onReady: () => void;
+  /** What is missing is being asked for, which can lead away from the page. */
+  readonly onMissing: () => void;
   readonly onClose: () => void;
 }
 
@@ -41,8 +39,11 @@ interface PhotoTaskProps {
  * time: signing in, a household, the settings of photo recognition; without accounts the address of the inventory instead
  * of the first two. Then the dialog for the photo opens, on the same list. Signing in leaves the page; `App` opens this again.
  * A list that had everything once goes straight to the photo from then on (`readiness.ts`).
+ *
+ * A camera that also reads barcodes opens first of all, because those need none of this: what is missing is asked for
+ * when a photo is wanted (D29).
  */
-export function PhotoTask({ listId, purpose, openId, account, inventory, inventoryApi, onReady, onClose }: PhotoTaskProps) {
+export function PhotoTask({ listId, purpose, isResumed, openId, account, inventory, inventoryApi, onReady, onMissing, onClose }: PhotoTaskProps) {
   const { t } = useTexts();
   const titleId = useId();
   const who = useAccountIfAny(account);
@@ -53,6 +54,11 @@ export function PhotoTask({ listId, purpose, openId, account, inventory, invento
     const mode = api === null ? null : recallReady(api, listId, purpose);
     return api === null || mode === null ? null : { api, mode };
   });
+  /** The camera is there without a photo being possible yet. */
+  const cameraFirst = readsBarcodes(purpose);
+  const [isAsking, setIsAsking] = useState(!cameraFirst || isResumed);
+  /** The server has said that something is missing, or nothing. */
+  const [isRefused, setIsRefused] = useState(false);
   /** The owner wants to go on with a key of their own, because no included photos are left. */
   const [wantsOwnKey, setWantsOwnKey] = useState(false);
   /** What the household step has to do; null: nothing (more), undefined: not known yet. */
@@ -81,12 +87,14 @@ export function PhotoTask({ listId, purpose, openId, account, inventory, invento
     }
   }, [wasOpen, openId, listId, isSettled, onClose]);
 
-  const isReady = recognition !== null;
+  const isInDialog = recognition !== null || !isAsking;
   useEffect(() => {
-    if (isReady) {
+    if (isInDialog) {
       onReady();
+    } else {
+      onMissing();
     }
-  }, [isReady, onReady]);
+  }, [isInDialog, onReady, onMissing]);
   const ready = useCallback(
     (api: InventoryApi, capabilities: Capabilities): void => {
       rememberReady(api, listId, capabilities);
@@ -95,38 +103,87 @@ export function PhotoTask({ listId, purpose, openId, account, inventory, invento
     [listId, purpose],
   );
 
-  if (recognition !== null) {
-    const enterKey = (): void => {
-      setWantsOwnKey(true);
-      setRecognition(null);
+  /** The server can be asked whether something is missing; else something is. */
+  const canAsk = isSettled && openId === listId && inventory() !== null;
+  const isInCamera = !isAsking && recognition === null;
+  useEffect(() => {
+    const api = isInCamera && canAsk ? inventory() : null;
+    if (api === null) {
+      return;
+    }
+    let live = true;
+    void api.getCapabilities().then((answer) => {
+      if (!live) {
+        return;
+      }
+      if (answer.ok && canTake(purpose, answer.value)) {
+        ready(api, answer.value);
+      } else {
+        setIsRefused(true); // why, is said by the step that asks again
+      }
+    });
+    return () => {
+      live = false;
     };
-    const ForPhoto = purpose === 'shelf' ? ShelfDialog : PhotoDialog;
-    const { api, mode } = recognition;
-    return <ForPhoto inventory={api} mode={mode} onOwnKey={withAccounts && household?.role === 'owner' ? enterKey : undefined} onClose={onClose} />;
-  }
-  if (who !== null && who.invitation !== null) {
+  }, [isInCamera, canAsk, inventory, purpose, ready]);
+
+  if (recognition === null && who !== null && who.invitation !== null) {
     return null; // it comes first: the household one joins may be the one the list goes into
   }
+  if (isInDialog) {
+    const enterKey = (): void => {
+      setWantsOwnKey(true);
+      setIsAsking(true);
+      setRecognition(null);
+    };
+    const onOwnKey = withAccounts && household?.role === 'owner' ? enterKey : undefined;
+    if (purpose === 'shelf') {
+      return recognition !== null && <ShelfDialog ready={recognition} onOwnKey={onOwnKey} onClose={onClose} />;
+    }
+    const askForMissing = (): void => {
+      setIsRefused(false);
+      setIsAsking(true);
+    };
+    return (
+      <PhotoDialog
+        ready={recognition}
+        isMissing={!canAsk || isRefused}
+        onMissing={askForMissing}
+        barcodeInventory={inventory}
+        onOwnKey={onOwnKey}
+        onClose={onClose}
+      />
+    );
+  }
+  /** Back to the camera, which reads barcodes also when no photo can be read. */
+  const leave = (): void => {
+    if (cameraFirst && !isResumed && openId === listId) {
+      setWantsOwnKey(false);
+      setIsAsking(false);
+    } else {
+      onClose();
+    }
+  };
 
   const step = (): ReactNode => {
     if (account !== undefined && withAccounts) {
       if (who.status !== 'signedIn' && who.providers === null) {
-        return <UnknownAccount account={account} onClose={onClose} />;
+        return <UnknownAccount account={account} onClose={leave} />;
       }
       if (me === null) {
-        return <SignInStep account={account} onClose={onClose} />;
+        return <SignInStep account={account} onClose={leave} />;
       }
       if (missing === undefined && !hasPlace) {
-        return <FindHousehold key={me.id} account={account} me={me} listId={listId} onFound={setMissing} onClose={onClose} />;
+        return <FindHousehold key={me.id} account={account} me={me} listId={listId} onFound={setMissing} onClose={leave} />;
       }
       if (missing || household === null) {
-        return <HouseholdStep account={account} me={me} missing={missing ?? { list: null }} purpose={purpose} onDone={() => setMissing(null)} onClose={onClose} />;
+        return <HouseholdStep account={account} me={me} missing={missing ?? { list: null }} purpose={purpose} onDone={() => setMissing(null)} onClose={leave} />;
       }
     } else if (isConnecting) {
-      return <ConnectionStep inventoryApi={inventoryApi} purpose={purpose} onDone={() => setIsConnecting(false)} onClose={onClose} />;
+      return <ConnectionStep inventoryApi={inventoryApi} purpose={purpose} onDone={() => setIsConnecting(false)} onClose={leave} />;
     }
     if (openId !== listId) {
-      return <Waiting onClose={onClose} />;
+      return <Waiting onClose={leave} />;
     }
     return (
       <RecognitionStep
@@ -137,7 +194,7 @@ export function PhotoTask({ listId, purpose, openId, account, inventory, invento
         wantsOwnKey={wantsOwnKey}
         onReady={ready}
         onConnection={withAccounts ? undefined : () => setIsConnecting(true)}
-        onClose={onClose}
+        onClose={leave}
       />
     );
   };
@@ -146,7 +203,7 @@ export function PhotoTask({ listId, purpose, openId, account, inventory, invento
     // A tap beside it does not close it: what was typed would be gone.
     <Dialog
       open
-      onClose={(_, reason) => reason === 'escapeKeyDown' && onClose()}
+      onClose={(_, reason) => reason === 'escapeKeyDown' && leave()}
       fullWidth
       maxWidth="sm"
       aria-labelledby={titleId}

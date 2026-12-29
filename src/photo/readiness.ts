@@ -2,6 +2,15 @@
 import type { Capabilities, InventoryApi, RecognitionMode } from '../inventory/client';
 import type { PhotoPurpose } from './modes';
 
+/** Whether a photo can be recognised: it is known that it can, it is being asked, or something is missing. */
+export type Readiness = 'ready' | 'pending' | 'missing';
+
+/** Nothing is missing for a photo any more. */
+export interface Ready {
+  readonly api: InventoryApi;
+  readonly mode: RecognitionMode;
+}
+
 type Recognition = Pick<Capabilities, 'recognition' | 'modes'>;
 
 /** By the inventory, which is another one for another household or address; until the page is loaded again. */

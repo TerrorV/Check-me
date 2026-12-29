@@ -29,7 +29,7 @@ import { useListStore, useOpenList } from '../store/StoreContext';
 import type { Item } from '../store/types';
 import { cameraPaper } from './cameraPaper';
 import { PhotoCamera } from './PhotoCamera';
-import type { PhotoDialogProps } from './PhotoDialog';
+import type { Ready } from './readiness';
 import { numberText, toFinds, type MarkedPlace, type ShelfFind } from './shelf';
 import { ShelfPhoto } from './ShelfPhoto';
 import { Busy, PhotoButtons, PhotoFields } from './TakePhoto';
@@ -128,11 +128,21 @@ interface Shown {
   readonly asked: readonly Item[];
 }
 
+interface ShelfDialogProps {
+  /** Nothing is missing for a photo. */
+  readonly ready: Ready;
+  /** Leads to where the owner of a household enters a key of their own; undefined for anyone else. */
+  readonly onOwnKey?: () => void;
+  readonly onClose: () => void;
+}
+
+const nothingMissing = (): void => undefined;
+
 /**
  * Finds what is still to get on a photo of a shelf (PLAN.md D27): every place that was found has a numbered mark. It ticks
  * nothing by itself; the user does, when a thing is in the cart. The photo is in memory while the dialog is open.
  */
-export function ShelfDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogProps) {
+export function ShelfDialog({ ready, onOwnKey, onClose }: ShelfDialogProps) {
   const store = useListStore();
   const texts = useTexts();
   const { t } = texts;
@@ -156,8 +166,7 @@ export function ShelfDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogP
   useEffect(() => forgetPhoto, [forgetPhoto]);
 
   const reader = usePhotoReader({
-    inventory,
-    mode,
+    ready,
     isLost,
     canEnterKey: onOwnKey !== undefined,
     onRead: ({ photo, recognition, asked }) => {
@@ -171,7 +180,7 @@ export function ShelfDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogP
   const isNothingLeft = outstanding.length === 0;
   const camera = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
-  const source = usePhotoSource({ reader, camera, files, hasUse: !isNothingLeft });
+  const source = usePhotoSource({ reader, camera, files, hasUse: !isNothingLeft, readiness: 'ready', onMissing: nothingMissing });
   const { isAiming } = source;
 
   const result = step.kind === 'read' ? shown : null;
@@ -228,6 +237,9 @@ export function ShelfDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogP
         <PhotoCamera
           purpose="shelf"
           titleId={titleId}
+          readiness="ready"
+          isWaiting={false}
+          onMissing={nothingMissing}
           onPhoto={(photo) => void source.pick(photo)}
           onChoose={source.choose}
           onProblem={source.fail}

@@ -77,7 +77,7 @@ function together(products: readonly RecognizedItem[]): RecognizedItem {
 }
 
 /** For a second line about the same product: what was bought must not count twice. */
-const counted = (seen: RecognizedItem): RecognizedItem => ({ ...seen, quantity: null, unit: null, barcode: null });
+const withoutAmount = (seen: RecognizedItem): RecognizedItem => ({ ...seen, quantity: null, unit: null, barcode: null });
 
 /** What the amount fields start with: the amount on the list when the item has one, else what the photo shows. */
 export function startAmount(seen: RecognizedItem, item: Item | undefined, texts: Texts): Pick<PhotoLine, 'quantity' | 'unit'> {
@@ -113,6 +113,39 @@ function distinct(found: readonly RecognizedItem[], outstanding: readonly Item[]
   return { products, keys };
 }
 
+/** A product that was ticked off by its barcode a short while ago, or may have been. */
+interface Counted {
+  readonly item: Item;
+  readonly isSure: boolean;
+}
+
+/** The products of the photo that were counted already, by barcode, by name or as the photo was answered. */
+function countedBefore(
+  { items: found, answers }: Recognition,
+  asked: readonly string[],
+  keys: readonly (string | null)[],
+  items: readonly Item[],
+  ticked: ReadonlyMap<string, string>,
+): ReadonlyMap<string, Counted> {
+  const counted = new Map<string, Counted>();
+  const bought = items.filter((item) => item.state === 'done' && ticked.has(item.id));
+  found.forEach(({ name, barcode }, position) => {
+    const key = keys[position];
+    const item = bought.find(({ id, name: own }) => sameName(own, name) || (barcode !== null && sameBarcode(ticked.get(id) ?? '', barcode)));
+    if (key !== null && item !== undefined) {
+      counted.set(key, { item, isSure: true });
+    }
+  });
+  for (const { index, answer, item: position } of answers ?? []) {
+    const key = position === null ? null : (keys[position] ?? null);
+    const item = bought.find(({ id }) => id === asked[index]);
+    if (key !== null && item !== undefined && answer !== 'no' && counted.get(key)?.isSure !== true) {
+      counted.set(key, { item, isSure: answer === 'yes' });
+    }
+  }
+  return counted;
+}
+
 /** A product to add as bought. */
 function toAdd(seen: RecognizedItem, items: readonly Item[], texts: Texts) {
   return {
@@ -141,23 +174,31 @@ function toTick(seen: RecognizedItem, item: Item | undefined, texts: Texts) {
  *
  * @param asked The IDs of the items whose names went along with the photo, in that order.
  * @param items The list's items now: the answer can take a minute.
+ * @param ticked Items that were ticked off by their barcode just before, with that barcode (`recentTicks`). What is one of
+ * them starts unticked, so that it does not count twice; the user can tick it when there was more than one.
  */
 export function toLines(
-  { items: found, answers }: Recognition,
+  recognition: Recognition,
   asked: readonly string[],
   items: readonly Item[],
   texts: Texts,
+  ticked: ReadonlyMap<string, string> = new Map(),
 ): PhotoLine[] {
+  const { kind, answers } = recognition;
+  // The numbers on a receipt are often the shop's own, or misread: they decide nothing and are not kept.
+  const found = kind === 'receipt' ? recognition.items.map((one) => ({ ...one, barcode: null })) : recognition.items;
   const outstanding = items.filter((item) => item.state === 'outstanding');
   const { products, keys } = distinct(found, outstanding);
+  const counted = countedBefore(recognition, asked, keys, items, ticked);
 
   /** What each item is in the photo, by its ID. */
   const matches = new Map<string, { readonly products: Set<string>; yes: boolean; sure: boolean }>();
   const match = (itemId: string, product: string, { yes = false, sure = true } = {}): void => {
     const before = matches.get(itemId) ?? { products: new Set(), yes: false, sure: false };
+    const isNew = !counted.has(product);
     before.products.add(product);
-    before.yes ||= yes;
-    before.sure ||= sure;
+    before.yes ||= yes && isNew;
+    before.sure ||= sure && isNew;
     matches.set(itemId, before);
   };
 
@@ -174,8 +215,8 @@ export function toLines(
     answered.add(itemId);
     const key = position === null ? null : keys[position];
     const target = items.find((item) => item.id === itemId);
-    if (position === null || key === null || key === undefined || target === undefined) {
-      continue;
+    if (position === null || key === null || key === undefined || target === undefined || (target.state === 'done' && ticked.has(itemId))) {
+      continue; // the last: `counted` has it
     }
     const owner = products.get(key)?.item;
     if (owner !== undefined && owner.id !== itemId) {
@@ -199,7 +240,7 @@ export function toLines(
       match(named.id, key, { sure: !answered.has(named.id) });
     }
   }
-  const questions = unsure.filter(({ itemId }) => !matches.has(itemId));
+  const questions = unsure.filter(({ itemId, product }) => !matches.has(itemId) && !counted.has(product));
 
   const lines: Omit<PhotoLine, 'key'>[] = [];
   const done = new Set<string>();
@@ -210,7 +251,7 @@ export function toLines(
         continue;
       }
       done.add(itemId);
-      const parts = [...those].flatMap((x) => (products.get(x)?.seen ?? []).map((one) => (used.has(x) ? counted(one) : one)));
+      const parts = [...those].flatMap((x) => (products.get(x)?.seen ?? []).map((one) => (used.has(x) ? withoutAmount(one) : one)));
       const seen = together(parts);
       those.forEach((x) => used.add(x));
       const guess = seen.confidence < sureEnough;
@@ -232,7 +273,9 @@ export function toLines(
       lines.push({ ...toTick(seen, item, texts), ...about, itemId, asks: true, unsure: false, selected: false });
     }
     if (asking.length === 0 && !used.has(key)) {
-      lines.push({ ...toAdd(seen, items, texts), ...about });
+      const before = counted.get(key);
+      const line = { ...toAdd(seen, items, texts), ...about };
+      lines.push(before === undefined ? line : { ...line, ...(before.isSure ? { name: before.item.name } : { unsure: true }), selected: false });
     }
   }
   return lines.map((line, key) => ({ key, ...line }));
@@ -257,7 +300,7 @@ export function answerLine(
   if (!yes && others.length > 0) {
     return lines.filter((x) => x !== line);
   }
-  const seen = others.some((x) => !x.asks) ? counted(line.seen) : line.seen;
+  const seen = others.some((x) => !x.asks) ? withoutAmount(line.seen) : line.seen;
   const answered: PhotoLine = yes
     ? { ...line, ...toTick(seen, items.find((item) => item.id === line.itemId), texts), asks: false, selected: true }
     : { ...line, ...toAdd(line.seen, items, texts) };

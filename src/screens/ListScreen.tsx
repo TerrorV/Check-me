@@ -36,11 +36,11 @@ interface ListScreenProps {
   readonly inventory: () => InventoryApi | null;
   /** The stores this device knows, to shop by section; undefined without the feature. */
   readonly stores: SyncedStores | undefined;
-  /** A photo is wanted for this list; what is missing for one is asked for then (`PhotoTask`). */
+  /** The camera is wanted for this list, or a photo; what is missing for one is asked for then (`PhotoTask`). */
   readonly onPhoto: (purpose: PhotoPurpose) => void;
 }
 
-/** What the scanner was opened with; `inventory` is null when there is none. */
+/** What the scanner of a build without photo recognition was opened with; `inventory` is null when there is none. */
 interface ScanSession {
   readonly inventory: InventoryApi | null;
 }
@@ -105,19 +105,18 @@ export function ListScreen({ list, inventory, stores, onPhoto }: ListScreenProps
         />
         {(__FEATURE_RECOGNITION__ || __FEATURE_SCAN__) && (
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+            {/* With photo recognition its camera reads the barcodes too, in a build that scans. */}
+            <Button
+              variant="outlined"
+              startIcon={__FEATURE_RECOGNITION__ ? <PhotoCameraRounded /> : <BarcodeReader />}
+              onClick={__FEATURE_RECOGNITION__ ? () => onPhoto('bought') : openScanner}
+              sx={{ textTransform: 'none' }}
+            >
+              {t('list.scan')}
+            </Button>
             {__FEATURE_RECOGNITION__ && (
-              <>
-                <Button variant="outlined" startIcon={<PhotoCameraRounded />} onClick={() => onPhoto('bought')} sx={{ textTransform: 'none' }}>
-                  {t('recognition.open')}
-                </Button>
-                <Button variant="outlined" startIcon={<ImageSearchRounded />} onClick={() => onPhoto('shelf')} sx={{ textTransform: 'none' }}>
-                  {t('recognition.shelf.open')}
-                </Button>
-              </>
-            )}
-            {__FEATURE_SCAN__ && (
-              <Button startIcon={<BarcodeReader />} onClick={openScanner} sx={{ textTransform: 'none' }}>
-                {t('scan.open')}
+              <Button variant="outlined" startIcon={<ImageSearchRounded />} onClick={() => onPhoto('shelf')} sx={{ textTransform: 'none' }}>
+                {t('recognition.shelf.open')}
               </Button>
             )}
           </Box>
@@ -146,7 +145,7 @@ export function ListScreen({ list, inventory, stores, onPhoto }: ListScreenProps
           </section>
         )}
 
-        {__FEATURE_SCAN__ && scan !== null && <ScanToTick inventory={scan.inventory} onClose={() => setScan(null)} />}
+        {__FEATURE_SCAN__ && !__FEATURE_RECOGNITION__ && scan !== null && <ScanToTick inventory={scan.inventory} onClose={() => setScan(null)} />}
 
         {editing !== undefined && (
           <EditItemDialog

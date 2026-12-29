@@ -9,7 +9,7 @@ import { plainJpeg } from './cameraPhoto.ts';
 import { writePhotoVideo } from './fakeCamera.ts';
 import { textProblems } from './textProblems.ts';
 
-// CM-121: the photo buttons open the camera in the app at once. A generated video of 2592 by 1944 is Chromium's camera; the
+// CM-121: the buttons open the camera in the app at once; barcodes in it: scanCamera.e2e.ts. A generated video of 2592 by 1944 is Chromium's camera; the
 // photo goes through the real gateway and InventoryService to RecognitionService, whose fake engine takes
 // everything that is bought for a cart with two products, one of them a guess, and sees "Sample milk" in two places of
 // every shelf. At 360 px in every language.
@@ -41,7 +41,8 @@ test.use({
 
 const languages = {
   en: {
-    bought: 'Scan a receipt or cart',
+    bought: 'Scan',
+    photoOnly: 'Scan a receipt or cart',
     shelf: 'Find on the shelf',
     picture: 'Camera picture',
     take: 'Take a photo',
@@ -54,7 +55,8 @@ const languages = {
     fromCamera: 'Photo from the camera',
   },
   bg: {
-    bought: 'Сканирай бон или количка',
+    bought: 'Сканирай',
+    photoOnly: 'Сканирай бон или количка',
     shelf: 'Намери на рафта',
     picture: 'Картина от камерата',
     take: 'Направи снимка',
@@ -67,7 +69,8 @@ const languages = {
     fromCamera: 'Снимка от камерата',
   },
   es: {
-    bought: 'Escanear ticket o carrito',
+    bought: 'Escanear',
+    photoOnly: 'Escanear ticket o carrito',
     shelf: 'Buscar en el estante',
     picture: 'Imagen de la cámara',
     take: 'Hacer una foto',
@@ -153,7 +156,7 @@ for (const [language, t] of Object.entries(languages) as [string, Words][]) {
     await openList(page, language);
 
     await button(page, t.bought).click();
-    const camera = page.getByRole('dialog', { name: t.bought });
+    const camera = page.getByRole('dialog', { name: features.scan ? t.bought : t.photoOnly });
     const shutter = button(page, t.take);
     await expect(shutter).toBeEnabled();
     await expect(shutter).toBeFocused();
@@ -222,7 +225,7 @@ test('on plain http the tap opens the camera of a phone', async ({ browser }) =>
   await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }));
   await page.reload();
   const own = page.waitForEvent('filechooser');
-  await button(page, 'Scan a receipt or cart').tap();
+  await button(page, 'Scan').tap();
   const chooser = await own;
   expect(await chooser.element().getAttribute('capture')).toBe('environment');
   await chooser.setFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: await plainJpeg(page, 'white', 900, 1600) });
@@ -238,7 +241,7 @@ test('a camera that the browser refuses: how to allow it, and the gallery', asyn
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
   });
   await page.reload();
-  await button(page, 'Scan a receipt or cart').click();
+  await button(page, 'Scan').click();
   await expect(page.getByRole('alert')).toContainText('To allow it, tap the icon next to the address');
   const gallery = page.waitForEvent('filechooser');
   await button(page, 'Choose a photo').click();

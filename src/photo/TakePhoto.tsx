@@ -60,6 +60,7 @@ export function PhotoButtons({ purpose, reader: { step, hasPhoto, tryAgain }, so
       {nothing !== undefined && <Alert severity="info">{nothing}</Alert>}
       {error === undefined && noPicture !== null && <Alert severity="warning">{t(`recognition.camera.${noPicture}`)}</Alert>}
       <Typography>{t(photoTexts[purpose].hint)}</Typography>
+      {source.isWaiting && <Busy text={t('recognition.setup.wait')} />}
       <Stack spacing={1}>
         {again && (
           <Button variant="outlined" onClick={tryAgain}>

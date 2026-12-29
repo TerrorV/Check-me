@@ -102,6 +102,7 @@ describe('InventoryService client', () => {
     } as never);
     const { requests, api } = recording(() =>
       json(200, {
+        ...(old ? {} : { kind: 'receipt' }),
         items: [
           { name: 'Milk', quantity: 1.5, unit: 'l', barcode: '4006381333931', confidence: 0.9, matchedItemId: 3 },
           { name: 'Bread', quantity: null, unit: 'loaf', barcode: null, confidence: 0.4 },
@@ -126,6 +127,7 @@ describe('InventoryService client', () => {
     expect(result).toEqual({
       ok: true,
       value: {
+        ...(old ? {} : { kind: 'receipt' }),
         items: [
           { name: 'Milk', quantity: 1.5, unit: 'l', barcode: '4006381333931', confidence: 0.9 },
           { name: 'Bread', quantity: null, unit: null, barcode: null, confidence: 0.4 },

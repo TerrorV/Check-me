@@ -200,7 +200,7 @@ describe('switching households', () => {
     await switchTo('Home');
     go(`#/l/${otherListId}`);
     await item('Firewood');
-    await user.click(await button('Barcode'));
+    await user.click(await button('Scan'));
     await user.type(await screen.findByRole('textbox', { name: 'Barcode number' }), `${milkCode}{Enter}`);
     expect(await screen.findByText('Ticked off Firewood')).toBeInTheDocument();
     expect(inventoryCalls().filter((path) => path.includes('by-barcode'))).toEqual([`/parties/${cabin}/inventory/api/Items/by-barcode/${milkCode}`]);

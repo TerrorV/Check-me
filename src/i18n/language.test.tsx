@@ -171,7 +171,7 @@ const words = {
     openField: 'ID или връзка към списък',
     open: 'Отвори',
     invalid: 'Това не е ID или връзка към списък.',
-    scan: 'Баркод',
+    scan: 'Сканирай',
     scanTitle: 'Сканирай баркод',
     number: 'Баркод',
     insecure: /^Камерата работи само през HTTPS\./,
@@ -207,7 +207,7 @@ const words = {
     openField: 'ID o enlace de la lista',
     open: 'Abrir',
     invalid: 'Eso no es el ID ni el enlace de una lista.',
-    scan: 'Código de barras',
+    scan: 'Escanear',
     scanTitle: 'Escanea un código de barras',
     number: 'Código',
     insecure: /^La cámara solo funciona con HTTPS\./,
@@ -298,6 +298,7 @@ describe.each(['bg', 'es'] as const)('in %s', (language) => {
 
   it('has the scanner: a tick with undo, a wrong number and a new product', async () => {
     vi.stubGlobal('isSecureContext', false);
+    vi.stubGlobal('__FEATURE_RECOGNITION__', false); // with it: src/photo/scanCamera.test.tsx
     try {
       const { store, user } = renderApp([item('мляко', { barcode: milkCode })], language);
       await user.click(await screen.findByRole('button', { name: w.scan }));
@@ -322,6 +323,7 @@ describe.each(['bg', 'es'] as const)('in %s', (language) => {
 
   it('asks about an unknown barcode and adds it as bought', async () => {
     vi.stubGlobal('isSecureContext', false);
+    vi.stubGlobal('__FEATURE_RECOGNITION__', false); // with it: src/photo/scanCamera.test.tsx
     try {
       const { store, user } = renderApp([], language);
       await user.click(await screen.findByRole('button', { name: w.scan }));

@@ -1,3 +1,5 @@
+// The scanner of a build without photo recognition. With it the camera for photos reads the barcodes, and everything here holds
+// for that too, as both use `useTicking`; what is different there: src/photo/scanCamera.test.tsx.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -43,7 +45,7 @@ async function openScanner(store: ListStore, inventory?: FakeInventoryApi) {
   const user = userEvent.setup();
   const inventoryApi = vi.fn(() => inventory as FakeInventoryApi);
   render(<App store={store} inventoryApi={inventoryApi} />);
-  await user.click(await screen.findByRole('button', { name: 'Barcode' }));
+  await user.click(await screen.findByRole('button', { name: 'Scan' }));
   return { user, inventoryApi };
 }
 
@@ -63,6 +65,10 @@ const ticked = (name: string) => screen.findByText(`Ticked off ${name}`);
 const question = () => screen.findByRole('dialog', { name: 'Which item is this?' });
 const noQuestion = () => waitFor(() => expect(screen.queryByRole('dialog', { name: 'Which item is this?' })).not.toBeInTheDocument());
 const undo = (user: User, name: string) => user.click(screen.getByRole('button', { name: `Undo ${name}` }));
+
+beforeEach(() => {
+  vi.stubGlobal('__FEATURE_RECOGNITION__', false);
+});
 
 afterEach(() => {
   vi.useRealTimers();
