@@ -6,7 +6,7 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
-import { recognitionModes, type RecognitionAdmin, type RecognitionChoice, type RecognitionMode, type RecognitionSettings } from '../inventory/client';
+import { recognitionModes, type ModelMode, type RecognitionAdmin, type RecognitionChoice, type RecognitionSettings } from '../inventory/client';
 import type { Problem } from '../inventory/failures';
 import { ProblemAlert } from '../inventory/ProblemAlert';
 import { quantityText } from '../screens/amount';
@@ -45,7 +45,7 @@ const meaningOf = [
 const findMeaning = (model: string) => meaningOf.find(([family]) => model.toLowerCase().includes(family))?.[1];
 
 /** What the user has changed and not saved yet; the rest shows the settings as they are. */
-type Draft = Partial<Record<RecognitionMode, string>> & { readonly photoLimit?: string; readonly costLimit?: string };
+type Draft = Partial<Record<ModelMode, string>> & { readonly photoLimit?: string; readonly costLimit?: string };
 
 interface ChoicesFormProps {
   readonly settings: RecognitionSettings;
@@ -74,7 +74,7 @@ export function ChoicesForm({ settings, currency, admin, onSaved, ofHousehold }:
   const offers = new Map(
     settings.engines.flatMap(({ name, models }) => models.map((model) => [valueOf({ engine: name, model }), { engine: name, model }])),
   );
-  const chosen = (mode: RecognitionMode): string => {
+  const chosen = (mode: ModelMode): string => {
     const value = draft[mode] ?? valueOf(settings.modes[mode]);
     return offers.has(value) ? value : off;
   };
@@ -107,7 +107,7 @@ export function ChoicesForm({ settings, currency, admin, onSaved, ofHousehold }:
     if (monthlyPhotoLimit === undefined || monthlyCostLimit === undefined) {
       return;
     }
-    const choice = (mode: RecognitionMode): RecognitionChoice | null => offers.get(chosen(mode)) ?? null;
+    const choice = (mode: ModelMode): RecognitionChoice | null => offers.get(chosen(mode)) ?? null;
     setBusy(true);
     const result = await admin.saveChoices({
       modes: { item: choice('item'), receipt: choice('receipt'), cart: choice('cart'), shelf: choice('shelf') },

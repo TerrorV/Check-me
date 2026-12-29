@@ -35,7 +35,7 @@ export class FakeRecognitionService {
   /** What the plan of the household includes, while `settings.usesKey` is `included` (INV-098). */
   allowance: RecognitionAllowance = { plan: 'free', limit: { photos: 10, left: 10 } };
   /** The kinds of photos that are included. */
-  includedModes: readonly RecognitionMode[] = recognitionModes;
+  includedModes: readonly RecognitionMode[] = [...recognitionModes, 'auto'];
   /** The included photos of the whole installation are used up. */
   isTotalReached = false;
   /** What the next tests answer. */
@@ -77,9 +77,11 @@ export class FakeRecognitionService {
 
   private get usableModes(): readonly RecognitionMode[] {
     const { engines, modes, usesKey } = this.settings;
-    return usesKey === 'included'
-      ? this.includedModes
-      : recognitionModes.filter((mode) => engines.some((x) => x.name === modes[mode]?.engine && (x.key !== null || !x.needsKey)));
+    if (usesKey === 'included') {
+      return this.includedModes;
+    }
+    const usable = recognitionModes.filter((mode) => engines.some((x) => x.name === modes[mode]?.engine && (x.key !== null || !x.needsKey)));
+    return usable.includes('cart') ? [...usable, 'auto'] : usable;
   }
 
   private get isReady(): boolean {

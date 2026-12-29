@@ -25,8 +25,9 @@ import {
 import { SettingsScreen } from '../../inventory/SettingsScreen';
 import { describeAdminFailure, describeTestCode } from '../failures';
 import { KeyHelp } from '../KeyHelp';
-import type { PhotoPurpose } from '../modes';
+import { photoTexts, type PhotoPurpose } from '../modes';
 import { canReadPhotos, enterKey, hasItsKey, suggestForShelf, switchKey, switchShelfOn, tryKey } from '../ownKey';
+import { canTake } from '../readiness';
 import { isSecret } from '../secret';
 import { SecretField } from '../SecretField';
 import { describeNoneLeft } from '../status';
@@ -51,12 +52,13 @@ function ScreenInStep({ children }: { readonly children: ReactNode }) {
 
 interface ConnectionStepProps {
   readonly inventoryApi: (settings: InventorySettings) => InventoryApi;
+  readonly purpose: PhotoPurpose;
   readonly onDone: () => void;
   readonly onClose: () => void;
 }
 
 /** Without accounts: address and key of the inventory, which also takes the photos. */
-export function ConnectionStep({ inventoryApi, onDone, onClose }: ConnectionStepProps) {
+export function ConnectionStep({ inventoryApi, purpose, onDone, onClose }: ConnectionStepProps) {
   const { t } = useTexts();
   const [settings, setSettings] = useState(readInventorySettings);
   const save = (next: InventorySettings): boolean => {
@@ -73,6 +75,7 @@ export function ConnectionStep({ inventoryApi, onDone, onClose }: ConnectionStep
   return (
     <Step
       lines={[t('recognition.setup.connect')]}
+      note={t(photoTexts[purpose].privacy)}
       onClose={onClose}
       action={
         <Button variant="contained" disabled={settings === null} onClick={onDone}>
@@ -100,7 +103,7 @@ interface RecognitionStepProps {
   /** The owner has asked to use a key of their own: it is entered whether photos can be recognised or not. */
   readonly wantsOwnKey: boolean;
   /** Photos can be recognised. */
-  readonly onReady: (api: InventoryApi) => void;
+  readonly onReady: (api: InventoryApi, capabilities: Capabilities) => void;
   /** Without accounts: to change the address and key of the inventory. */
   readonly onConnection: (() => void) | undefined;
   readonly onClose: () => void;
@@ -125,8 +128,8 @@ export function RecognitionStep({ inventory, purpose, ofHousehold, wantsOwnKey, 
       if (!live) {
         return;
       }
-      if (answer.ok && answer.value.recognition && !lacksShelf(purpose, answer.value) && goesOn) {
-        onReady(api);
+      if (answer.ok && canTake(purpose, answer.value) && goesOn) {
+        onReady(api, answer.value);
       } else {
         setAsked({ api, answer });
       }
@@ -377,6 +380,7 @@ function ShelfStep({ choice, settings, admin, onDone, onAll, onClose }: ShelfSte
   return (
     <Step
       lines={[t('recognition.setup.shelf'), t('recognition.setup.shelf.model', { model: choice.model })]}
+      note={t('recognition.shelf.privacy')}
       problem={problem}
       onClose={onClose}
       action={
@@ -451,6 +455,7 @@ function KeyStep({ engine, settings, admin, onDone, onAll, onClose }: KeyStepPro
   return (
     <Step
       lines={[t('recognition.setup.key', { engine: engine.name })]}
+      note={t('recognition.privacy')}
       problem={problem}
       onSubmit={() => void save()}
       onClose={onClose}

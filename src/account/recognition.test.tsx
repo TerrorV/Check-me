@@ -84,7 +84,7 @@ describe('an owner', () => {
     expect(await screen.findByText(works)).toBeInTheDocument();
     await user.click(await button(more));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Receipt' }), 'claude-large');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Cart' }), 'Off');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Single item' }), 'Off');
     await user.type(screen.getByLabelText('Photos'), '100');
     await user.click(await button('Save choices'));
     expect(await screen.findByText('Saved. It counts from the next photo on.')).toBeInTheDocument();
@@ -92,7 +92,7 @@ describe('an owner', () => {
     expect(service.keys).toEqual([{ engine: 'claude', key: newKey }]);
     expect(service.saved).toEqual([
       {
-        modes: { item: { engine: 'claude', model: 'claude-small' }, receipt: { engine: 'claude', model: 'claude-large' }, cart: null, shelf: null },
+        modes: { item: null, receipt: { engine: 'claude', model: 'claude-large' }, cart: { engine: 'claude', model: 'claude-small' }, shelf: null },
         monthlyPhotoLimit: 100,
         monthlyCostLimit: null,
       },

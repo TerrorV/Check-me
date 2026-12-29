@@ -1,0 +1,107 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import Box from '@mui/material/Box';
+import ButtonBase from '@mui/material/ButtonBase';
+import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
+import Typography from '@mui/material/Typography';
+import CloseRounded from '@mui/icons-material/CloseRounded';
+import FlashlightOffRounded from '@mui/icons-material/FlashlightOffRounded';
+import FlashlightOnRounded from '@mui/icons-material/FlashlightOnRounded';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
+import PhotoLibraryRounded from '@mui/icons-material/PhotoLibraryRounded';
+import { useTexts } from '../i18n/context';
+import { photoTexts, type PhotoPurpose } from './modes';
+import { useLivePicture } from './useLivePicture';
+import type { NoPicture } from './usePhotoSource';
+
+const focusRing = { '&.Mui-focusVisible': { outline: '3px solid #ffeb3b', outlineOffset: '2px' } } as const;
+/** A button beside the shutter: an icon with its name below. */
+const sideButton = { ...focusRing, flexDirection: 'column', gap: 0.5, minHeight: 56, p: 0.5, borderRadius: 1, typography: 'body2' } as const;
+
+interface PhotoCameraProps {
+  readonly purpose: PhotoPurpose;
+  /** Of the title, which names the dialog. */
+  readonly titleId: string;
+  readonly onPhoto: (photo: Blob) => void;
+  readonly onChoose: () => void;
+  readonly onProblem: (problem: NoPicture) => void;
+  readonly onClose: () => void;
+}
+
+/** The camera in the app, for a dialog that fills the screen: the live picture and the shutter. Taking it away releases the camera. */
+export function PhotoCamera({ purpose, titleId, onPhoto, onChoose, onProblem, onClose }: PhotoCameraProps) {
+  const { t } = useTexts();
+  const privacyId = useId();
+  const video = useRef<HTMLVideoElement>(null);
+  const shutter = useRef<HTMLButtonElement>(null);
+  const [showsPrivacy, setShowsPrivacy] = useState(false);
+  const { state, light, toggleLight, shoot } = useLivePicture(video, { onPhoto, onProblem });
+  const isReady = state === 'ready';
+  const words = photoTexts[purpose];
+
+  useEffect(() => {
+    // For the keyboard, unless it is on another button already: until now this one could not have it.
+    if (isReady && document.activeElement?.closest('button') == null) {
+      shutter.current?.focus({ preventScroll: true });
+    }
+  }, [isReady]);
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, pb: 'env(safe-area-inset-bottom)' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, px: 0.5, pt: 'env(safe-area-inset-top)' }}>
+        <IconButton color="inherit" aria-label={t('recognition.close')} onClick={onClose} sx={focusRing}>
+          <CloseRounded />
+        </IconButton>
+        <DialogTitle id={titleId} sx={{ flexGrow: 1, minWidth: 0, px: 1, py: 1, fontSize: '1.1rem' }}>
+          {t(words.open)}
+        </DialogTitle>
+        <IconButton
+          color="inherit"
+          aria-label={t('recognition.camera.privacy')}
+          aria-expanded={showsPrivacy}
+          aria-controls={privacyId}
+          onClick={() => setShowsPrivacy(!showsPrivacy)}
+          sx={focusRing}
+        >
+          <InfoOutlined />
+        </IconButton>
+      </Box>
+      <Typography id={privacyId} hidden={!showsPrivacy} variant="body2" sx={{ flexShrink: 0, px: 2, pb: 1 }}>
+        {t(words.privacy)}
+      </Typography>
+      <Box
+        component="video"
+        ref={video}
+        muted
+        playsInline
+        aria-label={t('recognition.camera.picture')}
+        sx={{ display: 'block', flexGrow: 1, flexBasis: 0, minHeight: 0, width: '100%', objectFit: 'contain', opacity: state === 'taking' ? 0.5 : 1 }}
+      />
+      <Typography role="status" variant="body2" sx={{ flexShrink: 0, px: 2, pt: 1, textAlign: 'center' }}>
+        {state === 'ready' ? t(words.hint) : t(`recognition.camera.${state}`)}
+      </Typography>
+      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 1, flexShrink: 0, px: 1, py: 1.5 }}>
+        <ButtonBase disabled={state === 'taking'} onClick={onChoose} sx={sideButton}>
+          <PhotoLibraryRounded aria-hidden />
+          {t('recognition.choose')}
+        </ButtonBase>
+        <ButtonBase
+          ref={shutter}
+          aria-label={t('recognition.take')}
+          disabled={!isReady}
+          onClick={() => void shoot()}
+          sx={{
+            ...{ ...focusRing, width: 76, height: 76, borderRadius: '50%', border: '4px solid #fff', backgroundClip: 'content-box', p: '4px' },
+            ...{ backgroundColor: '#fff', '&:active': { backgroundColor: '#bbb' }, '&.Mui-disabled': { opacity: 0.4 } },
+          }}
+        />
+        {light !== null && (
+          <ButtonBase aria-pressed={light} onClick={() => void toggleLight()} sx={sideButton}>
+            {light ? <FlashlightOnRounded aria-hidden /> : <FlashlightOffRounded aria-hidden />}
+            {t('recognition.camera.light')}
+          </ButtonBase>
+        )}
+      </Box>
+    </Box>
+  );
+}

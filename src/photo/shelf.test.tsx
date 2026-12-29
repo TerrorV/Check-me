@@ -313,7 +313,7 @@ describe('what was not found', () => {
     expect(await screen.findByText(nothing)).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Photo of the shelf' })).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/shop/i);
-    expect(screen.getByRole('button', { name: 'Take a photo' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Another photo' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Close' }));
     await closed();
   });

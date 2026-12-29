@@ -5,7 +5,6 @@ import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
-import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
@@ -28,11 +27,14 @@ import { ConfirmDialog } from '../screens/ConfirmDialog';
 import { sameName } from '../store/applyOp';
 import { useListStore, useOpenList } from '../store/StoreContext';
 import type { Item } from '../store/types';
+import { cameraPaper } from './cameraPaper';
+import { PhotoCamera } from './PhotoCamera';
 import type { PhotoDialogProps } from './PhotoDialog';
 import { numberText, toFinds, type MarkedPlace, type ShelfFind } from './shelf';
 import { ShelfPhoto } from './ShelfPhoto';
 import { Busy, PhotoButtons, PhotoFields } from './TakePhoto';
 import { maxCandidates, usePhotoReader } from './usePhotoReader';
+import { usePhotoSource } from './usePhotoSource';
 
 /** What was not found is said in one short line: more names than this are only counted. */
 const maxNotSeen = 3;
@@ -130,7 +132,7 @@ interface Shown {
  * Finds what is still to get on a photo of a shelf (PLAN.md D27): every place that was found has a numbered mark. It ticks
  * nothing by itself; the user does, when a thing is in the cart. The photo is in memory while the dialog is open.
  */
-export function ShelfDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) {
+export function ShelfDialog({ inventory, mode, onOwnKey, onClose }: PhotoDialogProps) {
   const store = useListStore();
   const texts = useTexts();
   const { t } = texts;
@@ -143,8 +145,6 @@ export function ShelfDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) 
   const [selected, setSelected] = useState<MarkedPlace | null>(null);
   /** The dialog was to close with something found that is not ticked yet. */
   const [asking, setAsking] = useState(false);
-  const camera = useRef<HTMLInputElement>(null);
-  const files = useRef<HTMLInputElement>(null);
 
   const photoUrl = useRef<string | null>(null);
   const forgetPhoto = useCallback((): void => {
@@ -157,7 +157,7 @@ export function ShelfDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) 
 
   const reader = usePhotoReader({
     inventory,
-    mode: 'shelf',
+    mode,
     isLost,
     canEnterKey: onOwnKey !== undefined,
     onRead: ({ photo, recognition, asked }) => {
@@ -168,6 +168,11 @@ export function ShelfDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) 
     },
   });
   const { step } = reader;
+  const isNothingLeft = outstanding.length === 0;
+  const camera = useRef<HTMLInputElement>(null);
+  const files = useRef<HTMLInputElement>(null);
+  const source = usePhotoSource({ reader, camera, files, hasUse: !isNothingLeft });
+  const { isAiming } = source;
 
   const result = step.kind === 'read' ? shown : null;
   const finds = result?.finds ?? [];
@@ -176,11 +181,17 @@ export function ShelfDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) 
     finds.some((find) => find.itemId === id) ? [] : (outstanding.find((item) => item.id === id) ?? []),
   );
   const isChoosing = step.kind === 'choose' || (step.kind === 'read' && finds.length === 0);
-  const isNothingLeft = outstanding.length === 0;
+
+  /** There is something to go back to from the camera. */
+  const isAnother = step.kind === 'read' || (step.kind === 'choose' && step.error !== undefined);
 
   const mayLose = step.kind === 'busy' || (step.kind === 'choose' && step.again === true) || finds.some((find) => itemOf(find)?.state === 'outstanding');
   /** For Escape or Back, which is easily made by mistake when a large photo is moved. */
   const mayClose = (): boolean => {
+    if (isAiming && isAnother) {
+      source.leave();
+      return false;
+    }
     if (asking || mayLose) {
       setAsking(!asking);
       return false;
@@ -188,6 +199,11 @@ export function ShelfDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) 
     return true;
   };
   const close = useBackCloses(mayClose, onClose);
+  const leave = (): void => {
+    if (mayClose()) {
+      close(onClose);
+    }
+  };
 
   /** With several marks a second tap on the name goes on to the next one. */
   const showNext = ({ number, boxes }: ShelfFind): void =>
@@ -198,18 +214,30 @@ export function ShelfDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) 
       open
       onClose={(_, reason) => {
         // A tap beside the dialog happens by mistake: with a photo at hand it does nothing.
-        if ((reason !== 'backdropClick' || isChoosing) && mayClose()) {
-          close(onClose);
+        if (reason !== 'backdropClick' || isChoosing) {
+          leave();
         }
       }}
       fullWidth
-      fullScreen={isPhone && finds.length > 0}
+      fullScreen={isAiming || (isPhone && finds.length > 0)}
       maxWidth="sm"
       aria-labelledby={titleId}
+      slotProps={{ paper: { sx: isAiming ? cameraPaper : undefined } }}
     >
-      <DialogTitle id={titleId} sx={finds.length > 0 ? { py: 1 } : undefined}>
-        {t('recognition.shelf.open')}
-      </DialogTitle>
+      {isAiming ? (
+        <PhotoCamera
+          purpose="shelf"
+          titleId={titleId}
+          onPhoto={(photo) => void source.pick(photo)}
+          onChoose={source.choose}
+          onProblem={source.fail}
+          onClose={leave}
+        />
+      ) : (
+        <DialogTitle id={titleId} sx={finds.length > 0 ? { py: 1 } : undefined}>
+          {t('recognition.shelf.open')}
+        </DialogTitle>
+      )}
       {/* In every step, so that a screen reader says what changes. */}
       <Box aria-live="polite" sx={{ flexShrink: 0, px: 3 }}>
         {step.kind === 'busy' && (
@@ -221,9 +249,9 @@ export function ShelfDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) 
             }
           />
         )}
-        {finds.length > 0 && <Typography sx={{ pb: 1 }}>{t('recognition.shelf.found', { count: finds.length })}</Typography>}
+        {!isAiming && finds.length > 0 && <Typography sx={{ pb: 1 }}>{t('recognition.shelf.found', { count: finds.length })}</Typography>}
       </Box>
-      {result !== null && finds.length > 0 ? (
+      {isAiming ? null : result !== null && finds.length > 0 ? (
         <Box
           sx={{
             ...{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 },
@@ -265,31 +293,34 @@ export function ShelfDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) 
       ) : (
         isChoosing && (
           <DialogContent>
-            <Stack spacing={2}>
-              {step.kind === 'choose' && step.error !== undefined && <ProblemAlert problem={step.error} />}
-              {isNothingLeft ? (
+            {isNothingLeft ? (
+              <Stack spacing={2}>
+                {step.kind === 'choose' && step.error !== undefined && <ProblemAlert problem={step.error} />}
                 <Alert severity="info">{t('recognition.shelf.nothingLeft')}</Alert>
-              ) : (
-                <>
-                  {result !== null && <Alert severity="info">{t('recognition.shelf.nothing')}</Alert>}
-                  <Typography>{t('recognition.shelf.hint')}</Typography>
-                  <PhotoButtons reader={reader} camera={camera} files={files} onOwnKey={onOwnKey && (() => close(onOwnKey))} />
-                  <DialogContentText variant="body2">{t('recognition.shelf.privacy')}</DialogContentText>
-                </>
-              )}
-            </Stack>
+              </Stack>
+            ) : (
+              <PhotoButtons
+                purpose="shelf"
+                reader={reader}
+                source={source}
+                nothing={result === null ? undefined : t('recognition.shelf.nothing')}
+                onOwnKey={onOwnKey && (() => close(onOwnKey))}
+              />
+            )}
           </DialogContent>
         )
       )}
-      <PhotoFields reader={reader} camera={camera} files={files} />
-      <DialogActions>
-        <Button onClick={() => close(onClose)}>{t(step.kind === 'busy' ? 'common.cancel' : 'recognition.close')}</Button>
-        {finds.length > 0 && !isNothingLeft && (
-          <Button variant="contained" startIcon={<PhotoCameraRounded />} onClick={() => reader.open(camera)}>
-            {t('recognition.shelf.another')}
-          </Button>
-        )}
-      </DialogActions>
+      <PhotoFields camera={camera} files={files} onPicked={source.pick} onShown={source.start} />
+      {!isAiming && (
+        <DialogActions>
+          <Button onClick={() => close(onClose)}>{t(step.kind === 'busy' ? 'common.cancel' : 'recognition.close')}</Button>
+          {finds.length > 0 && !isNothingLeft && (
+            <Button variant="contained" startIcon={<PhotoCameraRounded />} onClick={source.take}>
+              {t('recognition.another')}
+            </Button>
+          )}
+        </DialogActions>
+      )}
       {asking && (
         <ConfirmDialog
           title={t('recognition.discard.title')}

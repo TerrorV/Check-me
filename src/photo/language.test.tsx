@@ -27,9 +27,8 @@ const item = (id: number, name: string, extra: Partial<Item> = {}): Item => ({
 const words = {
   bg: {
     open: 'Сканирай бон или количка',
-    modes: ['Продукт', 'Касов бон', 'Количка'],
-    hint: 'Целият касов бон, изгладен и достатъчно ясен за четене.',
-    buttons: ['Направи снимка', 'Избери снимка', 'Затвори'],
+    hint: 'Продукт, касов бон или пълна количка. Снимай достатъчно отблизо, за да се чете.',
+    buttons: ['Направи снимка', 'Избери снимка', 'Какво става със снимката', 'Затвори'],
     device: 'Снимка от това устройство',
     title: 'Така ли е?',
     tick: 'За отмятане',
@@ -68,9 +67,8 @@ const words = {
   },
   es: {
     open: 'Escanear ticket o carrito',
-    modes: ['Producto', 'Ticket', 'Carrito'],
-    hint: 'El ticket entero, liso y lo bastante nítido para leerlo.',
-    buttons: ['Hacer una foto', 'Elegir una foto', 'Cerrar'],
+    hint: 'Un producto, un ticket o un carrito lleno. Acércate lo suficiente para que se pueda leer.',
+    buttons: ['Hacer una foto', 'Elegir una foto', 'Qué pasa con la foto', 'Cerrar'],
     device: 'Foto de este dispositivo',
     title: '¿Es correcto?',
     tick: 'Para tachar',
@@ -139,10 +137,9 @@ describe.each(['bg', 'es'] as const)('in %s', (language) => {
   it('goes from the photo to the confirmed list', async () => {
     const api = seeing(['мляко', { quantity: 1.5, unit: 'l' }], ['кафе', { barcode: code, confidence: 0.3 }], ['сол']);
     const { store, user, choose } = await open([item(1, 'мляко'), item(2, 'сол', { state: 'done' })], api);
-    for (const name of [...w.modes, ...w.buttons]) {
+    for (const name of w.buttons) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
-    await user.click(screen.getByRole('button', { name: w.modes[1] }));
     expect(screen.getByText(w.hint)).toBeInTheDocument();
     await choose();
 

@@ -292,14 +292,12 @@ for (const [language, words] of Object.entries(languages)) {
       await expect(page.getByRole('checkbox', { name: words.products[2] })).toBeVisible();
       await button(page, words.photo).click();
       const dialog = page.getByRole('dialog');
-      await expect(dialog).toBeVisible();
-      for (const mode of [1, 2, 0]) {
-        await dialog.getByRole('group').getByRole('button').nth(mode).click();
-        await fits(page, `photo-${mode}`);
-      }
+      await expect(dialog.getByRole('alert')).toBeVisible(); // this browser has no camera
+      await dialog.locator('[aria-expanded="false"]').click();
+      await fits(page, 'photo');
       const picture = await page.screenshot();
       await page.getByLabel(words.device).setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: picture });
-      await expect(dialog.getByRole('alert')).toBeVisible();
+      await expect(button(page, words.tryAgain)).toBeVisible();
       await fits(page, 'photo-failed');
       await button(page, words.tryAgain).click();
       await expect(dialog.locator('[data-question]')).toHaveCount(1);

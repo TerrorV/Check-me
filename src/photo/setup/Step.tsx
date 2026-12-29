@@ -16,6 +16,8 @@ interface StepProps {
   readonly lines?: readonly string[];
   readonly problem?: Problem | null;
   readonly children?: ReactNode;
+  /** In small print at the end. */
+  readonly note?: string;
   /** The button that goes on. */
   readonly action?: ReactNode;
   /** Makes the step a form, whose submit button is the `action`. */
@@ -24,7 +26,7 @@ interface StepProps {
 }
 
 /** One step of what is missing for a photo: what it is, and the way to do it. */
-export function Step({ lines = [], problem = null, children, action, onSubmit, onClose }: StepProps) {
+export function Step({ lines = [], problem = null, children, note, action, onSubmit, onClose }: StepProps) {
   const { t } = useTexts();
   const body = (
     <>
@@ -39,6 +41,7 @@ export function Step({ lines = [], problem = null, children, action, onSubmit, o
           </Stack>
           {children}
           {problem !== null && <ProblemAlert problem={problem} />}
+          {note !== undefined && <DialogContentText variant="body2">{note}</DialogContentText>}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap' }}>

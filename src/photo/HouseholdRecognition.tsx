@@ -137,6 +137,9 @@ export function MemberStatus({ api }: { readonly api: InventoryApi }) {
       <Typography variant="body2" color="textSecondary">
         {t('recognition.household.forOwners')}
       </Typography>
+      <Typography variant="body2" color="textSecondary">
+        {t('recognition.privacy')}
+      </Typography>
       <div>
         <Button onClick={again}>{t('inventory.refresh')}</Button>
       </div>

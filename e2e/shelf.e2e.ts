@@ -102,6 +102,7 @@ for (const [language, t] of Object.entries(languages)) {
     await button(page, t.open).click();
     const dialog = page.getByRole('dialog', { name: t.open });
     await expect(page.getByLabel(t.camera)).toBeAttached();
+    await expect(dialog.getByRole('alert')).toBeVisible(); // this browser has no camera; with one: camera.e2e.ts
     await fits('1-photo');
 
     // Stored as 4000 by 3000 with a note that it is to be turned.

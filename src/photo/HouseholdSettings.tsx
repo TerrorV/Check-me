@@ -195,6 +195,9 @@ export function HouseholdSettings({ admin, settings, usage, capabilities, proble
           </Disclosure>
         </>
       )}
+      <Typography variant="body2" color="textSecondary">
+        {t('recognition.privacy')}
+      </Typography>
     </Stack>
   );
 }

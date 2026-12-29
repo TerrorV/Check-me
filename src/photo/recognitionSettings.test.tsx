@@ -140,6 +140,7 @@ it('explains who pays, where to stop the spending, where photos go and which key
     expect.stringMatching(/Set a spending limit with the provider first/),
     expect.stringMatching(/Every photo goes to that provider/),
     expect.stringMatching(/must be an API key\. A Claude login or subscription does not work/),
+    expect.stringMatching(/^The photo goes to the server .* It is not kept\./),
   ]);
 });
 

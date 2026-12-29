@@ -32,7 +32,6 @@ export const texts = {
   'recognition.shelf.others': { one: '{count} más', other: '{count} más' },
   'recognition.shelf.nothing': 'En esta foto no se ve nada de tu lista. Haz otra, más de cerca o del estante siguiente.',
   'recognition.shelf.nothingLeft': 'En esta lista no queda nada por comprar, así que no hay nada que buscar.',
-  'recognition.shelf.another': 'Otra foto',
   'recognition.shelf.discard': 'Tendrías que hacerla otra vez. Lo que ya has tachado sigue tachado.',
 
   'recognition.setup.wait': 'Un momento…',
@@ -66,20 +65,29 @@ export const texts = {
   'recognition.setup.admin':
     'Aquí el reconocimiento de fotos no está configurado o se ha alcanzado su límite mensual. Quien administra el servidor puede cambiarlo con la clave de administrador.',
 
-  'recognition.shows': 'Qué muestra la foto',
   'recognition.mode.item': 'Producto',
   'recognition.mode.receipt': 'Ticket',
   'recognition.mode.cart': 'Carrito',
   'recognition.mode.shelf': 'Estante',
-  'recognition.hint.item': 'Un solo producto, lo más grande posible en la foto.',
-  'recognition.hint.receipt': 'El ticket entero, liso y lo bastante nítido para leerlo.',
-  'recognition.hint.cart': 'Varios productos en un carrito, en una bolsa o en una mesa. Los que queden tapados no se reconocerán.',
+  'recognition.hint': 'Un producto, un ticket o un carrito lleno. Acércate lo suficiente para que se pueda leer.',
   'recognition.take': 'Hacer una foto',
   'recognition.choose': 'Elegir una foto',
+  'recognition.another': 'Otra foto',
   'recognition.fromCamera': 'Foto de la cámara',
   'recognition.fromDevice': 'Foto de este dispositivo',
   'recognition.privacy':
     'La foto se envía al servidor y al servicio que reconoce las fotos para él. No se guarda. Nada cambia en la lista hasta que confirmes.',
+
+  'recognition.camera.picture': 'Imagen de la cámara',
+  'recognition.camera.starting': 'Encendiendo la cámara…',
+  'recognition.camera.taking': 'Haciendo la foto…',
+  'recognition.camera.light': 'Linterna',
+  'recognition.camera.privacy': 'Qué pasa con la foto',
+  'recognition.camera.refused':
+    'La cámara está bloqueada para esta página. Para permitirla, toca el icono junto a la dirección, o abre los ajustes de la aplicación instalada, y permite la cámara. Después vuelve a abrir esta pantalla.',
+  'recognition.camera.missing': 'No se ha encontrado ninguna cámara. En su lugar puedes elegir una foto.',
+  'recognition.camera.failed': 'La cámara no se ha encendido. Puede que la esté usando otra aplicación.',
+  'recognition.camera.stopped': 'La cámara se ha parado.',
 
   'recognition.shrinking': 'Reduciendo la foto…',
   'recognition.looking': 'Reconociendo la foto… Puede tardar un minuto.',

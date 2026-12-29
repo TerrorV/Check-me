@@ -6185,12 +6185,21 @@
         ],
         "type": "string"
       },
+      "RecognitionKind": {
+        "enum": [
+          "item",
+          "receipt",
+          "cart"
+        ],
+        "type": "string"
+      },
       "RecognitionMode": {
         "enum": [
           "item",
           "receipt",
           "cart",
-          "shelf"
+          "shelf",
+          "auto"
         ],
         "type": "string"
       },
@@ -6355,6 +6364,14 @@
       "RecognitionResult": {
         "type": "object",
         "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecognitionKind"
+              }
+            ],
+            "nullable": true
+          },
           "items": {
             "type": "array",
             "items": {

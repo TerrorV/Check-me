@@ -1,0 +1,46 @@
+// What is known of photo recognition since it was last asked, so that only the first photo has to wait for that (PLAN.md D29).
+import type { Capabilities, InventoryApi, RecognitionMode } from '../inventory/client';
+import type { PhotoPurpose } from './modes';
+
+type Recognition = Pick<Capabilities, 'recognition' | 'modes'>;
+
+/** By the inventory, which is another one for another household or address; until the page is loaded again. */
+const known = new WeakMap<InventoryApi, { readonly answer: Recognition; readonly lists: ReadonlySet<string> }>();
+
+/** Whether a photo for this can be recognised now. A server that does not say which kinds it can read is taken at its word. */
+export function canTake(purpose: PhotoPurpose, { recognition, modes }: Recognition): boolean {
+  const canRead = purpose === 'shelf' ? modes.includes('shelf') : modes.length === 0 || modes.includes('auto') || modes.includes('cart');
+  return recognition && canRead;
+}
+
+/** What to say of a photo: where the server can, it finds out itself what was bought is on (INV-102). */
+export function modeFor(purpose: PhotoPurpose, { modes }: Recognition): RecognitionMode {
+  return purpose === 'shelf' ? 'shelf' : modes.includes('auto') ? 'auto' : 'cart';
+}
+
+/** Nothing is missing for photos of this list. */
+export function rememberReady(api: InventoryApi, listId: string, answer: Recognition): void {
+  known.set(api, { answer, lists: new Set([...(known.get(api)?.lists ?? []), listId]) });
+}
+
+/** The mode for a photo that can be taken without asking for anything first; null when that has to be found out. */
+export function recallReady(api: InventoryApi, listId: string, purpose: PhotoPurpose): RecognitionMode | null {
+  const found = known.get(api);
+  return found?.lists.has(listId) && canTake(purpose, found.answer) ? modeFor(purpose, found.answer) : null;
+}
+
+/**
+ * After a photo: it may have been the last one included, or the key may no longer work. The next one then starts with what
+ * is missing, and nobody waits for this meanwhile.
+ */
+export async function askAgain(api: InventoryApi): Promise<Capabilities | null> {
+  const answer = await api.getCapabilities();
+  const before = known.get(api);
+  if (!answer.ok) {
+    return null;
+  }
+  if (before !== undefined) {
+    known.set(api, { ...before, answer: answer.value });
+  }
+  return answer.value;
+}

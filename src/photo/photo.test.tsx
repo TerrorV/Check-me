@@ -136,16 +136,15 @@ describe('the photo button', () => {
   });
 });
 
-describe('each mode', () => {
-  it('single item: sends the smaller photo with the outstanding names and ticks the item', async () => {
+describe('a photo', () => {
+  it('of one item: sends the smaller photo with the outstanding names and ticks the item', async () => {
     const api = seeing(recognized('Milk', { quantity: 1, unit: 'l' }));
     const { store, user, writes } = await openDialog([item('milk'), item('bread'), item('eggs', { state: 'done' })], api);
-    await user.click(screen.getByRole('button', { name: 'Single item' }));
     await choose(user, 'Photo from the camera');
     const dialog = await sheet();
     expect(preparePhoto).toHaveBeenCalledWith(original);
     expect(api.recognitions).toHaveLength(1);
-    expect(api.recognitions[0]).toMatchObject({ mode: 'item', candidates: ['milk', 'bread'] });
+    expect(api.recognitions[0]).toMatchObject({ candidates: ['milk', 'bread'] });
     expect(api.recognitions[0].photo).toBe(smaller);
 
     expect(lines(dialog, 'Tick these')).toEqual(['x milk · 1 l']);
@@ -158,7 +157,7 @@ describe('each mode', () => {
     expect(writes).toEqual(['setQuantity', 'setState']);
   });
 
-  it('receipt: two groups, and exactly the selected lines are applied, once', async () => {
+  it('of a receipt: two groups, and exactly the selected lines are applied, once', async () => {
     const api = seeing(
       recognized('milk', { quantity: 2, unit: 'l' }),
       recognized('Bread'),
@@ -166,10 +165,8 @@ describe('each mode', () => {
       recognized('Chewing gum'),
     );
     const { store, user, writes } = await openDialog([item('milk'), item('bread'), item('eggs')], api);
-    expect(screen.getByRole('button', { name: 'Receipt' })).toHaveAttribute('aria-pressed', 'true');
     await choose(user);
     const dialog = await sheet();
-    expect(api.recognitions[0].mode).toBe('receipt');
     expect(lines(dialog, 'Tick these')).toEqual(['x milk · 2 l', 'x bread']);
     expect(lines(dialog, 'Add as bought')).toEqual(['x Kefir · 500 ml', 'x Chewing gum']);
 
@@ -185,7 +182,7 @@ describe('each mode', () => {
     expect(api.recognitions).toHaveLength(1);
   });
 
-  it('cart: the same product seen twice is one line', async () => {
+  it('of a cart: the same product seen twice is one line', async () => {
     const api = seeing(
       recognized('Tomatoes', { quantity: 3, unit: 'pcs' }),
       recognized('tomatoes ', { quantity: 2, unit: 'pcs' }),
@@ -193,16 +190,30 @@ describe('each mode', () => {
       recognized('Oat drink', { quantity: 500, unit: 'ml', barcode: milkCode }),
     );
     const { store, user } = await openDialog([item('milk', { barcode: milkCode })], api);
-    await user.click(screen.getByRole('button', { name: 'Cart' }));
     await choose(user);
     const dialog = await sheet();
-    expect(api.recognitions[0].mode).toBe('cart');
     // l and ml do not add up here: the total is left to the user.
     expect(lines(dialog, 'Tick these')).toEqual(['x milk']);
     expect(lines(dialog, 'Add as bought')).toEqual(['x Tomatoes · 5 pcs']);
     await confirm(user);
     await closed();
     expect(summary(store)).toEqual([`milk done ${milkCode}`, 'Tomatoes done 5 pcs']);
+  });
+
+  // The server finds out what it shows (INV-102); one that cannot yet, or that does not say what it can, gets a cart.
+  it.each([
+    [['item', 'receipt', 'cart', 'shelf', 'auto'], 'auto'],
+    [['item', 'receipt', 'cart'], 'cart'],
+    [[], 'cart'],
+  ] as const)('goes without a question what it shows, with the modes %j as %s', async (modes, sent) => {
+    const api = new FakeInventoryApi({ capabilities: { recognition: true, modes }, inPhoto: [recognized('milk')] });
+    const { user } = await openDialog([item('milk')], api);
+    for (const name of ['Single item', 'Receipt', 'Cart']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    await choose(user);
+    await sheet();
+    expect(api.recognitions.map((x) => x.mode)).toEqual([sent]);
   });
 });
 
@@ -285,14 +296,12 @@ describe('the ways out', () => {
     await sheet();
   });
 
-  it('opens again after a reload while the camera was open, for the same kind of photo, and says so', async () => {
+  it('opens again after a reload while the camera was open, and says so', async () => {
     const { user } = await openDialog([item('milk')], seeing(recognized('milk')));
-    await user.click(screen.getByRole('button', { name: 'Cart' }));
     await user.click(screen.getByRole('button', { name: 'Take a photo' }));
     cleanup();
     openApp([item('milk')], seeing(recognized('milk')));
     expect(await screen.findByText(lost)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cart' })).toHaveAttribute('aria-pressed', 'true');
     await choose(user);
     await sheet();
     expect(sessionStorage).toHaveLength(0);
@@ -667,18 +676,16 @@ describe('errors', () => {
     expect(screen.queryAllByRole('button', { name: 'Try again' })).toHaveLength(again ? 1 : 0);
   });
 
-  it('sends the same photo once more on "Try again", with the mode chosen now', async () => {
+  it('sends the same photo once more on "Try again"', async () => {
     const api = seeing(recognized('milk'));
     api.failNext.set('recognize', { ok: false, status: 504 });
     const { user } = await openDialog([item('milk')], api);
     await choose(user);
     await screen.findByRole('alert');
-    await user.click(screen.getByRole('button', { name: 'Cart' }));
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await sheet();
     expect(preparePhoto).toHaveBeenCalledTimes(1);
-    expect(api.recognitions.map((x) => x.mode)).toEqual(['receipt', 'cart']);
-    expect(api.recognitions[1].photo).toBe(smaller);
+    expect(api.recognitions.map((x) => x.photo)).toEqual([smaller, smaller]);
   });
 
   it('says so when the file is no photo, and sends nothing', async () => {

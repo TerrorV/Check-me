@@ -5,6 +5,8 @@ import { closeSync, openSync, writeSync } from 'node:fs';
 
 export const width = 640;
 export const height = 480;
+/** Of a video that is a picture in more detail, for a photo. */
+const large = { width: 2592, height: 1944 };
 const framesPerSecond = 5;
 const modulePixels = 4;
 
@@ -55,6 +57,32 @@ export interface Scene {
   /** Shown instead: `width` x `height` grey values from 0 to 255, row by row. */
   readonly picture?: readonly number[];
   readonly seconds: number;
+}
+
+/** A receipt of grey lines on a dark table, in the size a camera gives when it is asked for its best. */
+export function writePhotoVideo(path: string): void {
+  const pixels = Buffer.alloc((large.width * large.height * 3) / 2, 128);
+  pixels.fill(70, 0, large.width * large.height);
+  const fill = (grey: number, left: number, top: number, right: number, bottom: number): void => {
+    for (let y = top; y < bottom; y += 1) {
+      pixels.fill(grey, y * large.width + left, y * large.width + right);
+    }
+  };
+  fill(225, 900, 150, 1700, 1800);
+  for (let top = 250; top < 1700; top += 60) {
+    fill(60, 960, top, 1200 + ((top * 7) % 180), top + 18);
+    fill(60, 1540, top, 1640, top + 18);
+  }
+  const file = openSync(path, 'w');
+  try {
+    writeSync(file, `YUV4MPEG2 W${large.width} H${large.height} F${framesPerSecond}:1 Ip A1:1 C420jpeg\n`);
+    for (let i = 0; i < 2; i += 1) {
+      writeSync(file, 'FRAME\n');
+      writeSync(file, pixels);
+    }
+  } finally {
+    closeSync(file);
+  }
 }
 
 export function writeCameraVideo(path: string, scenes: readonly Scene[]): void {

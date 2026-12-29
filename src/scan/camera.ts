@@ -9,11 +9,12 @@ export function cameraBlocked(): CameraProblem | null {
   return typeof navigator.mediaDevices?.getUserMedia === 'function' ? null : 'unsupported';
 }
 
-export function openRearCamera(): Promise<MediaStream> {
+/** The picture comes as near to `width` x `height` as the camera can. */
+export function openRearCamera(width = 1280, height = 720): Promise<MediaStream> {
   return navigator.mediaDevices.getUserMedia({
     audio: false,
     // "ideal": a laptop without a rear camera uses the one it has.
-    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: width }, height: { ideal: height } },
   });
 }
 

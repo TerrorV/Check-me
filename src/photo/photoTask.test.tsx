@@ -470,7 +470,7 @@ describe('finding things on a shelf', () => {
     await openList('Boris', ready());
     await tapPhoto();
     expect(await photoDialog()).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Receipt' })).toBeInTheDocument();
+    expect(screen.getByText(/^A product, a receipt or a full cart\./)).toBeInTheDocument();
   });
 
   it('is switched on by an owner with one tap, and keeps the other choices', async () => {

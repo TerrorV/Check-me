@@ -203,8 +203,8 @@ describe('InventoryService client', () => {
   });
 
   it('reads which kinds of photos can be recognised, and passes over one it does not know', async () => {
-    const { api } = recording(() => json(200, { productLookup: false, recognition: true, recognitionModes: ['shelf', 'fridge', 'receipt'] }));
-    expect(await api.getCapabilities()).toMatchObject({ value: { modes: ['receipt', 'shelf'] } });
+    const { api } = recording(() => json(200, { productLookup: false, recognition: true, recognitionModes: ['auto', 'shelf', 'fridge', 'receipt'] }));
+    expect(await api.getCapabilities()).toMatchObject({ value: { modes: ['receipt', 'shelf', 'auto'] } });
   });
 
   it('reads where the photo of a shelf shows what was asked for', async () => {

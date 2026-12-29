@@ -984,7 +984,9 @@ export interface components {
         /** @enum {string} */
         RecognitionKeySource: "settings" | "configuration";
         /** @enum {string} */
-        RecognitionMode: "item" | "receipt" | "cart" | "shelf";
+        RecognitionKind: "item" | "receipt" | "cart";
+        /** @enum {string} */
+        RecognitionMode: "item" | "receipt" | "cart" | "shelf" | "auto";
         RecognitionModeEngine: {
             engine: string | null;
             model: string | null;
@@ -1037,6 +1039,7 @@ export interface components {
             photosWithoutCost: number;
         };
         RecognitionResult: {
+            kind?: components["schemas"]["RecognitionKind"] | null;
             items?: components["schemas"]["RecognitionItem"][] | null;
             candidates?: components["schemas"]["RecognitionCandidate"][] | null;
         };

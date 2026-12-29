@@ -8,8 +8,8 @@ import { textProblems } from './textProblems.ts';
 // CM-111: someone who has never used the app taps the photo button of their empty list and is led to a confirmed receipt:
 // signing in and a household come one after the other, and nobody has to find a menu. CM-113: a key is not needed for the
 // photos the plan includes, two a month here; when they are used up, the owner goes on with a key. With the real gateway,
-// InventoryService and RecognitionService, whose fake engine sees the same three products on every receipt; at 360 px in
-// every language. CHECKME_E2E_SHOTS=<folder> keeps a picture of every step.
+// InventoryService and RecognitionService, whose fake engine takes every photo for a cart with the same two products, one of
+// them a guess; at 360 px in every language. CHECKME_E2E_SHOTS=<folder> keeps a picture of every step.
 
 const { features } = loadBrand(brandNameFromEnv());
 test.skip(!features.inventory || !features.recognition, 'this brand has photo recognition switched off');
@@ -30,10 +30,10 @@ const languages = {
     paid: 'A paid plan has more photos.',
     ownKey: 'Use my own key',
     close: 'Cancel',
-    receipt: 'Receipt',
+    take: 'Take a photo',
     device: 'Photo from this device',
     check: 'Is this right?',
-    confirm: 'Confirm (3)',
+    confirm: 'Confirm (1)',
   },
   bg: {
     open: 'Сканирай бон или количка',
@@ -48,10 +48,10 @@ const languages = {
     paid: 'В платения план има повече снимки.',
     ownKey: 'Използвай мой ключ',
     close: 'Отказ',
-    receipt: 'Касов бон',
+    take: 'Направи снимка',
     device: 'Снимка от това устройство',
     check: 'Така ли е?',
-    confirm: 'Потвърди (3)',
+    confirm: 'Потвърди (1)',
   },
   es: {
     open: 'Escanear ticket o carrito',
@@ -66,10 +66,10 @@ const languages = {
     paid: 'Un plan de pago tiene más fotos.',
     ownKey: 'Usar mi propia clave',
     close: 'Cancelar',
-    receipt: 'Ticket',
+    take: 'Hacer una foto',
     device: 'Foto de este dispositivo',
     check: '¿Es correcto?',
-    confirm: 'Confirmar (3)',
+    confirm: 'Confirmar (1)',
   },
 } as const;
 const newKey = 'sk-e2e-0123456789-WXYZ';
@@ -109,22 +109,21 @@ for (const [language, t] of Object.entries(languages)) {
     taps += 1;
     await button(page, t.next).click();
 
-    await expect(button(page, t.receipt)).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.getByRole('alert')).toBeVisible(); // this browser has no camera; with one: camera.e2e.ts
     await expect(page).toHaveURL(new RegExp(`${hash}$`));
     await fits('4-photo');
-    taps += 1; // the button that asks for the picture
+    await expect(button(page, t.take)).toBeEnabled();
+    taps += 1; // this button, or the shutter
     const picture = await plainJpeg(page, 'white', 900, 1600);
     await page.getByLabel(t.device).setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: picture });
 
     const sheet = page.getByRole('dialog', { name: t.check });
-    await expect(sheet.getByRole('checkbox', { name: /^Sample/ })).toHaveCount(3);
+    await expect(sheet.getByRole('checkbox', { name: /^Sample/ })).toHaveCount(2);
     await fits('5-receipt');
     taps += 1;
     await sheet.getByRole('button', { name: t.confirm }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    for (const name of ['Sample milk', 'Sample bread', 'Sample eggs']) {
-      await expect(page.getByRole('checkbox', { name })).toBeChecked();
-    }
+    await expect(page.getByRole('checkbox', { name: 'Sample apples' })).toBeChecked();
     await expect(page).toHaveURL(new RegExp(`${hash}$`));
     await fits('6-done');
     expect(taps).toBe(6);
@@ -136,9 +135,12 @@ for (const [language, t] of Object.entries(languages)) {
     expect(documents).toContainEqual(expect.objectContaining({ id: hash.slice('#/l/'.length), access: 'members' }));
 
     // Once it is set up, nothing comes in between, until the included photos are used up.
+    // After the photo the app finds out by itself whether there is another one.
     await button(page, t.open).click();
+    const left = page.waitForResponse((response) => response.url().endsWith('/api/capabilities'));
     await page.getByLabel(t.device).setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: picture });
     await expect(sheet).toBeVisible();
+    await (await left).finished();
     await sheet.getByRole('button', { name: t.close }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await button(page, t.open).click();
@@ -150,9 +152,9 @@ for (const [language, t] of Object.entries(languages)) {
     await dialog.getByLabel(t.keyField).fill(newKey);
     await fits('8-key');
     await button(page, t.saveKey).click();
-    await expect(button(page, t.receipt)).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, t.take)).toBeEnabled();
     await page.getByLabel(t.device).setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: picture });
-    await expect(sheet.getByRole('checkbox', { name: /^Sample/ })).toHaveCount(3);
+    await expect(sheet.getByRole('checkbox', { name: /^Sample/ })).toHaveCount(2);
     expect(await storage(page)).not.toContain(newKey);
     await context.close();
   });
@@ -167,7 +169,7 @@ async function openPhotoDialog(browser: Browser, ...names: string[]): Promise<Pa
   await signIn(page, person('Olga'));
   const home = await createHousehold(page, 'Home');
   await call(page.context(), 'PUT', `/parties/${home}/inventory/api/recognition/settings`, {
-    modes: { receipt: { engine: 'provider', model: 'words' } },
+    modes: { cart: { engine: 'provider', model: 'words' } },
     usesKey: 'own',
   });
   await openLists(page);
@@ -288,13 +290,11 @@ test('Back closes the photo dialog and asks first when something was found', asy
 
 test('a page that is loaded again while the camera is open asks for the photo again', async ({ browser }) => {
   const page = await openPhotoDialog(browser, 'хляб');
-  await button(page, 'Cart').click();
   const camera = page.waitForEvent('filechooser');
   await button(page, 'Take a photo').click();
   await camera;
   await page.reload();
   await expect(page.getByText('The photo did not arrive, because the page was loaded again meanwhile.')).toBeVisible();
-  await expect(button(page, 'Cart')).toHaveAttribute('aria-pressed', 'true');
   await button(page, 'Close').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.reload();

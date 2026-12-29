@@ -14,6 +14,7 @@ import { ProviderButtons } from '../../account/ProviderButtons';
 import { useAccount } from '../../account/useAccount';
 import { useTexts } from '../../i18n/context';
 import { newId } from '../../store/newId';
+import { photoTexts, type PhotoPurpose } from '../modes';
 import { Failed, Step, Waiting } from './Step';
 
 interface AccountStepProps {
@@ -123,12 +124,13 @@ export function FindHousehold({ account, me, listId, onFound, onClose }: FindHou
 interface HouseholdStepProps extends AccountStepProps {
   readonly me: Me;
   readonly missing: MissingHousehold;
+  readonly purpose: PhotoPurpose;
   /** The household is there, is the chosen one, and has the list if only this device had it. */
   readonly onDone: () => void;
 }
 
 /** Makes a household, or chooses the one that a list of this device goes into. */
-export function HouseholdStep({ account, me, missing: { list }, onDone, onClose }: HouseholdStepProps) {
+export function HouseholdStep({ account, me, missing: { list }, purpose, onDone, onClose }: HouseholdStepProps) {
   const texts = useTexts();
   const { t } = texts;
   const id = useId();
@@ -185,6 +187,7 @@ export function HouseholdStep({ account, me, missing: { list }, onDone, onClose 
     <Step
       lines={lines}
       problem={failure === null ? null : { text: describeAccountFailure(failure, texts) }}
+      note={t(photoTexts[purpose].privacy)}
       onSubmit={() => void submit()}
       onClose={onClose}
       action={

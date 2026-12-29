@@ -32,7 +32,6 @@ export const texts = {
   'recognition.shelf.others': { one: 'още {count}', other: 'още {count}' },
   'recognition.shelf.nothing': 'На тази снимка не се вижда нищо от списъка. Направи друга, по-отблизо или на следващия рафт.',
   'recognition.shelf.nothingLeft': 'В този списък не остава нищо за купуване, затова няма какво да се търси.',
-  'recognition.shelf.another': 'Друга снимка',
   'recognition.shelf.discard': 'Ще трябва да я направиш отново. Каквото вече е отметнато, остава отметнато.',
 
   'recognition.setup.wait': 'Момент…',
@@ -67,20 +66,29 @@ export const texts = {
   'recognition.setup.admin':
     'Тук разпознаването на снимки не е настроено или месечният му лимит е достигнат. Който поддържа сървъра, може да промени това с администраторския ключ.',
 
-  'recognition.shows': 'Какво има на снимката',
   'recognition.mode.item': 'Продукт',
   'recognition.mode.receipt': 'Касов бон',
   'recognition.mode.cart': 'Количка',
   'recognition.mode.shelf': 'Рафт',
-  'recognition.hint.item': 'Един продукт, възможно най-едър на снимката.',
-  'recognition.hint.receipt': 'Целият касов бон, изгладен и достатъчно ясен за четене.',
-  'recognition.hint.cart': 'Няколко продукта в количка, в торба или на маса. Скритите няма да се разпознаят.',
+  'recognition.hint': 'Продукт, касов бон или пълна количка. Снимай достатъчно отблизо, за да се чете.',
   'recognition.take': 'Направи снимка',
   'recognition.choose': 'Избери снимка',
+  'recognition.another': 'Друга снимка',
   'recognition.fromCamera': 'Снимка от камерата',
   'recognition.fromDevice': 'Снимка от това устройство',
   'recognition.privacy':
     'Снимката се изпраща на сървъра и на услугата, която разпознава снимките за него. Не се пази. Нищо в списъка не се променя, докато не потвърдиш.',
+
+  'recognition.camera.picture': 'Картина от камерата',
+  'recognition.camera.starting': 'Камерата се включва…',
+  'recognition.camera.taking': 'Снима се…',
+  'recognition.camera.light': 'Фенерче',
+  'recognition.camera.privacy': 'Какво става със снимката',
+  'recognition.camera.refused':
+    'Камерата е блокирана за тази страница. За да я разрешиш, докосни иконата до адреса или отвори настройките на инсталираното приложение и разреши камерата. После отвори този екран отново.',
+  'recognition.camera.missing': 'Не е намерена камера. Вместо това можеш да избереш снимка.',
+  'recognition.camera.failed': 'Камерата не се включи. Може би я използва друго приложение.',
+  'recognition.camera.stopped': 'Камерата спря.',
 
   'recognition.shrinking': 'Снимката се намалява…',
   'recognition.looking': 'Снимката се разпознава… Това може да отнеме минута.',

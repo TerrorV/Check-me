@@ -44,6 +44,9 @@ export function SettingsView({ admin, settings, usage, problem, busy, onRefresh 
               {t(`recognition.settings.${key}`)}
             </Typography>
           ))}
+          <Typography component="li" variant="body2">
+            {t('recognition.privacy')}
+          </Typography>
         </Stack>
       </section>
       <Stack component="section" spacing={1.5} aria-labelledby="recognition-engines">

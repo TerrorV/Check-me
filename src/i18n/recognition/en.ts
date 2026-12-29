@@ -31,7 +31,6 @@ export const texts = {
   'recognition.shelf.others': { one: '{count} more', other: '{count} more' },
   'recognition.shelf.nothing': 'Nothing from your list was seen on this photo. Take another one, closer or of the next shelf.',
   'recognition.shelf.nothingLeft': 'Nothing is left to get on this list, so there is nothing to look for.',
-  'recognition.shelf.another': 'Another photo',
   'recognition.shelf.discard': 'You would have to take it again. What you have ticked off stays ticked off.',
 
   // What is still missing before the first photo, one step at a time (PhotoTask).
@@ -63,20 +62,30 @@ export const texts = {
   'recognition.setup.admin':
     'Photo recognition is not set up here, or its monthly limit is reached. Whoever runs the server can change that, with the admin key.',
 
-  'recognition.shows': 'What the photo shows',
   'recognition.mode.item': 'Single item',
   'recognition.mode.receipt': 'Receipt',
   'recognition.mode.cart': 'Cart',
   'recognition.mode.shelf': 'Shelf',
-  'recognition.hint.item': 'One product, as large as possible in the photo.',
-  'recognition.hint.receipt': 'The whole receipt, flat and sharp enough to read.',
-  'recognition.hint.cart': 'Several products, in a cart, in a bag or on a table. Hidden ones are missed.',
+  'recognition.hint': 'A product, a receipt or a full cart. Go close enough to read it.',
   'recognition.take': 'Take a photo',
   'recognition.choose': 'Choose a photo',
+  'recognition.another': 'Another photo',
   'recognition.fromCamera': 'Photo from the camera',
   'recognition.fromDevice': 'Photo from this device',
   'recognition.privacy':
     'The photo goes to the server and to the service that reads photos for it. It is not kept. Nothing on the list changes until you confirm.',
+
+  // The camera in the app (PhotoCamera), and why it shows no picture.
+  'recognition.camera.picture': 'Camera picture',
+  'recognition.camera.starting': 'Starting the camera…',
+  'recognition.camera.taking': 'Taking the photo…',
+  'recognition.camera.light': 'Light',
+  'recognition.camera.privacy': 'What happens to the photo',
+  'recognition.camera.refused':
+    'The camera is blocked for this page. To allow it, tap the icon next to the address, or open the settings of the installed app, and allow the camera. Then open this again.',
+  'recognition.camera.missing': 'No camera was found. You can choose a photo instead.',
+  'recognition.camera.failed': 'The camera did not start. Another app may be using it.',
+  'recognition.camera.stopped': 'The camera stopped.',
 
   'recognition.shrinking': 'Making the photo smaller…',
   'recognition.looking': 'Looking at the photo… This can take a minute.',

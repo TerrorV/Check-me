@@ -175,10 +175,19 @@ function useInventory(makeApi: MakeInventoryApi, account: AccountSession | null,
     [makeApi, account, householdId],
   );
   const hasAccount = account !== null;
+  /** The same one while address and key stay: what is known of it is kept by it (src/photo/readiness.ts). */
+  const ofDevice = useRef<{ readonly settings: string; readonly api: InventoryApi } | null>(null);
   return useCallback(() => {
     // Settings saved by a build with the inventory section are not used without it.
     const settings = !__FEATURE_INVENTORY__ || hasAccount ? null : readInventorySettings();
-    return settings === null ? ofHousehold : makeApi(settings);
+    if (settings === null) {
+      return ofHousehold;
+    }
+    const key = JSON.stringify(settings);
+    if (ofDevice.current?.settings !== key) {
+      ofDevice.current = { settings: key, api: makeApi(settings) };
+    }
+    return ofDevice.current.api;
   }, [makeApi, hasAccount, ofHousehold]);
 }
 

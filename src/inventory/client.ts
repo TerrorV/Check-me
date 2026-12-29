@@ -26,9 +26,9 @@ export type ConsumptionStatus = Schemas['ConsumptionStatus'];
 export type ReorderMode = Schemas['ReorderMode'];
 export type ReorderSuggestionStatus = Schemas['ReorderSuggestionStatus'];
 export type RecognitionMode = Schemas['RecognitionMode'];
-/** The kinds of photos that say what was bought; `shelf` finds things to buy. */
-export type PhotoMode = Exclude<RecognitionMode, 'shelf'>;
-export const recognitionModes: readonly RecognitionMode[] = ['item', 'receipt', 'cart', 'shelf'];
+/** The kinds of photos that have a model of their own; `auto`, where the photo says itself what it is, goes with `cart` (INV-102). */
+export type ModelMode = Exclude<RecognitionMode, 'auto'>;
+export const recognitionModes: readonly ModelMode[] = ['item', 'receipt', 'cart', 'shelf'];
 /** Whose key photos are read with: the installation's, which it includes for households, or the household's own. */
 export type RecognitionKeyChoice = Schemas['RecognitionKeyChoice'];
 
@@ -204,7 +204,7 @@ export interface RecognitionChoice {
 /** What the admin of photo recognition chooses. */
 export interface RecognitionChoices {
   /** Null: photos of this kind are not recognised. */
-  readonly modes: Readonly<Record<RecognitionMode, RecognitionChoice | null>>;
+  readonly modes: Readonly<Record<ModelMode, RecognitionChoice | null>>;
   /** Null: no limit. */
   readonly monthlyPhotoLimit: number | null;
   /** Null: no limit. In the currency of the usage. */
@@ -731,7 +731,7 @@ export function createInventoryApi(
         (capabilities) => ({
           productLookup: capabilities.productLookup === true,
           recognition: capabilities.recognition === true,
-          modes: recognitionModes.filter((mode) => capabilities.recognitionModes?.includes(mode)),
+          modes: ([...recognitionModes, 'auto'] as const).filter((mode) => capabilities.recognitionModes?.includes(mode)),
           allowance: toAllowance(capabilities.recognitionAllowance),
         }),
       ),
