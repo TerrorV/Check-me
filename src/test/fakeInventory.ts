@@ -15,6 +15,7 @@ import type {
   InventoryApi,
   InventoryFailure,
   InventoryResult,
+  MatchAnswer,
   MovementRequest,
   Product,
   ProposalLine,
@@ -132,6 +133,8 @@ export class FakeInventoryApi implements InventoryApi {
   onShelf: Readonly<Record<string, Pick<CandidateAnswer, 'answer' | 'seen' | 'boxes'>>> = {};
   /** Every recognize call, answered or not. */
   readonly recognitions: { photo: Blob; mode: RecognitionMode; candidates: readonly string[]; language: string; signal?: AbortSignal }[] = [];
+  /** What each rememberAnswers call brought, answered or not. */
+  readonly remembered: (readonly MatchAnswer[])[] = [];
   locations: StockLocation[];
   readonly assigned: { entryId: number; request: AssignIntakeRequest }[] = [];
   readonly dismissed: number[] = [];
@@ -288,6 +291,11 @@ export class FakeInventoryApi implements InventoryApi {
     const value =
       mode === 'shelf' ? { items: [], answers: this.foundOnShelf(candidates) } : { items: [...this.inPhoto], answers: this.answersFor(candidates) };
     return this.injected('recognize') ?? { ok: true, value };
+  }
+
+  async rememberAnswers(answers: readonly MatchAnswer[]): Promise<InventoryResult<void>> {
+    this.remembered.push(answers);
+    return this.injected('rememberAnswers') ?? { ok: true, value: undefined };
   }
 
   private foundOnShelf(candidates: readonly string[]): CandidateAnswer[] {

@@ -123,6 +123,7 @@ export const texts = {
   'recognition.check': 'Така ли е?',
   'recognition.ask': 'За уточняване',
   'recognition.question': 'Дали „{seen}“ е „{name}“ от списъка?',
+  'recognition.remembered': 'Отговорът ще се помни за цялото домакинство.',
   'recognition.yes': 'Да',
   'recognition.no': 'Не',
   'recognition.tick': 'За отмятане',

@@ -1,7 +1,7 @@
 // The lines of the confirmation sheet (PLAN.md D14): what a photo shows, matched to the list. Nothing here changes the
 // list but `applyLines`, which gets the lines the user confirmed.
 import type { Texts } from '../i18n/messages';
-import type { Recognition, RecognizedItem } from '../inventory/client';
+import type { MatchAnswer, Recognition, RecognizedItem } from '../inventory/client';
 import { parseAmount, quantityText, type AmountError } from '../screens/amount';
 import { sameBarcode } from '../scan/barcode';
 import { recallBarcode } from '../scan/knownBarcodes';
@@ -17,6 +17,8 @@ export interface PhotoLine {
   readonly seen: RecognizedItem;
   /** Which products of the photo it is about; two lines can be about the same one. */
   readonly products: readonly string[];
+  /** What the photo calls each of them. */
+  readonly ownNames: readonly string[];
   /** The outstanding item this line ticks off; null for a product to add as bought. */
   readonly itemId: string | null;
   /** True: whether `seen` is that item is a question to the user, and nothing happens until it is answered. */
@@ -56,13 +58,17 @@ function itemWithBarcode(barcode: string | null, outstanding: readonly Item[]): 
   return carrying.length === 1 ? carrying[0] : known === null ? undefined : outstanding.find((item) => sameName(item.name, known));
 }
 
+/** The names of these products, each once. */
+function namesOf(products: readonly RecognizedItem[]): readonly string[] {
+  return products.map(({ name }) => name).filter((name, i, all) => all.findIndex((other) => sameName(other, name)) === i);
+}
+
 /** Several products as one: the amounts add up when all are known in the same unit, else the total is unknown. */
 function together(products: readonly RecognizedItem[]): RecognizedItem {
   const [first] = products;
   const adds = products.every(({ quantity, unit }) => quantity !== null && unit === first.unit);
-  const names = products.map(({ name }) => name).filter((name, i, all) => all.findIndex((other) => sameName(other, name)) === i);
   return {
-    name: names.join(', ').slice(0, maxNameLength).trim(),
+    name: namesOf(products).join(', ').slice(0, maxNameLength).trim(),
     quantity: adds ? Math.round(products.reduce((sum, { quantity }) => sum + (quantity ?? 0), 0) * 1000) / 1000 : null,
     unit: adds ? first.unit : null,
     barcode: products.find(({ barcode }) => barcode !== null)?.barcode ?? null,
@@ -204,12 +210,14 @@ export function toLines(
         continue;
       }
       done.add(itemId);
-      const seen = together([...those].flatMap((x) => (products.get(x)?.seen ?? []).map((one) => (used.has(x) ? counted(one) : one))));
+      const parts = [...those].flatMap((x) => (products.get(x)?.seen ?? []).map((one) => (used.has(x) ? counted(one) : one)));
+      const seen = together(parts);
       those.forEach((x) => used.add(x));
       const guess = seen.confidence < sureEnough;
       lines.push({
         ...toTick(seen, items.find((item) => item.id === itemId), texts),
         products: [...those],
+        ownNames: namesOf(parts),
         itemId,
         asks: false,
         unsure: guess || !sure,
@@ -217,13 +225,14 @@ export function toLines(
       });
     }
     const seen = together(product.seen);
+    const about = { products: [key], ownNames: namesOf(product.seen) };
     const asking = questions.filter((question) => question.product === key);
     for (const { itemId } of asking) {
       const item = outstanding.find((x) => x.id === itemId);
-      lines.push({ ...toTick(seen, item, texts), products: [key], itemId, asks: true, unsure: false, selected: false });
+      lines.push({ ...toTick(seen, item, texts), ...about, itemId, asks: true, unsure: false, selected: false });
     }
     if (asking.length === 0 && !used.has(key)) {
-      lines.push({ ...toAdd(seen, items, texts), products: [key] });
+      lines.push({ ...toAdd(seen, items, texts), ...about });
     }
   }
   return lines.map((line, key) => ({ key, ...line }));
@@ -253,6 +262,36 @@ export function answerLine(
     ? { ...line, ...toTick(seen, items.find((item) => item.id === line.itemId), texts), asks: false, selected: true }
     : { ...line, ...toAdd(line.seen, items, texts) };
   return lines.map((x) => (x === line ? answered : x));
+}
+
+/**
+ * What the user decided about the matches, to be remembered for the next photos (PLAN.md D28): a question answered, or a
+ * line moved to another item or out of the list. Nothing about a line whose match was left alone, whether it is ticked or
+ * not, nor about a product that has the item's name anyway.
+ *
+ * @param before The lines as the sheet showed them first.
+ * @param after The same lines as they were confirmed.
+ */
+export function decidedMatches(before: readonly PhotoLine[], after: readonly PhotoLine[], items: readonly Item[]): readonly MatchAnswer[] {
+  const decided = before.flatMap((line) => {
+    // A line is gone when its question got a no and another line is about the product too.
+    const now = after.find(({ key }) => key === line.key) ?? { itemId: null, asks: false };
+    const isLeftAlone = now.asks || (!line.asks && now.itemId === line.itemId);
+    return isLeftAlone ? [] : [{ names: line.ownNames, from: line.itemId, to: now.itemId }];
+  });
+  const answers = new Map<string, MatchAnswer>();
+  const add = (itemId: string | null, names: readonly string[], same: boolean): void => {
+    const candidate = items.find((item) => item.id === itemId)?.name;
+    for (const product of names) {
+      if (candidate !== undefined && !sameName(candidate, product)) {
+        answers.set(JSON.stringify([nameKey(candidate), nameKey(product)]), { candidate, product, same });
+      }
+    }
+  };
+  // What a product is in the end comes last and counts: another line may have moved away from the same item.
+  decided.forEach(({ names, from }) => add(from, names, false));
+  decided.forEach(({ names, to }) => add(to, names, true));
+  return [...answers.values()];
 }
 
 /** False when the item a line ticks off was ticked off or removed meanwhile, on this device or another. */

@@ -135,6 +135,20 @@ describe('InventoryService client', () => {
     });
   });
 
+  it('sends what the user said about matches, at most 100 in a call, and stops at a refusal', async () => {
+    const answers = Array.from({ length: 201 }, (_, i) => ({ candidate: `item ${i}`, product: `product ${i}`, same: i % 2 === 0 }));
+    const { requests, api } = recording(() => new Response(null, { status: 204 }));
+    expect(await api.rememberAnswers(answers)).toEqual({ ok: true, value: undefined });
+    expect(requests.map((x) => `${x.method} ${x.url}`)).toEqual(Array(3).fill('PUT http://inventory.test:5190/api/recognition/answers'));
+    const bodies = (await Promise.all(requests.map((x) => x.json()))) as { answers: unknown[] }[];
+    expect(bodies.map((x) => x.answers.length)).toEqual([100, 100, 1]);
+    expect(bodies.flatMap((x) => x.answers)).toEqual(answers);
+
+    const old = recording(() => new Response(null, { status: 404 })); // an InventoryService without the call
+    expect(await old.api.rememberAnswers(answers)).toEqual({ ok: false, status: 404 });
+    expect(old.requests).toHaveLength(1);
+  });
+
   it('sends the admin key with the calls for photo recognition only, and reads settings and usage', async () => {
     const { requests, api } = recording((request) =>
       request.url.endsWith('/usage')

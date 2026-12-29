@@ -206,40 +206,61 @@ test('the settings say how many included photos are left, and change to a key of
   await page.context().close();
 });
 
-/** What a photo of a receipt makes of such a list. */
-async function photograph(browser: Browser, ...names: string[]): Promise<{ page: Page; sheet: Locator }> {
-  const page = await openPhotoDialog(browser, ...names);
+/** Picks a photo of a receipt in the open dialog, and returns the sheet with what it shows. */
+async function pickReceipt(page: Page): Promise<Locator> {
   const picture = await plainJpeg(page, 'white', 900, 1600);
   await page.getByLabel('Photo from this device').setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: picture });
   const sheet = page.getByRole('dialog', { name: 'Is this right?' });
   await expect(sheet).toBeVisible();
-  return { page, sheet };
+  return sheet;
+}
+
+/** What a photo of a receipt makes of such a list. */
+async function photograph(browser: Browser, ...names: string[]): Promise<{ page: Page; sheet: Locator }> {
+  const page = await openPhotoDialog(browser, ...names);
+  return { page, sheet: await pickReceipt(page) };
 }
 
 test('a photo ticks off what the list calls by another name, with one tap', async ({ browser }) => {
-  const { page, sheet } = await photograph(browser, 'памперси', 'хляб');
+  const { page, sheet } = await photograph(browser, 'тоалетна хартия', 'хляб');
   await expect(sheet.getByRole('list', { name: 'Tick these' }).getByRole('listitem')).toHaveText([
-    'памперси · 1 pcsIn the photo: Pampers гащи · 1 pcs',
+    'тоалетна хартия · 1 pcsIn the photo: Zewa Deluxe · 1 pcs',
   ]);
   await sheet.getByRole('button', { name: 'Confirm (2)' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  for (const name of ['памперси', 'Zewa Deluxe']) {
+  for (const name of ['тоалетна хартия', 'Pampers гащи']) {
     await expect(page.getByRole('checkbox', { name })).toBeChecked();
   }
   await expect(page.getByRole('checkbox', { name: 'хляб' })).not.toBeChecked();
-  await expect(page.getByRole('checkbox', { name: 'Pampers' })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Zewa' })).toHaveCount(0);
   await page.context().close();
 });
 
-test('a photo asks when it is not sure, and the answer ticks the item', async ({ browser }) => {
-  const { page, sheet } = await photograph(browser, 'тоалетна хартия');
-  const question = sheet.getByRole('group', { name: 'Is “Zewa Deluxe” your “тоалетна хартия”?' });
-  await expect(sheet.getByRole('checkbox')).toHaveCount(1); // Pampers, to add
+// CM-120: the provider says "unsure" every time; InventoryService knows better after the first answer.
+test('a photo asks when it is not sure, the answer ticks the item, and the next photo does not ask again', async ({ browser }) => {
+  const { page, sheet } = await photograph(browser, 'памперси');
+  const question = sheet.getByRole('group', { name: 'Is “Pampers гащи” your “памперси”?' });
+  await expect(sheet.getByText('Your answer is remembered for the household.')).toBeVisible();
+  await expect(sheet.getByRole('checkbox')).toHaveCount(1); // Zewa, to add
   await question.getByRole('button', { name: 'Yes' }).click();
+  const remembered = page.waitForResponse((response) => response.url().endsWith('/inventory/api/recognition/answers'));
   await sheet.getByRole('button', { name: 'Confirm (2)' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('checkbox', { name: 'тоалетна хартия' })).toBeChecked();
-  await expect(page.getByRole('checkbox', { name: 'Zewa' })).toHaveCount(0);
+  expect((await remembered).status()).toBe(204);
+  const diapers = page.getByRole('checkbox', { name: 'памперси' });
+  await expect(diapers).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Pampers' })).toHaveCount(0);
+
+  // They are to get again.
+  await diapers.click();
+  await expect(diapers).not.toBeChecked();
+  await button(page, 'Scan a receipt or cart').click();
+  await pickReceipt(page);
+  await expect(sheet.getByRole('list', { name: 'Tick these' }).getByRole('checkbox', { name: 'памперси' })).toBeChecked();
+  await expect(sheet.locator('[data-question]')).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Confirm (1)' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(diapers).toBeChecked();
   await page.context().close();
 });
 

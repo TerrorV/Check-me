@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -17,11 +17,22 @@ import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import { useTexts } from '../i18n/context';
 import type { Texts } from '../i18n/messages';
+import type { MatchAnswer } from '../inventory/client';
 import { AmountFields } from '../screens/AmountFields';
 import { formatAmount, parseAmount } from '../screens/amount';
 import { sameName } from '../store/applyOp';
 import { maxNameLength, type Item } from '../store/types';
-import { answerLine, canApply, checkLines, doneItemNamed, startAmount, type LineErrors, type PhotoLine, type ReadyLine } from './photoLines';
+import {
+  answerLine,
+  canApply,
+  checkLines,
+  decidedMatches,
+  doneItemNamed,
+  startAmount,
+  type LineErrors,
+  type PhotoLine,
+  type ReadyLine,
+} from './photoLines';
 
 /** "Milk · 2 l", as the photo shows it. */
 function seenText({ seen }: PhotoLine, texts: Texts): string {
@@ -40,6 +51,8 @@ function Notes({ id, notes }: { readonly id: string; readonly notes: readonly st
     </Box>
   );
 }
+
+const rememberedId = 'photo-remembered';
 
 interface QuestionProps {
   readonly line: PhotoLine;
@@ -71,7 +84,7 @@ function Question({ line, items, onAnswer }: QuestionProps) {
         sx={{ flex: '1 1 200px' }}
         slotProps={{ primary: { id, sx: { overflowWrap: 'anywhere' } } }}
       />
-      <Stack direction="row" spacing={1} role="group" aria-labelledby={id} aria-describedby={`${id}-notes`} data-question>
+      <Stack direction="row" spacing={1} role="group" aria-labelledby={id} aria-describedby={`${id}-notes ${rememberedId}`} data-question>
         <Button variant="outlined" disabled={!possible} onClick={() => onAnswer(true)}>
           {t('recognition.yes')}
         </Button>
@@ -210,7 +223,8 @@ interface ConfirmPhotoProps {
   readonly initialLines: readonly PhotoLine[];
   /** The list's items now: an item can be ticked off elsewhere while the sheet is open. */
   readonly items: readonly Item[];
-  readonly onConfirm: (lines: readonly ReadyLine[]) => void;
+  /** `answers`: what the user said about the matches. */
+  readonly onConfirm: (lines: readonly ReadyLine[], answers: readonly MatchAnswer[]) => void;
   readonly onCancel: () => void;
 }
 
@@ -250,19 +264,20 @@ export function ConfirmPhoto({ initialLines, items, onConfirm, onCancel }: Confi
   const confirm = (): void => {
     const checked = checkLines(lines, items);
     if ('ready' in checked) {
-      onConfirm(checked.ready);
+      onConfirm(checked.ready, decidedMatches(initialLines, lines, items));
       return;
     }
     setErrors(checked.errors);
     setEditing((now) => new Set([...now, ...checked.errors.keys()]));
   };
 
-  const group = (id: string, title: string, members: readonly PhotoLine[]) =>
+  const group = (id: string, title: string, members: readonly PhotoLine[], note?: ReactNode) =>
     members.length > 0 && (
       <Box component="section">
         <Typography id={id} variant="subtitle2" component="h3">
           {title}
         </Typography>
+        {note}
         <List disablePadding aria-labelledby={id}>
           {members.map((line) =>
             line.asks ? (
@@ -287,7 +302,14 @@ export function ConfirmPhoto({ initialLines, items, onConfirm, onCancel }: Confi
     <>
       <DialogContent sx={{ px: { xs: 1, sm: 3 } }}>
         <Stack ref={sheet} spacing={2}>
-          {group('photo-ask', t('recognition.ask'), lines.filter((line) => line.asks))}
+          {group(
+            'photo-ask',
+            t('recognition.ask'),
+            lines.filter((line) => line.asks),
+            <Typography id={rememberedId} variant="body2" color="text.secondary">
+              {t('recognition.remembered')}
+            </Typography>,
+          )}
           {group('photo-tick', t('recognition.tick'), lines.filter((line) => !line.asks && line.itemId !== null))}
           {group('photo-add', t('recognition.add'), lines.filter((line) => !line.asks && line.itemId === null))}
         </Stack>

@@ -7,8 +7,8 @@ import { createServer } from 'node:http';
 const products = ['Pampers гащи', 'Zewa Deluxe'];
 /** The entries of the list that are in the photo, with the position of the product. */
 const answers: Readonly<Record<string, { readonly answer: string; readonly item: number }>> = {
-  памперси: { answer: 'yes', item: 0 },
-  'тоалетна хартия': { answer: 'unsure', item: 1 },
+  памперси: { answer: 'unsure', item: 0 },
+  'тоалетна хартия': { answer: 'yes', item: 1 },
 };
 
 interface Question {

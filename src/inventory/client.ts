@@ -174,6 +174,9 @@ export interface Recognition {
   readonly answers: readonly CandidateAnswer[] | null;
 }
 
+/** What the user said: whether a product on a photo is what an entry of the list asks for. */
+export type MatchAnswer = Readonly<Schemas['MatchAnswerEntry']>;
+
 /** What is known of an engine's key; the key itself is never answered. */
 export interface RecognitionEngineKey {
   /** Null for a key that is too short to show any of it. */
@@ -359,6 +362,11 @@ export interface InventoryApi {
     signal?: AbortSignal,
   ): Promise<InventoryResult<Recognition>>;
   /**
+   * Remembers these for the household and applies them to its next photos, except those of a shelf (INV-101). The newest
+   * answer for two names counts. 404 from an InventoryService without it.
+   */
+  rememberAnswers(answers: readonly MatchAnswer[]): Promise<InventoryResult<void>>;
+  /**
    * Settings and usage of photo recognition. The admin key goes along with each call and is kept nowhere else; null for a
    * household, whose owners need none.
    */
@@ -508,6 +516,9 @@ function recognitionForm(photo: Blob, mode: RecognitionMode, candidates: readonl
   }
   return form;
 }
+
+/** InventoryService takes no more of them in one call. */
+const maxAnswers = 100;
 
 function toSuggestion(suggestion: Schemas['ReorderSuggestion']): ReorderSuggestion {
   return {
@@ -740,6 +751,16 @@ export function createInventoryApi(
           answers: result.candidates?.map(toAnswer) ?? null,
         }),
       ),
+    rememberAnswers: async (answers) => {
+      for (let start = 0; start < answers.length; start += maxAnswers) {
+        const body = { answers: answers.slice(start, start + maxAnswers) };
+        const result = await callEmpty(() => client.PUT('/api/recognition/answers', { body }));
+        if (!result.ok) {
+          return result;
+        }
+      }
+      return { ok: true, value: undefined };
+    },
     recognitionAdmin: (adminKey) => {
       if (!__FEATURE_RECOGNITION__) {
         throw new Error('This build has no photo recognition');

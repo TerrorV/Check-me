@@ -13,7 +13,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import { readAwaitedPicture } from '../account/deviceStorage';
 import { useTexts } from '../i18n/context';
-import type { InventoryApi, PhotoMode } from '../inventory/client';
+import type { InventoryApi, MatchAnswer, PhotoMode } from '../inventory/client';
 import { ProblemAlert } from '../inventory/ProblemAlert';
 import { useBackCloses } from '../navigation/useBackCloses';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
@@ -58,12 +58,16 @@ export function PhotoDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) 
   });
   const { step } = reader;
 
-  const confirm = async (lines: readonly ReadyLine[]): Promise<void> => {
+  const confirm = async (lines: readonly ReadyLine[], answers: readonly MatchAnswer[]): Promise<void> => {
     if (applying.current) {
       return;
     }
     applying.current = true;
     setIsApplying(true);
+    if (answers.length > 0) {
+      // They only spare the user a question later: the list does not wait for them, and when they get lost nobody is told.
+      void inventory.rememberAnswers(answers);
+    }
     try {
       await applyLines(store, lines);
     } finally {
@@ -103,7 +107,7 @@ export function PhotoDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) 
     >
       <DialogTitle id="photo-title">{t(isConfirming ? 'recognition.check' : 'recognition.open')}</DialogTitle>
       {isConfirming ? (
-        <ConfirmPhoto initialLines={found} items={items} onConfirm={(lines) => void confirm(lines)} onCancel={() => close(onClose)} />
+        <ConfirmPhoto initialLines={found} items={items} onConfirm={(lines, answers) => void confirm(lines, answers)} onCancel={() => close(onClose)} />
       ) : (
         <>
           <DialogContent>

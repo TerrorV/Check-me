@@ -119,6 +119,7 @@ export const texts = {
   'recognition.check': 'Is this right?',
   'recognition.ask': 'Please answer',
   'recognition.question': 'Is “{seen}” your “{name}”?',
+  'recognition.remembered': 'Your answer is remembered for the household.',
   'recognition.yes': 'Yes',
   'recognition.no': 'No',
   'recognition.tick': 'Tick these',

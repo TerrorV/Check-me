@@ -453,6 +453,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recognition/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["RememberMatchAnswers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/recognition/settings": {
         parameters: {
             query?: never;
@@ -783,6 +799,14 @@ export interface components {
             id?: number;
             name?: string | null;
             description?: string | null;
+        };
+        MatchAnswerEntry: {
+            candidate: string;
+            product: string;
+            same: boolean;
+        };
+        MatchAnswersRequest: {
+            answers: components["schemas"]["MatchAnswerEntry"][];
         };
         MovementConflictProblem: {
             type?: string | null;
@@ -3127,6 +3151,41 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RememberMatchAnswers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MatchAnswersRequest"];
+                "text/json": components["schemas"]["MatchAnswersRequest"];
+                "application/*+json": components["schemas"]["MatchAnswersRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
         };

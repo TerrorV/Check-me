@@ -124,6 +124,7 @@ export const texts = {
   'recognition.check': '¿Es correcto?',
   'recognition.ask': 'Para aclarar',
   'recognition.question': '¿«{seen}» corresponde a «{name}» de la lista?',
+  'recognition.remembered': 'Tu respuesta se recordará para todo el hogar.',
   'recognition.yes': 'Sí',
   'recognition.no': 'No',
   'recognition.tick': 'Para tachar',

@@ -384,7 +384,7 @@ describe('matching by the answer for each item', () => {
     const api = answering({ памперси: ['unsure', 0], bread: ['yes', 1] }, pampers, recognized('Rye'));
     const { store, user, dialog } = await openSheet([item('памперси'), item('bread')], api);
     expect(questions(dialog)).toEqual([asking]);
-    expect(question(dialog, asking)).toHaveAccessibleDescription(`In the photo: Pampers гащи · 2 pcs Barcode ${milkCode}`);
+    expect(question(dialog, asking)).toHaveAccessibleDescription(`In the photo: Pampers гащи · 2 pcs Barcode ${milkCode} Your answer is remembered for the household.`);
     expect(lines(dialog, 'Tick these')).toEqual(['x bread']);
     expect(group(dialog, 'Add as bought')).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: 'Confirm (1)' }));

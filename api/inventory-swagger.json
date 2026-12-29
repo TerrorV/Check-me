@@ -3564,6 +3564,58 @@
         }
       }
     },
+    "/api/recognition/answers": {
+      "put": {
+        "tags": [
+          "Recognition"
+        ],
+        "operationId": "RememberMatchAnswers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchAnswersRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchAnswersRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchAnswersRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/recognition/settings": {
       "get": {
         "tags": [
@@ -5533,6 +5585,46 @@
           "description": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "MatchAnswerEntry": {
+        "required": [
+          "candidate",
+          "product",
+          "same"
+        ],
+        "type": "object",
+        "properties": {
+          "candidate": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "product": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "same": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MatchAnswersRequest": {
+        "required": [
+          "answers"
+        ],
+        "type": "object",
+        "properties": {
+          "answers": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchAnswerEntry"
+            }
           }
         },
         "additionalProperties": false
