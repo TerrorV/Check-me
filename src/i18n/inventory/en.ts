@@ -5,7 +5,6 @@
 export const texts = {
   'inventory.open': 'Inventory',
   'inventory.opening': 'Opening inventory',
-  'inventory.leave': 'Shopping list',
   'inventory.back': 'Back to inventory',
   'inventory.screens': 'Inventory screens',
   'inventory.tab.putAway': 'Put away',
@@ -16,6 +15,7 @@ export const texts = {
 
   // With accounts: the inventory of a household, and the switch on its lists.
   'inventory.signIn': 'The inventory belongs to a household. Sign in to see it.',
+  'inventory.noHousehold': 'You are not in a household. Make one under “Household”, or open an invitation.',
   'inventory.noLists': 'No list of this household is connected to the inventory yet, so nothing that is ticked off arrives here. Under “Lists and stores”, open the options of a list, choose “Inventory” and switch it on.',
   'inventory.feeds': 'Ticked items go to the inventory',
   'inventory.feeds.title': '“{name}” and the inventory',

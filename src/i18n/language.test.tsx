@@ -148,7 +148,8 @@ describe('the language menu', () => {
 /** What the tests below look for; the rest of the wording is for a reader to judge. */
 const words = {
   bg: {
-    appBar: ['Наличности', 'Език', 'Отвори списък', 'Нов списък'],
+    places: ['Списъци', 'Наличности'],
+    appBar: ['Отвори списък', 'Нов списък', 'Език'],
     empty: 'Няма нищо за купуване.',
     outstanding: 'За купуване',
     done: 'Отметнати',
@@ -183,7 +184,8 @@ const words = {
     add: 'Добави като купен',
   },
   es: {
-    appBar: ['Inventario', 'Idioma', 'Abrir lista', 'Lista nueva'],
+    places: ['Listas', 'Inventario'],
+    appBar: ['Abrir lista', 'Lista nueva', 'Idioma'],
     empty: 'No queda nada por comprar.',
     outstanding: 'Por comprar',
     done: 'Tachados',
@@ -223,9 +225,10 @@ const words = {
 describe.each(['bg', 'es'] as const)('in %s', (language) => {
   const w = words[language];
 
-  it('has the app bar, the empty list and the done count in its plural forms', async () => {
+  it('has the places, the app bar, the empty list and the done count in its plural forms', async () => {
     const { user } = renderApp([item('мляко', { state: 'done' }), item('хляб', { state: 'done' })], language);
     expect(await screen.findByText(w.empty)).toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((x) => x.textContent)).toEqual(w.places);
     for (const name of w.appBar) {
       expect(button(name)).toBeInTheDocument();
     }
@@ -286,7 +289,7 @@ describe.each(['bg', 'es'] as const)('in %s', (language) => {
 
   it('has the open-list dialog', async () => {
     const { user } = renderApp([], language);
-    await user.click(await screen.findByRole('button', { name: w.appBar[2] }));
+    await user.click(await screen.findByRole('button', { name: w.appBar[0] }));
     const dialog = screen.getByRole('dialog', { name: w.openTitle });
     await user.type(within(dialog).getByLabelText(w.openField), 'x');
     await user.click(within(dialog).getByRole('button', { name: w.open }));

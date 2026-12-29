@@ -7,6 +7,10 @@ export const texts = {
   'app.openList': 'Open list',
   'app.openingList': 'Opening list',
 
+  'nav.label': 'Main places',
+  'nav.lists': 'Lists',
+  'nav.household': 'Household',
+
   'common.cancel': 'Cancel',
   'common.name': 'Name',
   'common.nameMissing': 'Enter a name.',
@@ -30,7 +34,7 @@ export const texts = {
     other: '{count} changes by {name} are still on this device. They are sent when that account signs in here again.',
   },
   'account.documents': 'Lists and stores',
-  'account.members': 'Household members',
+  'account.households': 'Your households',
   'account.newHousehold': 'New household',
   'account.newHousehold.create': 'Create',
   'account.rename': 'Change your name',
@@ -54,9 +58,9 @@ export const texts = {
   'account.problem.limited': 'Too many tries. Wait a minute and try again.',
   'account.problem.other': 'That did not work. Try again later.',
 
-  'household.back': 'Back to the shopping list',
+  'household.signIn': 'Sign in to share lists, stores and stock with your household.',
   'household.opening': 'Opening the household',
-  'household.none': 'You are not in a household. Make one in the account menu, or open an invitation.',
+  'household.none': 'You are not in a household. Make a new one, or open an invitation.',
   'household.gone': 'You are no longer a member of {name}.',
   'household.members': 'Members',
   'household.you': '{name} (you)',
@@ -149,7 +153,7 @@ export const texts = {
   'documents.add.title': 'Add to {household}',
   'documents.add.household': 'Add to household',
   'documents.onlyHere': 'Only this device has this list. Add it to your household to keep it and share it.',
-  'documents.onlyHere.noHousehold': 'Only this device has this list. To keep it and share it, make a household in the account menu.',
+  'documents.onlyHere.noHousehold': 'Only this device has this list. To keep it and share it, make a household under “Household”.',
   'documents.problem.otherHousehold': 'It belongs to another household, so it cannot be added to yours.',
   'documents.problem.ended': 'It has ended, so nobody can open or change it any more.',
 

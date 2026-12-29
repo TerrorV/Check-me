@@ -30,7 +30,7 @@ async function addSection(page: Page, name: string): Promise<void> {
 
 async function newStore(page: Page, name: string): Promise<string> {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Stores' }).click();
+  await page.getByRole('link', { name: 'Stores' }).click();
   await page.getByRole('button', { name: 'New store' }).click();
   await page.getByLabel('Name').fill(name);
   await page.getByRole('button', { name: 'Create store' }).click();
@@ -193,7 +193,7 @@ test('one browser places an item, the other one sees it grouped, also offline', 
   }
   await expect.poll(() => sectionsOnServer(request, storeId)).toEqual(['Bakery', 'Dairy', 'Drinks']);
   await a.getByRole('button', { name: 'Back to the stores' }).click();
-  await a.getByRole('button', { name: 'Back to the shopping list' }).click();
+  await a.getByRole('link', { name: 'Lists' }).click();
   await expect(a).toHaveURL(/#\/l\/[0-9a-f-]{36}$/);
   const listHash = new URL(a.url()).hash;
   for (const name of ['tea', 'milk', 'bread']) {
@@ -425,7 +425,7 @@ test.describe('the map while shopping, on a phone', () => {
     expect(new Set(answer.results.map((x) => x.status))).toEqual(new Set(['applied']));
 
     await page.getByRole('button', { name: 'Back to the stores' }).tap();
-    await page.getByRole('button', { name: 'Back to the shopping list' }).tap();
+    await page.getByRole('link', { name: 'Lists' }).tap();
     for (const name of ['nails', 'tea', 'bread', 'juice', 'peas']) {
       await addItem(page, name);
     }
@@ -496,15 +496,15 @@ test.describe('the map while shopping, on a phone', () => {
 const languages = [
   {
     code: 'en',
-    labels: { stores: 'Stores', create: 'New store', submit: 'Create store', name: 'Name', starter: 'Add these sections', field: 'New section', edit: 'Edit', remove: 'Remove section', cancel: 'Cancel', share: 'Share store', close: 'Close', more: 'More', forget: 'Forget store', back: 'Back to the stores', link: 'Open by link', at: 'Store you are in', add: 'Add or search', choose: 'Choose a section for', leave: 'Back to the shopping list', map: 'Store map', draw: 'Draw a map', put: 'Put on the map:', entrance: 'Mark the entrance', size: 'Change size', columns: 'Columns', rows: 'Rows', save: 'Save', removeMap: 'Remove map', shoppingMap: 'Map', isNext: 'next' },
+    labels: { stores: 'Stores', create: 'New store', submit: 'Create store', name: 'Name', starter: 'Add these sections', field: 'New section', edit: 'Edit', remove: 'Remove section', cancel: 'Cancel', share: 'Share store', close: 'Close', more: 'More', forget: 'Forget store', back: 'Back to the stores', link: 'Open by link', at: 'Store you are in', add: 'Add or search', choose: 'Choose a section for', map: 'Store map', draw: 'Draw a map', put: 'Put on the map:', entrance: 'Mark the entrance', size: 'Change size', columns: 'Columns', rows: 'Rows', save: 'Save', removeMap: 'Remove map', shoppingMap: 'Map', isNext: 'next' },
   },
   {
     code: 'bg',
-    labels: { stores: 'Магазини', create: 'Нов магазин', submit: 'Създай магазин', name: 'Име', starter: 'Добави тези секции', field: 'Нова секция', edit: 'Редактирай', remove: 'Премахни секцията', cancel: 'Отказ', share: 'Сподели магазина', close: 'Затвори', more: 'Още', forget: 'Забрави магазина', back: 'Назад към магазините', link: 'Отвори по връзка', at: 'Магазинът, в който си', add: 'Добави/търси', choose: 'Избери секция:', leave: 'Назад към списъка за пазаруване', map: 'Карта на магазина', draw: 'Начертай карта', put: 'Сложи на картата:', entrance: 'Отбележи входа', size: 'Промени размера', columns: 'Колони', rows: 'Редове', save: 'Запази', removeMap: 'Премахни картата', shoppingMap: 'Карта', isNext: 'следваща' },
+    labels: { stores: 'Магазини', create: 'Нов магазин', submit: 'Създай магазин', name: 'Име', starter: 'Добави тези секции', field: 'Нова секция', edit: 'Редактирай', remove: 'Премахни секцията', cancel: 'Отказ', share: 'Сподели магазина', close: 'Затвори', more: 'Още', forget: 'Забрави магазина', back: 'Назад към магазините', link: 'Отвори по връзка', at: 'Магазинът, в който си', add: 'Добави/търси', choose: 'Избери секция:', map: 'Карта на магазина', draw: 'Начертай карта', put: 'Сложи на картата:', entrance: 'Отбележи входа', size: 'Промени размера', columns: 'Колони', rows: 'Редове', save: 'Запази', removeMap: 'Премахни картата', shoppingMap: 'Карта', isNext: 'следваща' },
   },
   {
     code: 'es',
-    labels: { stores: 'Tiendas', create: 'Tienda nueva', submit: 'Crear tienda', name: 'Nombre', starter: 'Añadir estas secciones', field: 'Sección nueva', edit: 'Editar', remove: 'Quitar sección', cancel: 'Cancelar', share: 'Compartir tienda', close: 'Cerrar', more: 'Más', forget: 'Olvidar tienda', back: 'Volver a las tiendas', link: 'Abrir con enlace', at: 'Tienda en la que estás', add: 'Añadir o buscar', choose: 'Elegir sección:', leave: 'Volver a la lista de la compra', map: 'Plano de la tienda', draw: 'Dibujar un plano', put: 'Poner en el plano:', entrance: 'Marcar la entrada', size: 'Cambiar el tamaño', columns: 'Columnas', rows: 'Filas', save: 'Guardar', removeMap: 'Quitar el plano', shoppingMap: 'Plano', isNext: 'siguiente' },
+    labels: { stores: 'Tiendas', create: 'Tienda nueva', submit: 'Crear tienda', name: 'Nombre', starter: 'Añadir estas secciones', field: 'Sección nueva', edit: 'Editar', remove: 'Quitar sección', cancel: 'Cancelar', share: 'Compartir tienda', close: 'Cerrar', more: 'Más', forget: 'Olvidar tienda', back: 'Volver a las tiendas', link: 'Abrir con enlace', at: 'Tienda en la que estás', add: 'Añadir o buscar', choose: 'Elegir sección:', map: 'Plano de la tienda', draw: 'Dibujar un plano', put: 'Poner en el plano:', entrance: 'Marcar la entrada', size: 'Cambiar el tamaño', columns: 'Columnas', rows: 'Filas', save: 'Guardar', removeMap: 'Quitar el plano', shoppingMap: 'Plano', isNext: 'siguiente' },
   },
 ];
 
@@ -529,7 +529,7 @@ for (const { code, labels } of languages) {
     await page.addInitScript((language) => localStorage.setItem('checkme.language', language), code);
     await page.goto('/');
     await check();
-    await button(labels.stores).click();
+    await page.getByRole('link', { name: labels.stores, exact: true }).click();
     await expect(button(labels.link)).toBeVisible();
     await check();
     await button(labels.create).click();
@@ -562,11 +562,11 @@ for (const { code, labels } of languages) {
     await check();
     await button(labels.cancel).click();
     await button(labels.back).click();
-    await expect(page.getByRole('link')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link')).toBeVisible();
     await check();
 
     // Its map.
-    await page.getByRole('link').click();
+    await page.getByRole('main').getByRole('link').click();
     await page.getByRole('link', { name: labels.map }).click();
     await check();
     await button(labels.draw).click();
@@ -602,7 +602,7 @@ for (const { code, labels } of languages) {
     await expect(button(labels.link)).toBeVisible();
 
     // The list in this store.
-    await button(labels.leave).click();
+    await page.locator('nav a').first().click();
     const store = page.getByRole('combobox', { name: labels.at });
     await expect(store).toBeVisible();
     for (const name of ['Прясно мляко', 'Strawberryraspberryblackcurrantjam']) {

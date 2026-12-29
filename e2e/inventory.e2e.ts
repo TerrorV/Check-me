@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
-import { button, call, createHousehold, openPage, origin, person, signIn, storage } from './accountPages.ts';
+import { button, call, choose, createHousehold, goTo, openHousehold, openPage, origin, person, signIn, storage } from './accountPages.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-100: the inventory of a household, against the real gateway and the real InventoryService (scripts/e2e.sh).
@@ -34,13 +34,12 @@ async function tick(page: Page, name: string, done: number): Promise<void> {
 }
 
 async function switchTo(page: Page, household: string): Promise<void> {
-  await button(page, 'Account').click();
-  await page.getByRole('menuitemradio', { name: household }).click();
+  await choose(page, household);
   await expect(page.getByRole('heading', { name: household })).toBeVisible();
 }
 
 async function openStock(page: Page): Promise<void> {
-  await button(page, 'Inventory').click();
+  await goTo(page, 'Inventory');
   await page.getByRole('tab', { name: 'Stock' }).click();
 }
 
@@ -62,7 +61,7 @@ test('switching households switches the stock, with nothing left over from the o
   await stock(page).click();
   await expect(page.getByRole('list', { name: 'History' })).toContainText('by Ana');
 
-  await button(page, 'Shopping list').click();
+  await goTo(page, 'Lists');
   await switchTo(page, 'Cabin');
   asked.length = 0;
   await openStock(page);
@@ -84,7 +83,7 @@ test('switching households switches the stock, with nothing left over from the o
   expect(asked.filter(({ path }) => path.includes('/inventory')).length).toBeGreaterThan(0);
   expect(asked.filter(({ path, key }) => key || (path.includes('/inventory') && !path.startsWith(`/parties/${cabin}/inventory/`)))).toEqual([]);
 
-  await button(page, 'Shopping list').click();
+  await goTo(page, 'Lists');
   await switchTo(page, 'Our home');
   await openStock(page);
   await expect(stock(page)).toHaveText(['Homemade jamNo location3 pcs']);
@@ -105,7 +104,7 @@ test('what is ticked on a list goes to the inventory of its household once that 
   }
   await tick(page, 'milk', 1);
 
-  await button(page, 'Inventory').click();
+  await goTo(page, 'Inventory');
   await page.getByRole('alert').getByRole('link', { name: 'Lists and stores' }).click();
   await button(page, 'Options for Groceries').click();
   await page.getByRole('menuitem', { name: 'Inventory' }).click();
@@ -120,7 +119,7 @@ test('what is ticked on a list goes to the inventory of its household once that 
     ((await call(page.context(), 'GET', `/parties/${household}/inventory/api/intake?status=pending`)) as { name: string }[]).map((x) => x.name).sort();
   await expect.poll(() => pending(home), { timeout: 30_000 }).toEqual(['bread', 'milk']);
   expect(await pending(cabin)).toEqual([]);
-  await button(page, 'Inventory').click();
+  await goTo(page, 'Inventory');
   await expect(page.getByRole('alert')).toHaveCount(0);
   const bread = page.getByRole('region', { name: 'bread' });
   await bread.getByLabel('Quantity').fill('2');
@@ -143,7 +142,7 @@ test('what is ticked on a list goes to the inventory of its household once that 
   await expect(history).toHaveText([new RegExp(`by ${boris} \\(you\\)$`), new RegExp(`by ${ana}$`)]);
 
   // Switched off again, nothing more arrives.
-  await button(page, 'Shopping list').click();
+  await goTo(page, 'Lists');
   await page.getByRole('link', { name: 'All lists' }).click();
   await button(page, 'Options for Groceries').click();
   await page.getByRole('menuitem', { name: 'Inventory' }).click();
@@ -171,8 +170,8 @@ test('a member may not read or change the settings of photo recognition, and the
   const page = await openPage(browser);
   await signIn(page, person('Ana'));
   const home = await createHousehold(page, 'Our home');
-  await button(page, 'Inventory').click();
-  await button(page, 'Photo recognition settings').click();
+  await openHousehold(page);
+  await page.getByRole('link', { name: 'Photo recognition settings' }).click();
   await expect(page.getByLabel('Admin key')).toHaveCount(0);
   await expect(page.getByRole('main').getByRole('alert').or(page.getByRole('heading', { name: 'Engines' })).first()).toBeVisible();
 

@@ -19,9 +19,19 @@ export function textProblems(page: Page): Promise<string[]> {
       texts.push({ text, parent, boxes: [...range.getClientRects()] });
     }
 
+    /** The bar at the bottom of a phone (CM-112): the page scrolls behind it. Dialogs and menus are above it. */
+    const bar = root === document.body ? document.querySelector('nav') : null;
+    /** The bar at the top stays there, and a page that is scrolled goes behind it. */
+    const head = root === document.body && window.scrollY > 0 ? document.querySelector('header') : null;
     /** The part of a text's box that is not scrolled out of sight. */
     const inSight = (box: DOMRect, parent: Element): { left: number; right: number; top: number; bottom: number } => {
       let { top, bottom } = box;
+      if (head !== null && !head.contains(parent)) {
+        top = Math.max(top, head.getBoundingClientRect().bottom);
+      }
+      if (bar !== null && !bar.contains(parent) && bar.clientWidth === document.documentElement.clientWidth) {
+        bottom = Math.min(bottom, bar.getBoundingClientRect().top);
+      }
       for (let around: Element | null = parent; around !== null; around = around.parentElement) {
         if (['auto', 'scroll'].includes(getComputedStyle(around).overflowY)) {
           const frame = around.getBoundingClientRect();

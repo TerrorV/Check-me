@@ -16,7 +16,7 @@ import SettingsRounded from '@mui/icons-material/SettingsRounded';
 import { useTexts } from '../i18n/context';
 import type { AccountSession } from '../account/AccountSession';
 import type { Role } from '../account/api';
-import { documentsHash } from '../account/route';
+import { documentsHash, householdHash } from '../account/route';
 import type { InventoryApi } from './client';
 import { DeductionsScreen } from './DeductionsScreen';
 import { NoInventory } from './NoInventory';
@@ -52,8 +52,6 @@ export interface InventoryHousehold {
 
 interface InventorySectionProps {
   readonly page: InventoryPage;
-  /** Back to the shopping list. */
-  readonly onLeave: () => void;
   readonly apiFor: (settings: InventorySettings) => InventoryApi;
   /** With accounts: then there is no address and no key to set. */
   readonly accounts?: { readonly account: AccountSession; readonly household: InventoryHousehold | null };
@@ -63,7 +61,7 @@ interface InventorySectionProps {
  * Inventory screens (PLAN.md D11): "Put away", stock, deductions, reorder and photo recognition. Without accounts also the
  * settings; with accounts (D21) it is the household's inventory.
  */
-export function InventorySection({ page: asked, onLeave, apiFor, accounts }: InventorySectionProps) {
+export function InventorySection({ page: asked, apiFor, accounts }: InventorySectionProps) {
   const household = accounts?.household ?? null;
   // With accounts there are no settings of the connection, and photo recognition is a household's: else the first page opens.
   const page = accounts !== undefined && (asked === 'settings' || (asked === 'recognition' && household === null)) ? 'putAway' : asked;
@@ -92,29 +90,25 @@ export function InventorySection({ page: asked, onLeave, apiFor, accounts }: Inv
   /** The pages above the tabs: their title, and where the arrow goes. */
   const above =
     page === 'settings'
-      ? ({ title: t('inventory.settings.title'), back: t('inventory.back'), to: 'putAway' } as const)
+      ? { title: t('inventory.settings.title'), back: t('inventory.back'), to: inventoryHash('putAway') }
       : page === 'recognition'
-        ? ({
+        ? {
             title: t('recognition.settings.title'),
             ...(accounts === undefined
-              ? ({ back: t('recognition.settings.back'), to: 'settings' } as const)
-              : ({ back: t('inventory.back'), to: 'putAway' } as const)),
-          } as const)
+              ? { back: t('recognition.settings.back'), to: inventoryHash('settings') }
+              : { back: t('recognition.settings.toHousehold'), to: householdHash }),
+          }
         : null;
 
   return (
     <>
       <AppBar position="sticky">
         <Toolbar>
-          <IconButton
-            color="inherit"
-            edge="start"
-            aria-label={above?.back ?? t('inventory.leave')}
-            onClick={above === null ? onLeave : () => go(above.to)}
-            sx={{ mr: 1 }}
-          >
-            <ArrowBackRounded />
-          </IconButton>
+          {above !== null && (
+            <IconButton color="inherit" edge="start" aria-label={above.back} onClick={() => (window.location.hash = above.to)} sx={{ mr: 1 }}>
+              <ArrowBackRounded />
+            </IconButton>
+          )}
           <Box sx={{ flexGrow: 1, minWidth: 0, py: 0.5 }}>
             <Typography variant="h6" component="h1">
               {above?.title ?? t('inventory.open')}
@@ -128,16 +122,6 @@ export function InventorySection({ page: asked, onLeave, apiFor, accounts }: Inv
           {above === null && accounts === undefined && (
             <IconButton color="inherit" edge="end" aria-label={t('inventory.settings.title')} onClick={() => go('settings')}>
               <SettingsRounded />
-            </IconButton>
-          )}
-          {__FEATURE_RECOGNITION__ && above === null && household !== null && (
-            <IconButton
-              color="inherit"
-              edge="end"
-              aria-label={t(household.role === 'owner' ? 'recognition.settings.open' : 'recognition.settings.title')}
-              onClick={() => go('recognition')}
-            >
-              <PhotoCameraRounded />
             </IconButton>
           )}
         </Toolbar>

@@ -91,6 +91,8 @@ export const texts = {
   'recognition.settings.title': 'Reconocimiento de fotos',
   'recognition.settings.open': 'Ajustes del reconocimiento',
   'recognition.settings.back': 'Volver a los ajustes del inventario',
+  'recognition.settings.toHousehold': 'Volver al hogar',
+  'recognition.settings.look': 'Ver si funciona',
   'recognition.settings.adminIntro':
     'Estos ajustes deciden adónde van las fotos y quién paga, por eso tienen su propia clave: la clave de administrador de RecognitionService.',
   'recognition.settings.adminKey': 'Clave de administrador',

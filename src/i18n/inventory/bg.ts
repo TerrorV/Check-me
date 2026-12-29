@@ -5,7 +5,6 @@ import type { texts as english } from './en';
 export const texts = {
   'inventory.open': 'Наличности',
   'inventory.opening': 'Наличностите се отварят',
-  'inventory.leave': 'Към списъка за пазаруване',
   'inventory.back': 'Назад към наличностите',
   'inventory.screens': 'Раздели на наличностите',
   'inventory.tab.putAway': 'Прибиране',
@@ -14,6 +13,7 @@ export const texts = {
   'inventory.tab.reorder': 'Докупуване',
   'inventory.notSet': 'Първо въведи адреса на InventoryService и API ключа.',
   'inventory.signIn': 'Наличностите са на домакинството. Влез в профила си, за да ги видиш.',
+  'inventory.noHousehold': 'Не си в домакинство. Създай ново в „Домакинство“ или отвори покана.',
   'inventory.noLists': 'Още никой списък на домакинството не е свързан с наличностите, затова отметнатото не идва тук. В „Списъци и магазини“ отвори възможностите за някой списък, избери „Наличности“ и го включи.',
   'inventory.feeds': 'Отметнатото отива в наличностите',
   'inventory.feeds.title': '„{name}“ и наличностите',

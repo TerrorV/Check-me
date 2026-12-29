@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import IconButton from '@mui/material/IconButton';
+import Button from '@mui/material/Button';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Snackbar from '@mui/material/Snackbar';
@@ -7,7 +7,7 @@ import TranslateRounded from '@mui/icons-material/TranslateRounded';
 import { useLanguage } from './context';
 import { languageNames, languages, type Language } from './languages';
 
-/** App bar button with the languages, each by its own name. */
+/** Button with the languages, each by its own name. */
 export function LanguageMenu() {
   const { texts, setLanguage } = useLanguage();
   const { language: active, t } = texts;
@@ -22,15 +22,15 @@ export function LanguageMenu() {
 
   return (
     <>
-      <IconButton
-        color="inherit"
-        aria-label={t('app.language')}
+      <Button
+        startIcon={<TranslateRounded />}
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         onClick={(e) => setAnchor(e.currentTarget)}
+        sx={{ textTransform: 'none' }}
       >
-        <TranslateRounded />
-      </IconButton>
+        {t('app.language')}
+      </Button>
       <Menu
         anchorEl={anchor}
         open={anchor !== null}

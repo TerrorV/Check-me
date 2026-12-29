@@ -5,7 +5,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { languageKey } from '../i18n/languages';
 import { lastListKey, readLastListId } from '../routing/lastList';
 import type { Item } from '../store/types';
-import { button, choose, confirm, freshBrowserPerTest, gateway, item, openPage, signInAs, user } from '../test/accountPages';
+import { button, choose, confirm, freshBrowserPerTest, gateway, goTo, item, openPage, signInAs, signInButton, user } from '../test/accountPages';
 import { openPicturesDb } from '../store/picturesDb';
 import { jpegBytes } from '../test/fakePictures';
 import { openDeviceData } from './deviceData';
@@ -117,7 +117,8 @@ describe('after signing in', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await choose('Sign out');
     await confirm('Sign out');
-    await button('Sign in');
+    await signInButton();
+    await goTo('Lists');
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByText(/only for members/)).not.toBeInTheDocument();
     expect([first.id, second.id]).not.toContain(readLastListId(null));

@@ -86,7 +86,7 @@ test.describe('without an account', () => {
 test('a section of a store shows once it is stored', async ({ page }) => {
   test.skip(!loadBrand(brandNameFromEnv()).features.stores, 'this brand has the stores switched off');
   await page.goto('/');
-  await page.getByRole('button', { name: 'Stores' }).click();
+  await page.getByRole('link', { name: 'Stores' }).click();
   await page.getByRole('button', { name: 'New store' }).click();
   await page.getByLabel('Name').fill('Corner shop');
   await page.getByRole('button', { name: 'Create store' }).click();

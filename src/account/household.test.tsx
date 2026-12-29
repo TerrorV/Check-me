@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { languageKey, type Language } from '../i18n/languages';
 import type { CodeDetector, DetectedCode } from '../scan/detector';
-import { button, choose, confirm, freshBrowserPerTest, gateway, openMenu, openPage, signInAs, user } from '../test/accountPages';
+import { button, confirm, freshBrowserPerTest, gateway, goTo, openHousehold, openPage, signInAs, user } from '../test/accountPages';
 import { readQrCode } from '../test/readQrCode';
 import { invitationFromHash, parseInvitation } from './route';
 
@@ -37,7 +37,7 @@ const noDialog = () => waitFor(() => expect(screen.queryByRole('dialog')).not.to
 async function openHome(as = 'Ana', roles: Parameters<typeof gateway.household>[2] = { Vera: 'owner' }) {
   const home = gateway.household('Home', ['Ana', 'Boris', 'Vera'], roles);
   const page = await signInAs(as);
-  await choose('Household members');
+  await openHousehold();
   await row(as);
   return { page, home };
 }
@@ -73,7 +73,7 @@ describe('the members', () => {
     expect(await row('Boris')).toHaveTextContent('Member');
     expect(await row('Vera')).toHaveTextContent('Owner');
     // No list was open: the household's lists show, to choose one.
-    await user.click(await button('Back to the shopping list'));
+    await goTo('Lists');
     expect(await screen.findByRole('heading', { name: 'Lists' })).toBeInTheDocument();
   });
 
@@ -200,15 +200,24 @@ describe('the members', () => {
     expect(await screen.findByRole('heading', { name: 'Cabin' })).toBeInTheDocument();
   });
 
-  it('is the shopping list for someone who is not signed in', async () => {
+  it('asks someone to sign in who is not, and stays there', async () => {
+    openPage('#/household');
+    expect(await screen.findByText('Sign in to share lists, stores and stock with your household.')).toBeInTheDocument();
+    expect(await button('Sign in')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/household');
+  });
+
+  it('is the shopping list where there are no accounts', async () => {
+    gateway.accounts = 'page';
     openPage('#/household');
     expect(await screen.findByLabelText('Add or search')).toBeInTheDocument();
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/l\//));
+    expect(screen.queryByRole('link', { name: 'Household' })).not.toBeInTheDocument();
   });
 });
 
 describe('leaving', () => {
-  it('goes back to the list, and the household is no longer in the menu', async () => {
+  it('goes back to the list, and its page has no household any more', async () => {
     const { page, home } = await openHome('Boris');
     await user.click(await button('Leave household'));
     const dialog = await screen.findByRole('alertdialog', { name: 'Leave Home?' });
@@ -217,9 +226,9 @@ describe('leaving', () => {
     expect(await screen.findByLabelText('Add or search')).toBeInTheDocument();
     expect(gateway.members(home)).toEqual({ Ana: 'owner', Vera: 'owner' });
     expect(page.account.getState()).toMatchObject({ household: null, me: { parties: [] } });
-    const menu = await openMenu();
-    expect(within(menu).queryByRole('menuitemradio')).not.toBeInTheDocument();
-    expect(within(menu).queryByRole('menuitem', { name: 'Household members' })).not.toBeInTheDocument();
+    const place = await openHousehold();
+    expect(within(place).getByText(/^You are not in a household\./)).toBeInTheDocument();
+    expect(within(place).queryByRole('heading', { name: 'Members' })).not.toBeInTheDocument();
   });
 
   it('says first what is unsent', async () => {
@@ -235,7 +244,7 @@ describe('leaving', () => {
   ])('is not possible for %s', async (_, others, message) => {
     gateway.household('Home', ['Ana', ...others]);
     await signInAs('Ana');
-    await choose('Household members');
+    await openHousehold();
     await user.click(await button('Leave household'));
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(await button('Leave household')).toBeDisabled();
@@ -305,7 +314,7 @@ describe('inviting', () => {
     const home = gateway.household('Home', ['Ana']);
     gateway.refusals.set(`GET /parties/${home}/invitations`, { status: 429, code: 'rate_limited' });
     await signInAs('Ana');
-    await choose('Household members');
+    await openHousehold();
     expect(await screen.findByText('Too many tries. Wait a minute and try again.')).toBeInTheDocument();
     expect(await row('Ana (you)')).toBeInTheDocument();
   });
@@ -542,7 +551,7 @@ describe('an invitation in the app', () => {
     [
       'a store',
       async () => {
-        await user.click(await button('Stores'));
+        await goTo('Stores');
         await user.click(await button('Open by link'));
       },
     ],
@@ -577,12 +586,12 @@ describe('an invitation in the app', () => {
   });
 });
 
-describe.each<[Language, Readonly<Record<'account' | 'members' | 'you' | 'invite' | 'invited' | 'join' | 'close' | 'invalid', string>>]>([
+describe.each<[Language, Readonly<Record<'household' | 'members' | 'you' | 'invite' | 'invited' | 'join' | 'close' | 'invalid', string>>]>([
   [
     'bg',
     {
-      account: 'Профил',
-      members: 'Членове на домакинството',
+      household: 'Домакинство',
+      members: 'Членове',
       you: 'Boris (ти)',
       invite: 'Покани някого',
       invited: 'Кани те „Ana“. Домакинство: „Home“.',
@@ -594,8 +603,8 @@ describe.each<[Language, Readonly<Record<'account' | 'members' | 'you' | 'invite
   [
     'es',
     {
-      account: 'Cuenta',
-      members: 'Miembros del hogar',
+      household: 'Hogar',
+      members: 'Miembros',
       you: 'Boris (tú)',
       invite: 'Invitar a alguien',
       invited: '«Ana» te invita al hogar «Home».',
@@ -623,7 +632,7 @@ describe.each<[Language, Readonly<Record<'account' | 'members' | 'you' | 'invite
     await user.click(await button(words.close));
     await noDialog();
     window.location.hash = '';
-    await user.click(await button(words.account));
-    expect(await screen.findByRole('menuitem', { name: words.members })).toBeInTheDocument();
+    await user.click(await screen.findByRole('link', { name: words.household }));
+    expect(await screen.findByRole('heading', { name: words.members })).toBeInTheDocument();
   });
 });

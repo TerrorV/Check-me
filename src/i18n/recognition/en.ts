@@ -86,6 +86,8 @@ export const texts = {
   'recognition.settings.title': 'Photo recognition',
   'recognition.settings.open': 'Photo recognition settings',
   'recognition.settings.back': 'Back to the inventory settings',
+  'recognition.settings.toHousehold': 'Back to the household',
+  'recognition.settings.look': 'See whether it works',
   'recognition.settings.adminIntro':
     'These settings decide where photos go and who pays, so they have a key of their own: the admin key of RecognitionService.',
   'recognition.settings.adminKey': 'Admin key',

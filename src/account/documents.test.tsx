@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { languageKey, type Language } from '../i18n/languages';
 import { lastListKey } from '../routing/lastList';
-import { button, choose, confirm, freshBrowserPerTest, gateway, item, openMenu, openPage, signInAs, user } from '../test/accountPages';
+import { button, choose, confirm, freshBrowserPerTest, gateway, goTo, item, openHousehold, openPage, signInAs, user } from '../test/accountPages';
 import { readQrCode } from '../test/readQrCode';
 import type { HouseholdDocument } from './api';
 
@@ -96,12 +96,12 @@ describe('the lists and stores of the household', () => {
     gateway.list(otherListId, gateway.household('Cabin', ['Ana']), ['wood'], { name: 'Firewood' });
     back();
     await waitFor(async () => {
-      expect(within(await openMenu()).getByRole('menuitemradio', { name: 'Cabin' })).toBeInTheDocument();
+      expect(within(await openHousehold()).getByRole('button', { name: 'Cabin' })).toBeInTheDocument();
     });
-    await user.keyboard('{Escape}');
+    await goTo('Lists');
     await user.click(await link(/^Groceries/));
     await item('milk');
-    await user.click(within(await openMenu()).getByRole('menuitemradio', { name: 'Cabin' }));
+    await choose('Cabin');
     expect(await link(/^Firewood/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Groceries/ })).not.toBeInTheDocument();
   });
@@ -125,7 +125,7 @@ describe('the lists and stores of the household', () => {
     openPage('#/lists');
     expect(await screen.findByLabelText('Add or search')).toBeInTheDocument();
     expect(await screen.findByText(/^Only this device has this list\. To keep it/)).toBeInTheDocument();
-    expect(within(await openMenu()).queryByRole('menuitem', { name: 'Lists and stores' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All lists' })).not.toBeInTheDocument();
   });
 
   it('do not show without accounts, nor does anything about them', async () => {
@@ -135,7 +135,7 @@ describe('the lists and stores of the household', () => {
     expect(await item('milk')).toBeInTheDocument();
     expect(screen.queryByText(/Only this device/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'All lists' })).not.toBeInTheDocument();
-    expect(await button('Stores')).toBeInTheDocument();
+    expect(await link('Stores')).toBeInTheDocument();
     expect(gateway.calls.filter(({ path }) => path.includes('/documents'))).toEqual([]);
   });
 });
@@ -273,7 +273,7 @@ describe('changing a list', () => {
     const { page } = await openHome();
     await user.click(await link(/^Groceries/));
     await item('milk');
-    await choose('Lists and stores');
+    await user.click(await link('All lists'));
     await option('Groceries', 'End list');
     const dialog = await screen.findByRole('alertdialog', { name: 'End “Groceries”?' });
     expect(within(dialog).getByText(/^Nobody can open it any more: no member, and nobody who has the link\./)).toBeInTheDocument();
@@ -311,9 +311,10 @@ describe('a guest', () => {
     await openAsGuest();
     await user.click(await item('milk'));
     await waitFor(() => expect(gateway.checkme.items(listId)[0].state).toBe('done'));
-    for (const name of ['Stores', 'Inventory', 'Account']) {
-      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
-    }
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    // What is set once has no place of its own then, and stands below the list.
+    expect(within(await screen.findByRole('contentinfo')).getAllByRole('button').map((x) => x.textContent)).toEqual(['Sign in', 'Language']);
     expect(document.body).not.toHaveTextContent(/Home|Our secret name|Ana|All lists/);
     expect(gateway.calls.filter(({ path }) => path.includes('/parties'))).toEqual([]);
 
@@ -346,8 +347,7 @@ describe('a guest', () => {
   it('is asked to sign in when the list is for members only, and comes back to it', async () => {
     const page = await openAsGuest({ access: 'members' });
     expect(await screen.findByText(/^This list is only for members of its household\./)).toBeInTheDocument();
-    const [, signIn] = await screen.findAllByRole('button', { name: 'Sign in' });
-    await user.click(signIn);
+    await user.click(await button('Sign in'));
     await user.click(await button('Test sign-in'));
     page.close();
     gateway.signIn('Ana');
@@ -369,8 +369,8 @@ describe('a guest', () => {
     before.close();
     await openAsGuest();
     await item('milk');
-    expect(await button('Stores')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Inventory' })).not.toBeInTheDocument();
+    expect(await link('Stores')).toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((x) => x.textContent)).toEqual(['Lists', 'Stores']);
   });
 
   it('is asked to sign in for a store that is for members only', async () => {
@@ -481,6 +481,7 @@ describe('a list from before', () => {
     await choose('New household');
     await user.type(await screen.findByLabelText('Name'), 'Home{Enter}');
     await noDialog();
+    await goTo('Lists');
     await user.click(await button('Add to household'));
     const dialog = await screen.findByRole('dialog', { name: 'Add to Home' });
     expect(within(dialog).getByRole('radio', { name: 'Members only' })).toBeChecked();

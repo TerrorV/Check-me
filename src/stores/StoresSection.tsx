@@ -150,8 +150,6 @@ interface StoresSectionProps {
   readonly household: HouseholdStores | undefined;
   /** Nobody is signed in, and what is made here can only be shared with an account. */
   readonly needsAccount: boolean;
-  /** Back to the shopping list. */
-  readonly onLeave: () => void;
   /** A list's code was scanned where a store's was expected. */
   readonly onScannedList: (listId: string) => void;
   /** An invitation to a household was scanned; gets its token. Without it the app has no accounts. */
@@ -159,7 +157,7 @@ interface StoresSectionProps {
 }
 
 /** The stores (PLAN.md D16): the ones this device knows, one store with its sections, and its map. */
-export function StoresSection({ page, stores, household, needsAccount, onLeave, onScannedList, onInvitation }: StoresSectionProps) {
+export function StoresSection({ page, stores, household, needsAccount, onScannedList, onInvitation }: StoresSectionProps) {
   const { t } = useTexts();
   const storeId = page.kind === 'overview' ? null : page.id;
   useShown(stores, storeId ?? 'all');
@@ -167,7 +165,7 @@ export function StoresSection({ page, stores, household, needsAccount, onLeave, 
   const store = views?.find((view) => view.id === storeId);
   const name = store?.state === 'ready' ? store.name : null;
   const back = {
-    overview: { label: t('stores.leave'), go: onLeave },
+    overview: null,
     store: { label: t('stores.back'), go: () => (window.location.hash = storesHash) },
     map: { label: t('stores.map.back'), go: () => (window.location.hash = storeHash(storeId ?? '')) },
   }[page.kind];
@@ -176,15 +174,11 @@ export function StoresSection({ page, stores, household, needsAccount, onLeave, 
     <>
       <AppBar position="sticky">
         <Toolbar>
-          <IconButton
-            color="inherit"
-            edge="start"
-            aria-label={back.label}
-            onClick={() => back.go()}
-            sx={{ mr: 1 }}
-          >
-            <ArrowBackRounded />
-          </IconButton>
+          {back !== null && (
+            <IconButton color="inherit" edge="start" aria-label={back.label} onClick={() => back.go()} sx={{ mr: 1 }}>
+              <ArrowBackRounded />
+            </IconButton>
+          )}
           <Typography variant="h6" component="h1" sx={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
             {name === null ? t('stores.open') : page.kind === 'map' ? t('stores.map.title', { name }) : name}
           </Typography>

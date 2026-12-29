@@ -37,6 +37,9 @@ const documentCalls = () => gateway.calls.filter(({ path }) => path.startsWith('
 const openedId = () => window.location.hash.replace('#/l/', '');
 
 /** Everything that makes the app send: the connection is back, the user returns to the page, and a pass by hand. */
+/** One of the main places; that of the household shows once the server is known to have accounts. */
+const link = (name: string) => screen.findByRole('link', { name });
+
 async function nudge(page: Page): Promise<void> {
   await act(async () => {
     window.dispatchEvent(new Event('online'));
@@ -49,7 +52,7 @@ async function nudge(page: Page): Promise<void> {
 describe('a list made with nobody signed in', () => {
   it('can be used in every way and is there after a reload, without a request about it', async () => {
     const page = openPage('');
-    await button('Sign in');
+    await link('Household');
     for (const name of ['milk', 'bread', 'tea']) {
       await add(name);
     }
@@ -87,7 +90,7 @@ describe('a list made with nobody signed in', () => {
     await item('milk');
     gateway.checkme.online = true;
     await nudge(next);
-    await button('Sign in');
+    await link('Household');
     await add('eggs');
     await nudge(next);
     expect(documentCalls()).toEqual([]);
@@ -131,16 +134,16 @@ describe('a list made with nobody signed in', () => {
 });
 
 describe('sharing it', () => {
-  const link = () => screen.queryByTestId('share-link');
+  const shared = () => screen.queryByTestId('share-link');
 
   it('says that it needs an account, and offers to sign in', async () => {
     const page = openPage('');
     await add('milk');
-    await button('Sign in');
+    await link('Household');
     await user.click(await button('Open list'));
     const dialog = await screen.findByRole('dialog', { name: 'Open a list' });
     expect(within(dialog).getByText('This list is only on this device. To share lists, you need an account.')).toBeInTheDocument();
-    expect(link()).not.toBeInTheDocument();
+    expect(shared()).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('img')).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Sign in' }));
     await user.click(await button('Test sign-in'));
@@ -150,7 +153,7 @@ describe('sharing it', () => {
   it('says so offline as well, once the server was seen to have accounts', async () => {
     const page = openPage('');
     await add('milk');
-    await button('Sign in');
+    await link('Household');
     page.close();
     gateway.checkme.online = false;
     await openPage('').started;
@@ -168,10 +171,10 @@ describe('sharing it', () => {
     await add('milk');
     await user.click(await button('Open list'));
     expect(await screen.findByText('This list is only on this device. It cannot be shared while the server cannot be reached.')).toBeInTheDocument();
-    expect(link()).not.toBeInTheDocument();
+    expect(shared()).not.toBeInTheDocument();
     gateway.checkme.online = true;
     await nudge(page);
-    await waitFor(() => expect(link()).toHaveTextContent(openedId()));
+    await waitFor(() => expect(shared()).toHaveTextContent(openedId()));
     expect(screen.queryByText(/only on this device/)).not.toBeInTheDocument();
   });
 

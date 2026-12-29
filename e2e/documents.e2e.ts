@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
 import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
-import { button, call, createHousehold, menu, openPage, origin, person, signIn, storage } from './accountPages.ts';
+import { button, call, createHousehold, leaveHousehold, openHousehold, openLists, openPage, origin, person, signIn, storage } from './accountPages.ts';
 import { photograph, withCamera } from './scanPicture.ts';
 import { textProblems } from './textProblems.ts';
 
@@ -32,7 +32,7 @@ async function option(page: Page, name: string, chosen: string): Promise<void> {
 
 /** Makes a list for an event and gives its link; the dialog with the code stays open. */
 async function shareForEvent(page: Page, name: string): Promise<string> {
-  await menu(page, 'Lists and stores');
+  await openLists(page);
   await button(page, 'Share for an event').click();
   await fillName(page, name);
   await button(page, 'Create and share').click();
@@ -65,13 +65,13 @@ test('a guest without an account ticks an item off, the member sees it, ends the
   // The list and nothing else: no name of it, of the household or of a member, no other list, no store.
   const body = (await guest.locator('body').textContent()) ?? '';
   expect(['Birthday', 'Our home', ana, 'All lists'].filter((x) => body.includes(x))).toEqual([]);
-  await expect(button(guest, 'Stores')).toHaveCount(0);
-  await expect(button(guest, 'Inventory')).toHaveCount(0);
+  await expect(guest.getByRole('navigation')).toHaveCount(0);
+  await expect(guest.getByRole('link')).toHaveCount(0);
   expect(asked.filter((path) => path.includes('/parties'))).toEqual([]);
   const id = link.split('#/l/')[1];
   expect(asked.filter((path) => path.startsWith('/api/') && !path.startsWith(`/api/v2/lists/${id}`))).toEqual([]);
 
-  await menu(member, 'Lists and stores');
+  await openLists(member);
   await option(member, 'Birthday', 'End list');
   await member.getByRole('alertdialog').getByRole('button', { name: 'End list' }).click();
   await expect(member.getByText('No lists yet.')).toBeVisible();
@@ -122,7 +122,7 @@ test('a list is for members only until it is opened to anyone, and again after t
   await signIn(other, person('Boris'));
   await call(other.context(), 'POST', '/accounts/v1/invitations/accept', { token });
   await other.reload();
-  await menu(other, 'Lists and stores');
+  await openLists(other);
   await other.getByRole('link', { name: /^Groceries/ }).click();
   await expect(rows(other, 'milk')).toHaveCount(1);
 });
@@ -136,7 +136,7 @@ test('a list from before is added to the household and renamed; a store is made 
   await add(page, 'bread');
   await expect(page.getByText(/^Only this device has this list\./)).toBeVisible();
   await createHousehold(page, 'Our home');
-  await menu(page, 'Lists and stores');
+  await openLists(page);
   await button(page, 'Add: milk and bread').click();
   await fillName(page, 'Groceries');
   await page.getByRole('dialog').getByRole('button', { name: 'Add' }).click();
@@ -154,7 +154,7 @@ test('a list from before is added to the household and renamed; a store is made 
   if (!features.stores) {
     return;
   }
-  await menu(page, 'Lists and stores');
+  await openLists(page);
   await button(page, 'New store').click();
   await fillName(page, 'Corner shop');
   await button(page, 'Create').click();
@@ -214,10 +214,13 @@ for (const { code, signIn: signInLabel, options, event, open } of [
     };
 
     await page.goto('/');
+    await openHousehold(page);
     await button(page, signInLabel).click();
     await button(page, 'Test sign-in').click();
     await page.getByRole('textbox', { name: 'Name' }).fill(person('Ana'));
     await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.locator('nav')).toBeVisible();
+    await leaveHousehold(page);
     const field = page.locator('main input').first();
     for (const name of ['milk', 'strawberryraspberryblackcurrantjam', 'bread', 'tea', 'salt']) {
       await field.fill(name);
@@ -274,7 +277,7 @@ for (const { code, signIn: signInLabel, options, event, open } of [
     await expect(page).toHaveURL(link);
     await fits('heading');
     await page.goto(`/#/l/${list}`);
-    await expect(page.locator('main').getByRole('heading', { level: 2 })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Groceries for the long weekend by the sea' })).toBeVisible();
     await button(page, open).click();
     await fits('open-members');
     await closeDialog();

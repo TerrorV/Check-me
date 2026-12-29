@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { languageKey, type Language } from '../i18n/languages';
 import { inventorySettingsKey } from '../inventory/settings';
-import { button, freshBrowserPerTest, gateway, item, openMenu, openPage, signInAs, user } from '../test/accountPages';
+import { button, choose, freshBrowserPerTest, gateway, goTo, item, openPage, signInAs, user } from '../test/accountPages';
 import type { HouseholdDocument } from './api';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
@@ -27,7 +27,7 @@ const option = async (name: string, chosen: string) => {
   await user.click(await button(`Options for ${name}`));
   await user.click(await screen.findByRole('menuitem', { name: chosen }));
 };
-const switchTo = async (name: string) => user.click(within(await openMenu()).getByRole('menuitemradio', { name }));
+const switchTo = choose;
 const saveKey = (key = inventorySettingsKey) => localStorage.setItem(key, JSON.stringify({ baseUrl: 'http://inventory.test:5190', apiKey: 'household-key' }));
 const savedKeys = () => Object.keys(localStorage).filter((key) => key.startsWith(inventorySettingsKey));
 const inventoryCalls = () => gateway.calls.filter(({ path }) => path.startsWith('/parties/')).map(({ path }) => path);
@@ -149,7 +149,7 @@ describe('switching households', () => {
     expect(screen.getByText('Home')).toBeInTheDocument();
     await user.click(await button(/^Milk/));
     await screen.findByRole('list', { name: 'History' });
-    await user.click(await button('Shopping list'));
+    await goTo('Lists');
     await switchTo('Cabin');
     await screen.findByRole('heading', { name: 'Cabin' });
     const before = inventoryCalls().length;

@@ -14,7 +14,7 @@ export function NoInventory({ account }: { readonly account: AccountSession }) {
   const [signingIn, setSigningIn] = useState(false);
   return (
     <Stack spacing={2} sx={{ p: 2, alignItems: 'flex-start' }}>
-      <Typography color="text.secondary">{t(me === null ? 'inventory.signIn' : 'household.none')}</Typography>
+      <Typography color="text.secondary">{t(me === null ? 'inventory.signIn' : 'inventory.noHousehold')}</Typography>
       {me === null && (providers ?? []).length > 0 && (
         <Button variant="contained" onClick={() => setSigningIn(true)}>
           {t('account.signIn')}

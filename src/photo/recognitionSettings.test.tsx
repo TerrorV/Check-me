@@ -506,7 +506,7 @@ describe('in the whole app', () => {
     const { user } = openApp(service, `#/l/${listId}`);
     await screen.findByLabelText('Add or search');
 
-    await user.click(button('Inventory'));
+    await user.click(screen.getByRole('link', { name: 'Inventory' }));
     await user.click(await screen.findByRole('button', { name: 'Inventory settings' }));
     await user.click(await screen.findByRole('button', { name: 'Photo recognition settings' }));
     await unlock(user);
@@ -517,7 +517,7 @@ describe('in the whole app', () => {
 
     await user.click(button('Back to the inventory settings'));
     await user.click(await screen.findByRole('button', { name: 'Back to inventory' }));
-    await user.click(await screen.findByRole('button', { name: 'Shopping list' }));
+    await user.click(await screen.findByRole('link', { name: 'Lists' }));
     await user.click(await screen.findByRole('button', { name: 'Scan a receipt or cart' }));
     expect(await screen.findByLabelText('Photo from this device')).toBeInTheDocument();
   });
@@ -529,7 +529,7 @@ describe('in the whole app', () => {
     const { user } = openApp(service, `#/l/${listId}`, store);
     await user.type(await screen.findByLabelText('Add or search'), 'an item in the database{Enter}');
     await screen.findByRole('list', { name: 'Outstanding' });
-    await user.click(button('Inventory'));
+    await user.click(screen.getByRole('link', { name: 'Inventory' }));
     await user.click(await screen.findByRole('button', { name: 'Inventory settings' }));
     await user.click(await screen.findByRole('button', { name: 'Photo recognition settings' }));
     const check = async (): Promise<void> => {

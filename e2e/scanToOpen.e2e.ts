@@ -66,7 +66,7 @@ test.describe('stores', () => {
     await withCamera(playwright, baseURL, picture, async (second) => {
       const shop = second.getByRole('heading', { name: 'Corner shop' });
       const told = second.getByText('That was the code of a store, not of a list, so the store opens instead.');
-      await second.getByRole('button', { name: 'Stores' }).click();
+      await second.getByRole('link', { name: 'Stores' }).click();
       await second.getByRole('button', { name: 'Open by link' }).click();
       await second.getByRole('button', { name: 'Scan a code' }).click();
       await expect(second).toHaveURL(storeUrl, { timeout: 60_000 });
@@ -75,7 +75,7 @@ test.describe('stores', () => {
       await expect(told).toHaveCount(0);
 
       await second.getByRole('button', { name: 'Back to the stores' }).click();
-      await second.getByRole('button', { name: 'Back to the shopping list' }).click();
+      await second.getByRole('link', { name: 'Lists' }).click();
       await second.getByRole('button', { name: 'Open list' }).click();
       await second.getByRole('button', { name: 'Scan a code' }).click();
       await expect(second).toHaveURL(storeUrl, { timeout: 60_000 });
@@ -88,7 +88,7 @@ test.describe('stores', () => {
   test("a list's code opens the list where a store is expected", async ({ page: first, playwright, baseURL }) => {
     const picture = await photographList(first);
     await withCamera(playwright, baseURL, picture, async (second) => {
-      await second.getByRole('button', { name: 'Stores' }).click();
+      await second.getByRole('link', { name: 'Stores' }).click();
       await second.getByRole('button', { name: 'Open by link' }).click();
       await second.getByRole('button', { name: 'Scan a code' }).click();
       await expect(second).toHaveURL(first.url(), { timeout: 60_000 });

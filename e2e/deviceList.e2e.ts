@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { button, call, createHousehold, menu, openPage, origin, person, signIn } from './accountPages.ts';
+import { button, call, choose, createHousehold, isSignedOut, openHousehold, openPage, origin, person, signIn } from './accountPages.ts';
 import { newContext, setOffline } from './offline.ts';
 import { textProblems } from './textProblems.ts';
 
@@ -93,11 +93,11 @@ test('with the server down from the first visit on, a list can be made, edited a
   const asked = documentRequests(context);
   await context.unroute(/\/(api|accounts)\//);
   await setOffline(context, false);
-  await expect(button(again, 'Sign in')).toBeVisible();
+  await isSignedOut(again);
   await add(again, 'eggs');
   await again.reload();
   await expect(rows(again, 'eggs')).toHaveCount(1);
-  await expect(button(again, 'Sign in')).toBeVisible();
+  await isSignedOut(again);
   expect(asked).toEqual([]);
   expect((await context.request.get(`/api/v2/lists/${address.split('#/l/')[1]}`)).status()).toBe(404);
 });
@@ -107,7 +107,7 @@ test('no request is made about it, and sharing says that it needs an account', a
   const asked = documentRequests(context);
   const page = await context.newPage();
   await page.goto('/');
-  await expect(button(page, 'Sign in')).toBeVisible();
+  await isSignedOut(page);
   await useList(page);
   await page.evaluate(() => {
     window.dispatchEvent(new Event('online'));
@@ -115,7 +115,7 @@ test('no request is made about it, and sharing says that it needs an account', a
   });
   await page.reload();
   await isAllThere(page);
-  await expect(button(page, 'Sign in')).toBeVisible();
+  await isSignedOut(page);
   await page.waitForTimeout(3000); // longer than the first retries of a failed call
   expect(asked).toEqual([]);
 
@@ -137,8 +137,7 @@ test('no request is made about it, and sharing says that it needs an account', a
   await signIn(page, person('Ana'));
   await button(page, 'Not now').click(); // to copying it, see below
   await expect(page.getByRole('checkbox')).toHaveCount(0);
-  await button(page, 'Account').click();
-  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await choose(page, 'Sign out');
   await button(page, 'Sign out').click();
   await isAllThere(page);
 });
@@ -227,9 +226,9 @@ test('a list of the device is copied to a household after signing in; a copy tha
   // The other device of the same account has it; whoever is not signed in here does not.
   await elsewhere.goto(`/#/l/${listId}`);
   await isAllThere(elsewhere);
-  await menu(again, 'Sign out');
+  await choose(again, 'Sign out');
   await button(again, 'Sign out').click();
-  await expect(button(again, 'Sign in')).toBeVisible();
+  await isSignedOut(again);
   await expect(again.getByRole('checkbox')).toHaveCount(0);
 
   // Someone without a household makes one on the way. Nothing of Ana's is offered.
@@ -302,6 +301,7 @@ for (const { code, enter, title } of [
       await expect(rows(page, name)).toHaveCount(1);
     }
     await page.evaluate(() => navigator.serviceWorker.ready);
+    await openHousehold(page);
     await button(page, enter).click();
     await page.getByRole('dialog').getByRole('button').first().click();
     await page.getByRole('textbox', { name: 'Name' }).fill(person('Ana'));

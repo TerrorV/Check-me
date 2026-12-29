@@ -8,11 +8,17 @@ import type { ListView } from '../store/types';
 import { findDocument, type AccountSession } from './AccountSession';
 import { AddToHouseholdDialog } from './AddToHouseholdDialog';
 import { describeDocument } from './describeDocument';
-import { documentsHash } from './route';
 import { useAccount } from './useAccount';
 
-/** Above the open list of someone with an account: which one it is, and who else can open it. */
-export function ListHeading({ account, list }: { readonly account: AccountSession; readonly list: ListView }) {
+interface ListHeadingProps {
+  readonly account: AccountSession;
+  readonly list: ListView;
+  /** Opens the dialog with the link of this list, which also opens another one by its link. */
+  readonly onOpenList: () => void;
+}
+
+/** Above the open list of someone with an account: who else can open it. Its name is in the bar at the top. */
+export function ListHeading({ account, list, onOpenList }: ListHeadingProps) {
   const texts = useTexts();
   const { t } = texts;
   const state = useAccount(account);
@@ -27,22 +33,13 @@ export function ListHeading({ account, list }: { readonly account: AccountSessio
   return (
     <>
       {household !== null && (
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, px: 2, pt: 1 }}>
-          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-            {found !== null && (
-              <>
-                <Typography variant="subtitle1" component="h2" sx={{ overflowWrap: 'anywhere' }}>
-                  {found.document.name}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                  {me.parties.length > 1 && `${found.household.name} · `}
-                  {describeDocument(found.document, texts)}
-                </Typography>
-              </>
-            )}
-          </Box>
-          <Button component="a" href={documentsHash} size="small" sx={{ flexShrink: 0 }}>
-            {t('documents.all')}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, pt: 1 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+            {found !== null && me.parties.length > 1 && `${found.household.name} · `}
+            {found !== null && describeDocument(found.document, texts)}
+          </Typography>
+          <Button size="small" onClick={onOpenList} sx={{ flexShrink: 0 }}>
+            {t('app.openList')}
           </Button>
         </Box>
       )}

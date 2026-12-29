@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { languageKey, type Language } from '../i18n/languages';
-import { button, freshBrowserPerTest, gateway, item, openPage, signInAs, user } from '../test/accountPages';
+import { button, freshBrowserPerTest, gateway, goTo, item, openPage, signInAs, user } from '../test/accountPages';
 import { engine, enteredKey, FakeRecognitionService } from '../test/fakeRecognition';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
@@ -20,6 +20,7 @@ freshBrowserPerTest();
 beforeAll(() => Promise.all([import('../inventory/InventorySection'), import('../photo/RecognitionSettingsScreen')]));
 
 const go = (hash: string) => act(() => void (window.location.hash = hash));
+const link = (name: string) => screen.findByRole('link', { name });
 const back = () => act(() => void document.dispatchEvent(new Event('visibilitychange')));
 const calls = (household: string) =>
   gateway.calls.filter(({ path }) => path.startsWith(`/parties/${household}/inventory/api/recognition`)).map(({ method }) => method);
@@ -47,8 +48,8 @@ describe('an owner', () => {
     const { service } = await open('Ana', new FakeRecognitionService(), '#/lists');
     await user.click(await screen.findByRole('link', { name: /^Groceries/ }));
     await item('milk');
-    await user.click(await button('Inventory'));
-    await user.click(await button('Photo recognition settings'));
+    await goTo('Household');
+    await user.click(await link('Photo recognition settings'));
 
     expect(await screen.findByText('No key yet.')).toBeInTheDocument();
     expect(screen.queryByLabelText('Admin key')).not.toBeInTheDocument();
@@ -77,8 +78,8 @@ describe('an owner', () => {
     expect(gateway.keysSent).toEqual([]);
     expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain(newKey);
 
-    await user.click(await button('Back to inventory'));
-    await user.click(await button('Shopping list'));
+    await user.click(await button('Back to the household'));
+    await goTo('Lists');
     await user.click(await button('Scan a receipt or cart'));
     expect(await screen.findByLabelText('Photo from this device')).toBeInTheDocument();
   });
@@ -170,14 +171,14 @@ describe('a member', () => {
     for (const role of ['textbox', 'combobox'] as const) {
       expect(screen.queryByRole(role)).not.toBeInTheDocument();
     }
-    expect(screen.getAllByRole('button').map((x) => x.getAttribute('aria-label') ?? x.textContent)).toEqual(['Back to inventory', 'Refresh']);
+    expect(screen.getAllByRole('button').map((x) => x.getAttribute('aria-label') ?? x.textContent)).toEqual(['Back to the household', 'Refresh']);
     expect(calls(home)).toEqual([]);
     expect(service.calls).toEqual([]);
 
-    await user.click(await button('Back to inventory'));
-    expect(await screen.findByRole('tab', { name: 'Put away' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('button', { name: 'Photo recognition settings' })).not.toBeInTheDocument();
-    await user.click(await button('Photo recognition'));
+    await user.click(await button('Back to the household'));
+    expect(window.location.hash).toBe('#/household');
+    await user.click(await link('See whether it works'));
+    expect(screen.queryByRole('link', { name: 'Photo recognition settings' })).not.toBeInTheDocument();
     expect(await screen.findByText(works)).toBeInTheDocument();
   });
 
@@ -218,7 +219,8 @@ it('opens the first page of the inventory for someone without a household', asyn
   go(page);
   expect(await screen.findByText(/^You are not in a household\./)).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Inventory');
-  expect(screen.queryByRole('button', { name: /^Photo recognition/ })).not.toBeInTheDocument();
+  await goTo('Household');
+  expect(screen.queryByText(/^Photo recognition/)).not.toBeInTheDocument();
 });
 
 it('still asks for the admin key where the server has no accounts', async () => {
@@ -231,12 +233,12 @@ it('still asks for the admin key where the server has no accounts', async () => 
   expect(sent).not.toHaveBeenCalled();
 });
 
-describe.each<[Language, Readonly<Record<'open' | 'title' | 'about' | 'works' | 'off' | 'owners' | 'none', string>>]>([
+describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | 'off' | 'owners' | 'none', string>>]>([
   [
     'bg',
     {
       open: 'Настройки за разпознаване',
-      title: 'Разпознаване на снимки',
+      look: 'Виж дали работи',
       about: 'С този ключ снимат всички в домакинството. Членовете виждат дали разпознаването работи, но не и ключа или разхода.',
       works: 'Разпознаването на снимки е готово. В списъците на домакинството за него има бутон „Сканирай бон или количка“.',
       off: 'В момента разпознаването на снимки не работи.',
@@ -248,7 +250,7 @@ describe.each<[Language, Readonly<Record<'open' | 'title' | 'about' | 'works' | 
     'es',
     {
       open: 'Ajustes del reconocimiento',
-      title: 'Reconocimiento de fotos',
+      look: 'Ver si funciona',
       about: 'Todos en el hogar hacen fotos con esta clave. Los miembros ven si el reconocimiento funciona, pero no la clave ni el coste.',
       works: 'El reconocimiento de fotos está listo. Las listas de este hogar tienen para ello el botón «Escanear ticket o carrito».',
       off: 'El reconocimiento de fotos no funciona en este momento.',
@@ -261,23 +263,23 @@ describe.each<[Language, Readonly<Record<'open' | 'title' | 'about' | 'works' | 
     localStorage.setItem(languageKey, language);
     const { app, home } = await open('Ana');
     expect(await screen.findByText(words.about)).toBeInTheDocument();
-    go('#/inventory');
-    await user.click(await button(words.open));
+    go('#/household');
+    await user.click(await link(words.open));
     gateway.recognition.delete(home);
-    go('#/inventory');
-    await user.click(await button(words.open));
+    go('#/household');
+    await user.click(await link(words.open));
     expect(await screen.findByText(words.none)).toBeInTheDocument();
     app.close();
 
     gateway.recognition.set(home, withKey());
     await signInAs('Boris');
-    go('#/inventory');
-    await user.click(await button(words.title));
+    go('#/household');
+    await user.click(await link(words.look));
     expect(await screen.findByText(words.works)).toBeInTheDocument();
     expect(screen.getByText(words.owners)).toBeInTheDocument();
     gateway.recognition.set(home, new FakeRecognitionService());
-    go('#/inventory');
-    await user.click(await button(words.title));
+    go('#/household');
+    await user.click(await link(words.look));
     await waitFor(() => expect(screen.getByText((text) => text.startsWith(words.off))).toBeInTheDocument());
   });
 });

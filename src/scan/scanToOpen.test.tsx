@@ -227,7 +227,7 @@ describe('scanning the code of a store', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(stop).toHaveBeenCalledOnce();
 
-    await user.click(screen.getByRole('button', { name: 'Stores' }));
+    await user.click(screen.getByRole('link', { name: 'Stores' }));
     expect(await screen.findByRole('button', { name: 'Open by link' })).toBeInTheDocument();
     expect(screen.queryByText(wasList)).not.toBeInTheDocument();
   });

@@ -98,7 +98,7 @@ describe('reorder suggestions', () => {
     const api = new FakeInventoryApi({ items: [milk], suggestions: [suggestion(1, milk)] });
     const { user, store } = renderReorder(api, `#/l/${listId}`);
     api.pushToList = listIn(store);
-    await user.click(await screen.findByRole('button', { name: 'Inventory' }));
+    await user.click(await screen.findByRole('link', { name: 'Inventory' }));
     await user.click(await screen.findByRole('tab', { name: 'Reorder' }));
 
     await user.click(press(await findCard('Milk'), 'Add to shopping list'));
@@ -109,7 +109,7 @@ describe('reorder suggestions', () => {
     expect(api.suggestions[0].status).toBe('pushed');
     expect(api.pushedToList).toEqual([1]);
 
-    await user.click(screen.getByRole('button', { name: 'Shopping list' }));
+    await user.click(screen.getByRole('link', { name: 'Lists' }));
 
     expect(window.location.hash).toBe(`#/l/${listId}`);
     const outstanding = await screen.findByRole('list', { name: 'Outstanding' });

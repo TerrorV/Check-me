@@ -9,6 +9,10 @@ export const texts = {
   'app.openList': 'Abrir lista',
   'app.openingList': 'Abriendo la lista',
 
+  'nav.label': 'Lugares principales',
+  'nav.lists': 'Listas',
+  'nav.household': 'Hogar',
+
   'common.cancel': 'Cancelar',
   'common.name': 'Nombre',
   'common.nameMissing': 'Escribe un nombre.',
@@ -32,7 +36,7 @@ export const texts = {
     other: 'En este dispositivo quedan {count} cambios de «{name}». Se enviarán cuando esa cuenta vuelva a iniciar sesión aquí.',
   },
   'account.documents': 'Listas y tiendas',
-  'account.members': 'Miembros del hogar',
+  'account.households': 'Tus hogares',
   'account.newHousehold': 'Hogar nuevo',
   'account.newHousehold.create': 'Crear',
   'account.rename': 'Cambiar tu nombre',
@@ -56,9 +60,9 @@ export const texts = {
   'account.problem.limited': 'Demasiados intentos. Espera un minuto e inténtalo de nuevo.',
   'account.problem.other': 'No ha funcionado. Inténtalo más tarde.',
 
-  'household.back': 'Volver a la lista de la compra',
+  'household.signIn': 'Inicia sesión para compartir listas, tiendas y existencias con tu hogar.',
   'household.opening': 'Abriendo el hogar',
-  'household.none': 'No estás en ningún hogar. Crea uno en el menú de la cuenta o abre una invitación.',
+  'household.none': 'No estás en ningún hogar. Crea uno nuevo o abre una invitación.',
   'household.gone': 'Ya no eres miembro de «{name}».',
   'household.members': 'Miembros',
   'household.you': '{name} (tú)',
@@ -151,7 +155,7 @@ export const texts = {
   'documents.add.title': 'Añadir a «{household}»',
   'documents.add.household': 'Añadir al hogar',
   'documents.onlyHere': 'Esta lista solo está en este dispositivo. Añádela a tu hogar para guardarla y compartirla.',
-  'documents.onlyHere.noHousehold': 'Esta lista solo está en este dispositivo. Para guardarla y compartirla, crea un hogar en el menú de la cuenta.',
+  'documents.onlyHere.noHousehold': 'Esta lista solo está en este dispositivo. Para guardarla y compartirla, crea un hogar en «Hogar».',
   'documents.problem.otherHousehold': 'Es de otro hogar, así que no se puede añadir al tuyo.',
   'documents.problem.ended': 'Está cerrada, así que ya nadie puede abrirla ni cambiarla.',
 

@@ -36,18 +36,54 @@ export async function atProvider(page: Page, name: string): Promise<void> {
 /** From the open sign-in dialog, through the provider's page, back to the app. */
 export async function throughProvider(page: Page, name: string): Promise<void> {
   await atProvider(page, name);
-  // The question whether to copy the lists of the device may be over it.
-  await expect(page.getByRole('button', { name: 'Account', exact: true, includeHidden: true })).toBeVisible();
+  // Nothing shows before the app knows who came back. The question whether to copy the lists of the device may be over it.
+  await expect(page.locator('nav')).toBeVisible();
+}
+
+/** Goes to one of the main places by its name in the bar. */
+export async function goTo(page: Page, place: string): Promise<void> {
+  const link = page.getByRole('navigation').getByRole('link', { name: place, exact: true });
+  await link.click();
+  await expect(link).toHaveAttribute('aria-current', 'page');
+}
+
+/** The page with what is set once: household, account, language; whatever the language is. */
+export async function openHousehold(page: Page): Promise<void> {
+  await page.locator('nav a[href="#/household"]').click();
+  await expect(page).toHaveURL(/#\/household$/);
+}
+
+/** To the open list, or to those of the household when none is, also from under a dialog. */
+export async function leaveHousehold(page: Page): Promise<void> {
+  await page.evaluate(() => (window.location.hash = '#/'));
+  await expect(page).toHaveURL(/#\/(l\/|lists$)/);
+}
+
+/** All lists and stores of the household: from another place "Lists" leads to the open list first. */
+export async function openLists(page: Page): Promise<void> {
+  await goTo(page, 'Lists');
+  await page.getByRole('navigation').getByRole('link', { name: 'Lists', exact: true }).click();
+  await expect(page).toHaveURL(/#\/lists$/);
 }
 
 export async function signIn(page: Page, name: string): Promise<void> {
+  await openHousehold(page);
   await button(page, 'Sign in').click();
   await throughProvider(page, name);
+  await leaveHousehold(page);
 }
 
-export async function menu(page: Page, item: string): Promise<void> {
-  await button(page, 'Account').click();
-  await page.getByRole('menuitem', { name: item }).click();
+/** Nobody is signed in, and the server is known to have accounts. */
+export async function isSignedOut(page: Page): Promise<void> {
+  await openHousehold(page);
+  await expect(button(page, 'Sign in')).toBeVisible();
+  await goTo(page, 'Lists');
+}
+
+/** Something on the page with what is set once. */
+export async function choose(page: Page, name: string): Promise<void> {
+  await openHousehold(page);
+  await button(page, name).click();
 }
 
 /** A call as the person signed in in this browser. */
@@ -59,10 +95,11 @@ export async function call(context: BrowserContext, method: string, path: string
 }
 
 export async function createHousehold(page: Page, name: string): Promise<string> {
-  await menu(page, 'New household');
+  await choose(page, 'New household');
   await page.getByRole('textbox', { name: 'Name' }).fill(name);
   await button(page, 'Create').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await goTo(page, 'Lists');
   const me = (await call(page.context(), 'GET', '/accounts/v1/me')) as { parties: { id: string; name: string }[] };
   return me.parties.find((party) => party.name === name)?.id ?? '';
 }

@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
 import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
-import { atProvider, button, call, createHousehold, menu, openPage, origin, person, signIn, storage } from './accountPages.ts';
+import { atProvider, button, call, createHousehold, openHousehold, openPage, origin, person, signIn, storage } from './accountPages.ts';
 import { photograph, withCamera } from './scanPicture.ts';
 import { textProblems } from './textProblems.ts';
 
@@ -15,7 +15,7 @@ const member = (page: Page, name: string) => page.getByRole('listitem').filter({
 
 /** Opens the chosen household and makes an invitation; the dialog with the link and its code stays open. */
 async function invite(page: Page): Promise<string> {
-  await menu(page, 'Household members');
+  await openHousehold(page);
   await button(page, 'Invite someone').click();
   return (await page.getByTestId('invitation-link').textContent()) ?? '';
 }
@@ -68,8 +68,8 @@ test('one browser invites, a second one signs in, joins and sees the household',
   await button(first, 'Leave household').click();
   await first.getByRole('alertdialog').getByRole('button', { name: 'Leave household' }).click();
   await expect(first.getByLabel('Add or search')).toBeVisible();
-  await button(first, 'Account').click();
-  await expect(first.getByRole('menuitemradio')).toHaveCount(0);
+  await openHousehold(first);
+  await expect(first.getByText(/^You are not in a household\./)).toBeVisible();
   await second.reload();
   await expect(member(second, boris)).toContainText('Owner');
   await expect(member(second, ana)).toHaveCount(0);
@@ -133,10 +133,10 @@ test('a second phone scans the code of the invitation and joins', async ({ brows
   });
 });
 
-for (const { code, account, members, invite: inviteLabel, close, options, leave, notNow } of [
-  { code: 'en', account: 'Account', members: 'Household members', invite: 'Invite someone', close: 'Close', options: /^Options for/, leave: 'Leave household', notNow: 'Not now' },
-  { code: 'bg', account: 'Профил', members: 'Членове на домакинството', invite: 'Покани някого', close: 'Затвори', options: /^Възможности за/, leave: 'Напусни домакинството', notNow: 'Не сега' },
-  { code: 'es', account: 'Cuenta', members: 'Miembros del hogar', invite: 'Invitar a alguien', close: 'Cerrar', options: /^Opciones de/, leave: 'Salir del hogar', notNow: 'Ahora no' },
+for (const { code, members, invite: inviteLabel, close, options, leave, notNow } of [
+  { code: 'en', members: 'Members', invite: 'Invite someone', close: 'Close', options: /^Options for/, leave: 'Leave household', notNow: 'Not now' },
+  { code: 'bg', members: 'Членове', invite: 'Покани някого', close: 'Затвори', options: /^Възможности за/, leave: 'Напусни домакинството', notNow: 'Не сега' },
+  { code: 'es', members: 'Miembros', invite: 'Invitar a alguien', close: 'Cerrar', options: /^Opciones de/, leave: 'Salir del hogar', notNow: 'Ahora no' },
 ]) {
   test(`the household and an invitation fit a 360 px screen in ${code}`, async ({ browser }) => {
     const owner = await openPage(browser);
@@ -199,9 +199,9 @@ for (const { code, account, members, invite: inviteLabel, close, options, leave,
     await fits('join-invalid');
     await button(page, close).click();
     await page.evaluate(() => (window.location.hash = ''));
-    await button(page, account).click();
-    await expect(page.getByRole('menuitem', { name: members })).toBeVisible();
-    await fits('menu');
+    await openHousehold(page);
+    await expect(page.getByRole('heading', { name: members, exact: true })).toBeVisible();
+    await fits('place');
     await expect(page.getByText(notNow)).toHaveCount(0);
   });
 }

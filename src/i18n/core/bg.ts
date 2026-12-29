@@ -9,6 +9,10 @@ export const texts = {
   'app.openList': 'Отвори списък',
   'app.openingList': 'Списъкът се отваря',
 
+  'nav.label': 'Основни места',
+  'nav.lists': 'Списъци',
+  'nav.household': 'Домакинство',
+
   'common.cancel': 'Отказ',
   'common.name': 'Име',
   'common.nameMissing': 'Въведи име.',
@@ -32,7 +36,7 @@ export const texts = {
     other: 'На това устройство има още {count} промени от „{name}“. Те ще се изпратят, когато този профил влезе пак оттук.',
   },
   'account.documents': 'Списъци и магазини',
-  'account.members': 'Членове на домакинството',
+  'account.households': 'Твоите домакинства',
   'account.newHousehold': 'Ново домакинство',
   'account.newHousehold.create': 'Създай',
   'account.rename': 'Смени името си',
@@ -56,9 +60,9 @@ export const texts = {
   'account.problem.limited': 'Твърде много опити. Изчакай минута и опитай пак.',
   'account.problem.other': 'Не се получи. Опитай пак по-късно.',
 
-  'household.back': 'Назад към списъка за пазаруване',
+  'household.signIn': 'Влез в профила си, за да споделяш списъци, магазини и наличности с домакинството си.',
   'household.opening': 'Домакинството се отваря',
-  'household.none': 'Не си в домакинство. Създай ново от менюто на профила или отвори покана.',
+  'household.none': 'Не си в домакинство. Създай ново или отвори покана.',
   'household.gone': 'Вече не си член на „{name}“.',
   'household.members': 'Членове',
   'household.you': '{name} (ти)',
@@ -151,7 +155,7 @@ export const texts = {
   'documents.add.title': 'Добавяне към „{household}“',
   'documents.add.household': 'Добави към домакинството',
   'documents.onlyHere': 'Този списък е само на това устройство. Добави го към домакинството си, за да се запази и да го споделяш.',
-  'documents.onlyHere.noHousehold': 'Този списък е само на това устройство. За да се запази и да го споделяш, създай домакинство от менюто на профила.',
+  'documents.onlyHere.noHousehold': 'Този списък е само на това устройство. За да се запази и да го споделяш, създай домакинство в „Домакинство“.',
   'documents.problem.otherHousehold': 'Вече е на друго домакинство, затова не може да се добави към твоето.',
   'documents.problem.ended': 'Вече е закрито, затова никой не може да го отваря или променя.',
 

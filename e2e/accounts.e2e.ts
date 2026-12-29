@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
-import { button, call, createHousehold, menu, openPage, origin, person, signIn, storage, throughProvider } from './accountPages.ts';
+import { button, call, choose, createHousehold, goTo, isSignedOut, leaveHousehold, openHousehold, openPage, origin, person, signIn, storage, throughProvider } from './accountPages.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-097: signing in and out against the real gateway with test sign-in (scripts/e2e.sh). The lists of a
@@ -48,13 +48,14 @@ test('signs in, keeps the chosen household, and leaves nothing behind after sign
   await signIn(page, ana);
   const home = await createHousehold(page, 'Our home');
   await createHousehold(page, 'The cabin');
-  await button(page, 'Account').click();
-  await expect(page.getByRole('menuitemradio', { name: 'The cabin' })).toBeChecked();
-  await page.getByRole('menuitemradio', { name: 'Our home' }).click();
+  await openHousehold(page);
+  await expect(button(page, 'The cabin')).toHaveAttribute('aria-current', 'true');
+  await button(page, 'Our home').click();
+  await expect(page).toHaveURL(/#\/lists$/);
   await page.reload();
-  await button(page, 'Account').click();
-  await expect(page.getByRole('menuitemradio', { name: 'Our home' })).toBeChecked();
-  await page.keyboard.press('Escape');
+  await openHousehold(page);
+  await expect(button(page, 'Our home')).toHaveAttribute('aria-current', 'true');
+  await leaveHousehold(page);
 
   const listId = await openHouseholdList(page, home);
   await add(page, 'oat milk');
@@ -69,12 +70,12 @@ test('signs in, keeps the chosen household, and leaves nothing behind after sign
   await tab.goto(`/#/l/${listId}`);
   await expect(rows(tab, 'oat milk')).toHaveCount(1);
 
-  await menu(page, 'Sign out');
+  await choose(page, 'Sign out');
   await expect(page.getByRole('alertdialog', { name: 'Sign out?' })).toBeVisible();
   await expect(page.getByText(/not been sent/)).toHaveCount(0);
   await button(page, 'Sign out').click();
-  await expect(button(page, 'Sign in')).toBeVisible();
-  await expect(button(tab, 'Sign in')).toBeVisible();
+  await isSignedOut(page);
+  await isSignedOut(tab);
   await expect(rows(tab, 'oat milk')).toHaveCount(0);
   await expect.poll(async () => {
     const after = await storage(page);
@@ -82,7 +83,7 @@ test('signs in, keeps the chosen household, and leaves nothing behind after sign
   }).toEqual([]);
   expect((await page.context().request.get('/accounts/v1/me')).status()).toBe(401);
   await page.reload();
-  await expect(button(page, 'Sign in')).toBeVisible();
+  await isSignedOut(page);
   await expect(rows(page, 'oat milk')).toHaveCount(0);
 });
 
@@ -96,17 +97,18 @@ test('says first what is unsent before signing out', async ({ browser }) => {
   await page.context().setOffline(true);
   await add(page, 'eggs');
   await add(page, 'tea');
-  await menu(page, 'Sign out');
+  await choose(page, 'Sign out');
   await expect(page.getByText('2 changes have not been sent yet and will be lost.')).toBeVisible();
   await button(page, 'Sign out').click();
   await expect(page.getByText('The server cannot be reached. Check the connection and try again.')).toBeVisible();
   await button(page, 'Cancel').click();
+  await goTo(page, 'Lists');
   await expect(rows(page, 'eggs')).toHaveCount(1);
 
   // Back online they are sent, and the warning goes.
   await page.context().setOffline(false);
   await expect.poll(() => namesOnServer(page, listId)).toEqual(['eggs', 'milk', 'tea']);
-  await menu(page, 'Sign out');
+  await choose(page, 'Sign out');
   await expect(button(page, 'Sign out')).toBeEnabled();
   await expect(page.getByText(/not been sent/)).toHaveCount(0);
 });
@@ -147,7 +149,7 @@ test('after the session ended, changes wait and are sent only by the same accoun
   await expect(rows(page, 'eggs')).toHaveCount(0);
   await add(page, 'bread');
   await expect.poll(() => namesOnServer(other, listId)).toEqual(['bread', 'milk']);
-  await menu(page, 'Sign out');
+  await choose(page, 'Sign out');
   await button(page, 'Sign out').click();
 
   await signIn(page, ana);
@@ -162,10 +164,10 @@ test('a sign-in that failed says so', async ({ browser }) => {
   await expect(page).toHaveURL(/^[^?]*$/);
 });
 
-for (const { code, account, signIn: signInLabel, again, items } of [
-  { code: 'en', account: 'Account', signIn: 'Sign in', again: 'Sign in again', items: ['New household', 'Change your name', 'Delete account', 'Sign out'] },
-  { code: 'bg', account: 'Профил', signIn: 'Вход', again: 'Влез отново', items: ['Ново домакинство', 'Смени името си', 'Изтрий профила', 'Изход'] },
-  { code: 'es', account: 'Cuenta', signIn: 'Iniciar sesión', again: 'Volver a iniciar sesión', items: ['Hogar nuevo', 'Cambiar tu nombre', 'Eliminar cuenta', 'Cerrar sesión'] },
+for (const { code, signIn: signInLabel, again, items } of [
+  { code: 'en', signIn: 'Sign in', again: 'Sign in again', items: ['New household', 'Change your name', 'Delete account', 'Sign out'] },
+  { code: 'bg', signIn: 'Вход', again: 'Влез отново', items: ['Ново домакинство', 'Смени името си', 'Изтрий профила', 'Изход'] },
+  { code: 'es', signIn: 'Iniciar sesión', again: 'Volver a iniciar sesión', items: ['Hogar nuevo', 'Cambiar tu nombre', 'Eliminar cuenta', 'Cerrar sesión'] },
 ]) {
   test(`the account fits a 360 px screen in ${code}`, async ({ browser }) => {
     const context = await browser.newContext({ baseURL: origin, viewport: { width: 360, height: 740 } });
@@ -181,28 +183,33 @@ for (const { code, account, signIn: signInLabel, again, items } of [
     };
 
     await page.goto('/');
+    await openHousehold(page);
+    await fits('signed-out');
     await button(page, signInLabel).click();
     await fits('sign-in');
     await button(page, 'Test sign-in').click();
     await page.getByRole('textbox', { name: 'Name' }).fill(`${person('Ana')} Strawberryraspberryblackcurrantjam`);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(button(page, account)).toBeVisible();
+    await expect(button(page, items[3])).toBeVisible();
     for (const name of ['Home', 'Grandmother and grandfather by the sea']) {
       await call(context, 'POST', '/accounts/v1/parties', { name });
     }
+    await leaveHousehold(page);
     await page.reload();
+    await expect(page.locator('nav')).toBeVisible();
     await fits('app-bar');
     expect((await page.getByRole('heading', { level: 1 }).boundingBox())?.height).toBeLessThan(40); // one line
-    await button(page, account).click();
-    await expect(page.getByRole('menuitemradio')).toHaveCount(2);
-    await fits('menu');
-    await page.keyboard.press('Escape');
+    await openHousehold(page);
+    await expect(page.locator('main button[aria-current]')).toHaveCount(2);
+    await fits('place');
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await fits('place-end');
     for (const item of items) {
-      await button(page, account).click();
-      await page.getByRole('menuitem', { name: item }).click();
-      await expect(page.getByRole('menu')).toHaveCount(0);
+      await button(page, item).click();
+      const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog'));
+      await expect(dialog).toBeVisible();
       if (item === items[2]) {
-        await expect(button(page, item)).toBeEnabled();
+        await expect(dialog.getByRole('button', { name: item })).toBeEnabled();
       }
       await fits(`dialog-${items.indexOf(item)}`);
       await page.keyboard.press('Escape');

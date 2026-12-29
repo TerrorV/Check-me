@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { languageKey } from '../i18n/languages';
-import { button, choose, confirm, freshBrowserPerTest, gateway, item, openPage, signInAs, user } from '../test/accountPages';
+import { button, choose, confirm, freshBrowserPerTest, gateway, item, openPage, signInAs, signInButton, user } from '../test/accountPages';
 import { cameraFile, fakePictures, jpegBytes } from '../test/fakePictures';
 
 const sharedId = '254aff23-20dd-4438-a07c-1569d28eb70e';
@@ -226,7 +226,7 @@ describe('on a list others have too', () => {
     expect(await databases()).toHaveLength(1);
     await choose('Sign out');
     await confirm('Sign out');
-    await button('Sign in');
+    await signInButton();
     await waitFor(async () => expect(await databases()).toEqual([]));
   });
 });

@@ -5,7 +5,6 @@ import type { texts as english } from './en';
 export const texts = {
   'inventory.open': 'Inventario',
   'inventory.opening': 'Abriendo el inventario',
-  'inventory.leave': 'Volver a la lista de la compra',
   'inventory.back': 'Volver al inventario',
   'inventory.screens': 'Pantallas del inventario',
   'inventory.tab.putAway': 'Colocar',
@@ -14,6 +13,7 @@ export const texts = {
   'inventory.tab.reorder': 'Reposición',
   'inventory.notSet': 'Primero indica la dirección de InventoryService y la clave API.',
   'inventory.signIn': 'El inventario es de un hogar. Inicia sesión para verlo.',
+  'inventory.noHousehold': 'No estás en ningún hogar. Crea uno en «Hogar» o abre una invitación.',
   'inventory.noLists': 'Ninguna lista del hogar está conectada todavía con el inventario, así que lo que se tacha no llega aquí. En «Listas y tiendas», abre las opciones de una lista, elige «Inventario» y actívalo.',
   'inventory.feeds': 'Lo tachado va al inventario',
   'inventory.feeds.title': '«{name}» y el inventario',

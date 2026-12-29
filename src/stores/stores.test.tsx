@@ -55,7 +55,7 @@ afterEach(async () => {
 describe('the stores of this device', () => {
   it('makes a store from the list screen, fills it with the starter set, and leads back', async () => {
     const { user } = startApp(`#/l/${listId}`);
-    await user.click(await screen.findByRole('button', { name: 'Stores' }));
+    await user.click(await screen.findByRole('link', { name: 'Stores' }));
     expect(await screen.findByText(/^No stores yet/)).toBeInTheDocument();
 
     await user.click(button('New store'));
@@ -78,7 +78,7 @@ describe('the stores of this device', () => {
     await user.click(button('Back to the stores'));
     const known = await screen.findByRole('list', { name: 'Stores on this device' });
     expect(within(known).getByRole('link')).toHaveTextContent('Corner shop12 sections');
-    await user.click(button('Back to the shopping list'));
+    await user.click(screen.getByRole('link', { name: 'Lists' }));
     expect(await screen.findByLabelText('Add or search')).toBeInTheDocument();
     expect(window.location.hash).toBe(`#/l/${listId}`);
   });
@@ -419,7 +419,7 @@ describe('in the other languages', () => {
     },
   ])('makes a store with the starter set in $language', async ({ language, labels, first }) => {
     const { user, stores } = startApp(`#/l/${listId}`, language);
-    await user.click(await screen.findByRole('button', { name: labels.stores }));
+    await user.click(await screen.findByRole('link', { name: labels.stores }));
     expect(await screen.findByText(labels.none)).toBeInTheDocument();
     await user.click(button(labels.new));
     await user.type(screen.getByLabelText(labels.name), 'Lidl');

@@ -1,20 +1,21 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Container from '@mui/material/Container';
 import CssBaseline from '@mui/material/CssBaseline';
-import IconButton from '@mui/material/IconButton';
 import Snackbar from '@mui/material/Snackbar';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import { ThemeProvider } from '@mui/material/styles';
+import ChecklistRounded from '@mui/icons-material/ChecklistRounded';
 import FolderOpenRounded from '@mui/icons-material/FolderOpenRounded';
-import HelpOutlineRounded from '@mui/icons-material/HelpOutlineRounded';
+import HomeRounded from '@mui/icons-material/HomeRounded';
 import Inventory2Rounded from '@mui/icons-material/Inventory2Rounded';
+import LoginRounded from '@mui/icons-material/LoginRounded';
 import PlaylistAddRounded from '@mui/icons-material/PlaylistAddRounded';
 import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
-import { AccountMenu } from './account/AccountMenu';
 import { findDocument, hasAccounts, type AccountSession, type AccountState } from './account/AccountSession';
 import { ClosedList } from './account/ClosedList';
 import { CopyListsDialog } from './account/CopyListsDialog';
@@ -26,7 +27,7 @@ import { HouseholdSection } from './account/HouseholdSection';
 import { JoinDialog } from './account/JoinDialog';
 import { ListHeading } from './account/ListHeading';
 import { NewDocumentDialog } from './account/NewDocumentDialog';
-import { documentsHash, isDocumentsHash, isHouseholdHash } from './account/route';
+import { documentsHash, householdHash, isDocumentsHash, isHouseholdHash } from './account/route';
 import { SessionNotice } from './account/SessionNotice';
 import { SignInDialog } from './account/SignInDialog';
 import { useAccountIfAny } from './account/useAccount';
@@ -39,8 +40,11 @@ import type { InventoryHousehold } from './inventory/InventorySection';
 import { inventoryHash, inventoryPageFromHash } from './inventory/route';
 import { readInventorySettings } from './inventory/settings';
 import type { LoadPeople } from './inventory/stockFormat';
+import { BarButton } from './navigation/BarButton';
+import { Navigation, type Place, type PlaceId } from './navigation/Navigation';
 import { forgetLastListId, readLastListId, writeLastListId } from './routing/lastList';
 import { listHash, listIdFromHash, shareLink } from './routing/shareLink';
+import { HelpLink } from './screens/HelpLink';
 import { ListScreen } from './screens/ListScreen';
 import { OpenListDialog } from './screens/OpenListDialog';
 import type { AppUpdates } from './pwa/appUpdates';
@@ -225,12 +229,12 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
   const inventoryPage = __FEATURE_INVENTORY__ ? inventoryPageFromHash(hash) : null;
   const storesPage = __FEATURE_STORES__ && stores !== undefined ? storesPageFromHash(hash) : null;
   const who = useAccountIfAny(account);
-  /** Whose household is on screen; null while another page is. */
-  const householdOf = isHouseholdHash(hash) ? (who?.me ?? null) : null;
+  /** The household and what is set once are on screen. Where the server has no accounts that page is the list. */
+  const showsHousehold = isHouseholdHash(hash) && who !== null && who.status !== 'off';
   const household = who?.household ?? null;
   /** The lists and stores of the household are on screen. Without a household that page is the list. */
   const showsDocuments = household !== null && isDocumentsHash(hash);
-  useListFromLocation(store, inventoryPage === null && storesPage === null && householdOf === null && !showsDocuments, household !== null);
+  useListFromLocation(store, inventoryPage === null && storesPage === null && !showsHousehold && !showsDocuments, household !== null);
   const knowsStores = useKnowsStores(stores);
   const householdId = household?.id;
   const showsInventoryPage = inventoryPage !== null;
@@ -259,10 +263,6 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
       writeLastListId(listId);
     }
   }, [listId, closed]);
-  /** Someone who opened a shared list without an account sees that list, and what this device has of their own. */
-  const isGuest = who?.status === 'signedOut' && list !== null && list.onlyHere !== true && !showsDocuments;
-  const showsInventory = __FEATURE_INVENTORY__ && !isGuest;
-  const showsStores = __FEATURE_STORES__ && stores !== undefined && !(isGuest && !knowsStores);
   const registered = who === null || listId === undefined ? null : findDocument(who, listId);
 
   /** What stands between sharing and a list that only this device has. */
@@ -283,6 +283,20 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
     return result.ok ? { me: myId, members: result.value.members } : null;
   }, [account, myId, householdId]);
 
+  const current: PlaceId =
+    showsHousehold || (inventoryPage === 'recognition' && signedInAt !== null && household !== null)
+      ? 'household'
+      : showsInventoryPage
+        ? 'inventory'
+        : storesPage !== null
+          ? 'stores'
+          : 'lists';
+  /** Someone who opened a shared list without an account sees that list, and what this device has of their own. */
+  const isGuest = who?.status === 'signedOut' && (list === null ? current === 'lists' : list.onlyHere !== true);
+  const canSignIn = who?.status === 'signedOut' && (who.providers ?? []).length > 0;
+  /** Without it, what is set once stands below the list. */
+  const hasHouseholdPlace = current === 'household' || (who !== null && who.me !== null) || (canSignIn && !isGuest);
+
   const createList = async (): Promise<void> => {
     if (household !== null) {
       setNewListDialog(true); // the household has to know it before the server takes it
@@ -292,21 +306,33 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
     window.location.hash = listHash(created.id);
   };
 
-  const backToList = (): void => {
+  /** From another place, back to the list one was on; from a list, to all of the household. */
+  const listsHash = (): string => {
     const id = closed === 'refused' || closed === 'missing' ? null : (listId ?? readLastListId());
-    if (id === null && household !== null) {
-      window.location.hash = documentsHash;
-      return;
+    if (household !== null && (id === null || current === 'lists')) {
+      return documentsHash;
     }
-    window.location.hash = id === null ? '' : listHash(id);
+    return id === null ? '#/' : listHash(id);
   };
+
+  // Each only where the brand has it. The place on screen is always there: an address can lead to one that is not offered.
+  const places: Place[] = [{ id: 'lists', label: t('nav.lists'), href: listsHash(), icon: <ChecklistRounded /> }];
+  if (__FEATURE_INVENTORY__ && (!isGuest || current === 'inventory')) {
+    places.push({ id: 'inventory', label: t('inventory.open'), href: inventoryHash('putAway'), icon: <Inventory2Rounded /> });
+  }
+  if (__FEATURE_STORES__ && stores !== undefined && (!isGuest || knowsStores || current === 'stores')) {
+    places.push({ id: 'stores', label: t('stores.open'), href: storesHash, icon: <StorefrontRounded /> });
+  }
+  if (hasHouseholdPlace) {
+    places.push({ id: 'household', label: t('nav.household'), href: householdHash, icon: <HomeRounded /> });
+  }
 
   const openList = (id: string): void => {
     setOpenDialog(false);
     window.location.hash = listHash(id);
   };
 
-  const isElsewhere = showsInventoryPage || storesPage !== null || householdOf !== null || (closed !== null && listId === photo.id);
+  const isElsewhere = showsInventoryPage || storesPage !== null || showsHousehold || (closed !== null && listId === photo.id);
   const { id: photoListId, close: closePhoto } = photo;
   useEffect(() => {
     if (photoListId !== null && isElsewhere) {
@@ -348,8 +374,16 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
           },
         };
 
-  if (account !== undefined && who !== null && householdOf !== null) {
-    return <HouseholdSection account={account} me={householdOf} household={who.household} onLeave={backToList} />;
+  /** The page with the bar of places, which stays the same one when the page changes: the focus stays on it. */
+  const inPlace = (page: ReactNode): ReactNode => (
+    <>
+      <Navigation places={places} current={current} />
+      {page}
+    </>
+  );
+
+  if (account !== undefined && showsHousehold) {
+    return inPlace(<HouseholdSection account={account} onLeft={() => (window.location.hash = listsHash())} />);
   }
   if (InventorySection !== null && inventoryPage !== null) {
     const api = signedInAt === null ? null : ownInventory();
@@ -363,67 +397,55 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
             loadPeople,
             hasList: who.documents[household.id]?.some((x) => x.feedsInventory && !x.ended) ?? null,
           };
-    return (
+    return inPlace(
       <Suspense fallback={<Loading label={t('inventory.opening')} />}>
         {/* A key for each household: nothing of one stays on screen when it is another's turn. */}
         <InventorySection
           key={signedInAt === null ? 'device' : (household?.id ?? 'none')}
           page={inventoryPage}
           apiFor={inventoryApi}
-          onLeave={backToList}
           accounts={signedInAt === null ? undefined : { account: signedInAt, household: inventoryHousehold }}
         />
-      </Suspense>
+      </Suspense>,
     );
   }
   if (StoresSection !== null && stores !== undefined && storesPage !== null) {
-    return (
+    return inPlace(
       <Suspense fallback={<Loading label={t('stores.opening')} />}>
         <StoresSection
           page={storesPage}
           stores={stores}
-          onLeave={backToList}
           household={householdStores}
           needsAccount={sharingNeeds === 'account'}
           onScannedList={(id) => openInstead('list', listHash(id))}
           onInvitation={openInvitation}
         />
         {openedInsteadMessage}
-      </Suspense>
+      </Suspense>,
     );
   }
 
-  return (
+  const title = showsDocuments
+    ? t(__FEATURE_STORES__ && stores !== undefined ? 'account.documents' : 'documents.lists')
+    : (registered?.document.name ?? brand.name);
+  return inPlace(
     <>
       <AppBar position="sticky">
-        {/* With the account's button there are six: closer together on a phone, so that the name stays on one line. */}
-        <Toolbar sx={{ '&:has([data-account]) .MuiIconButton-root': { px: { xs: 0.75, sm: 1 } } }}>
-          <Typography variant="h6" component="h1" sx={{ flexGrow: 1 }}>
-            {brand.name}
+        <Toolbar sx={{ gap: { xs: 0.5, sm: 1 } }}>
+          <Typography
+            variant="h6"
+            component="h1"
+            sx={{ flexGrow: 1, minWidth: 0, py: 0.5, lineHeight: 1.25, overflowWrap: 'anywhere', fontSize: { xs: '1.125rem', sm: '1.25rem' } }}
+          >
+            {title}
           </Typography>
-          {brand.supportUrl !== null && (
-            <IconButton color="inherit" aria-label={t('app.help')} component="a" href={brand.supportUrl} target="_blank" rel="noreferrer">
-              <HelpOutlineRounded />
-            </IconButton>
+          {household !== null && !showsDocuments ? (
+            <BarButton label={t('documents.all')} icon={<ChecklistRounded />} href={documentsHash} />
+          ) : (
+            <BarButton label={t('app.openList')} icon={<FolderOpenRounded />} onClick={() => setOpenDialog(true)} />
           )}
-          {showsInventory && (
-            <IconButton color="inherit" aria-label={t('inventory.open')} onClick={() => (window.location.hash = inventoryHash('putAway'))}>
-              <Inventory2Rounded />
-            </IconButton>
-          )}
-          {showsStores && (
-            <IconButton color="inherit" aria-label={t('stores.open')} onClick={() => (window.location.hash = storesHash)}>
-              <StorefrontRounded />
-            </IconButton>
-          )}
-          <LanguageMenu />
-          {account !== undefined && <AccountMenu account={account} />}
-          <IconButton color="inherit" aria-label={t('app.openList')} onClick={() => setOpenDialog(true)}>
-            <FolderOpenRounded />
-          </IconButton>
-          <IconButton color="inherit" aria-label={t('app.newList')} edge="end" onClick={() => void createList()}>
-            <PlaylistAddRounded />
-          </IconButton>
+          {/* The page with all lists has its own button for it. */}
+          {!showsDocuments && <BarButton label={t('app.newList')} icon={<PlaylistAddRounded />} onClick={() => void createList()} />}
         </Toolbar>
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
@@ -435,11 +457,23 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
           <ClosedList key={list.id} account={account} listId={list.id} reason={closed} />
         ) : (
           <Fragment key={list.id}>
-            {account !== undefined && <ListHeading account={account} list={list} />}
+            {account !== undefined && <ListHeading account={account} list={list} onOpenList={() => setOpenDialog(true)} />}
             <ListScreen list={list} inventory={listInventory} stores={stores} onPhoto={() => photo.ask(list.id)} />
           </Fragment>
         )}
       </Container>
+      {!hasHouseholdPlace && list !== null && (
+        <Box component="footer" sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 1, p: 2 }}>
+          {/* A list for members only asks for it itself. */}
+          {canSignIn && closed !== 'membersOnly' && (
+            <Button startIcon={<LoginRounded />} onClick={() => setSigningIn(true)} sx={{ textTransform: 'none' }}>
+              {t('account.signIn')}
+            </Button>
+          )}
+          <LanguageMenu />
+          <HelpLink />
+        </Box>
+      )}
       {PhotoTask !== null && photo.id !== null && !isElsewhere && (
         <Suspense fallback={null}>
           <PhotoTask
@@ -495,7 +529,7 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
         />
       )}
       {openedInsteadMessage}
-    </>
+    </>,
   );
 }
 

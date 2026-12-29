@@ -427,7 +427,7 @@ describe('inventory navigation', () => {
     const api = new FakeInventoryApi({ entries: [entry(1, 'milk')] });
     const { user } = renderInventory(api, { hash: `#/l/${listId}` });
 
-    await user.click(await screen.findByRole('button', { name: 'Inventory' }));
+    await user.click(await screen.findByRole('link', { name: 'Inventory' }));
     expect(window.location.hash).toBe('#/inventory');
     expect(await screen.findByRole('tab', { name: 'Put away' })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByRole('region', { name: 'milk' })).toBeInTheDocument();
@@ -440,7 +440,7 @@ describe('inventory navigation', () => {
     expect(window.location.hash).toBe('#/inventory');
     expect(await screen.findByRole('region', { name: 'milk' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Shopping list' }));
+    await user.click(screen.getByRole('link', { name: 'Lists' }));
     expect(window.location.hash).toBe(`#/l/${listId}`);
     expect(await screen.findByText('Nothing left to get.')).toBeInTheDocument();
   });
@@ -450,7 +450,7 @@ describe('inventory navigation', () => {
     await screen.findByText('Nothing to put away.');
     expect(store.getList()).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Shopping list' }));
+    await user.click(screen.getByRole('link', { name: 'Lists' }));
 
     expect(await screen.findByText('Nothing left to get.')).toBeInTheDocument();
     expect(store.getList()).not.toBeNull();

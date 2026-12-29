@@ -4,7 +4,6 @@ import type { texts as english } from './en';
 export const texts = {
   'stores.open': 'Магазини',
   'stores.opening': 'Магазините се отварят',
-  'stores.leave': 'Назад към списъка за пазаруване',
   'stores.back': 'Назад към магазините',
 
   'stores.none': 'Още няма магазини. Създай нов или отвори връзката към магазин, който някой ти е споделил.',

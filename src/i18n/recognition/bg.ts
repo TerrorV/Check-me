@@ -90,6 +90,8 @@ export const texts = {
   'recognition.settings.title': 'Разпознаване на снимки',
   'recognition.settings.open': 'Настройки за разпознаване',
   'recognition.settings.back': 'Към настройките на наличностите',
+  'recognition.settings.toHousehold': 'Назад към домакинството',
+  'recognition.settings.look': 'Виж дали работи',
   'recognition.settings.adminIntro':
     'Тези настройки определят къде отиват снимките и кой плаща, затова имат отделен ключ: администраторския ключ на RecognitionService.',
   'recognition.settings.adminKey': 'Администраторски ключ',

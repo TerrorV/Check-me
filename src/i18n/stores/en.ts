@@ -2,7 +2,6 @@
 export const texts = {
   'stores.open': 'Stores',
   'stores.opening': 'Opening stores',
-  'stores.leave': 'Back to the shopping list',
   'stores.back': 'Back to the stores',
 
   'stores.none': 'No stores yet. Make one, or open the link of a store someone shares with you.',

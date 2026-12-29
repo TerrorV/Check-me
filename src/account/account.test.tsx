@@ -1,4 +1,4 @@
-// Signing in and out, the account menu, and what happens to the data on the device (CM-097), in the whole app with the
+// Signing in and out, the account on the page of the household, and what happens to the data on the device (CM-097), in the whole app with the
 // real stores on IndexedDB. A "page load" is a new session on the same browser storage, as after coming back from the
 // provider or after a reload.
 import { describe, expect, it, vi } from 'vitest';
@@ -6,7 +6,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { languageKey, type Language } from '../i18n/languages';
 import { lastListKey } from '../routing/lastList';
 import { rememberBarcode } from '../scan/knownBarcodes';
-import { button, choose, confirm, freshBrowserPerTest, gateway, item, openMenu, openPage, signInAs, user } from '../test/accountPages';
+import { button, choose, confirm, freshBrowserPerTest, gateway, item, openHousehold, openPage, signInAs, signInButton, user } from '../test/accountPages';
 import type { AccountSession } from './AccountSession';
 import { accountKey } from './deviceStorage';
 
@@ -64,7 +64,7 @@ describe('without accounts', () => {
     await screen.findByLabelText('Add or search');
     expect(page.account.getState().status).toBe('off');
     expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Account' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Household' })).not.toBeInTheDocument();
     expect(gateway.calls.filter((call) => call.path.startsWith('/accounts/'))).toHaveLength(1);
 
     await page.account.check(); // as on every return to the page
@@ -112,7 +112,7 @@ describe('signing in', () => {
     openPage();
     expect(await item('bread')).toBeInTheDocument();
     expect(window.location.hash).toBe(`#/l/${listId}`);
-    expect(within(await openMenu()).getByText('Signed in as Ana')).toBeInTheDocument();
+    expect(within(await openHousehold()).getByText('Signed in as Ana')).toBeInTheDocument();
   });
 
   it('shows nothing of the device\'s own data while it waits to hear who came back', async () => {
@@ -136,7 +136,7 @@ describe('signing in', () => {
     page.close();
     gateway.silent = true;
     const slow = openPage('', { answerWithinMs: 20 });
-    expect(await button('Account')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Household' })).toBeInTheDocument();
     expect(slow.account.getState()).toMatchObject({ status: 'signedIn', data: { owner: gateway.cookie } });
   });
 
@@ -167,7 +167,7 @@ describe('signing in', () => {
   });
 });
 
-describe('the account menu', () => {
+describe('the account on the page of the household', () => {
   it('changes the name', async () => {
     await signInAs('Ana');
     await choose('Change your name');
@@ -176,7 +176,7 @@ describe('the account menu', () => {
     await user.clear(field);
     await user.type(field, ' Ana Maria {Enter}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(within(await openMenu()).getByText('Signed in as Ana Maria')).toBeInTheDocument();
+    expect(within(await openHousehold()).getByText('Signed in as Ana Maria')).toBeInTheDocument();
   });
 
   it('creates a household and switches between households; a new page keeps the choice', async () => {
@@ -187,15 +187,15 @@ describe('the account menu', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(page.account.getState().household?.name).toBe(name); // the new one is the chosen one
     }
-    const menu = await openMenu();
-    expect(within(menu).getByRole('menuitemradio', { name: 'Cabin' })).toBeChecked();
-    await user.click(within(menu).getByRole('menuitemradio', { name: 'Home' }));
+    expect(within(await openHousehold()).getByRole('button', { name: 'Cabin', current: true })).toBeInTheDocument();
+    await choose('Home');
+    expect(window.location.hash).toBe('#/lists'); // the open list may be another household's
     page.close();
 
     const next = openPage('');
     await next.started;
     expect(next.account.getState().household?.name).toBe('Home');
-    expect(within(await openMenu()).getByRole('menuitemradio', { name: 'Home' })).toBeChecked();
+    expect(within(await openHousehold()).getByRole('button', { name: 'Home', current: true })).toBeInTheDocument();
   });
 
   it('makes one household when the first try got no answer', async () => {
@@ -225,9 +225,8 @@ describe('the account menu', () => {
     (await signInAs('Ana')).close();
     gateway.checkme.online = false;
     await openPage('').started;
-    const menu = await openMenu();
-    expect(within(menu).getByText('Signed in as Ana')).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitemradio', { name: 'Home' })).toBeInTheDocument();
+    expect(within(await openHousehold()).getByText('Signed in as Ana')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument();
   });
 });
 
@@ -251,7 +250,7 @@ describe('signing out', () => {
     expect(within(dialog).queryByText(/not been sent/)).not.toBeInTheDocument();
     await confirm('Sign out');
 
-    expect(await button('Sign in')).toBeInTheDocument();
+    expect(await signInButton()).toBeInTheDocument();
     expect(gateway.cookie).toBeNull();
     await waitFor(async () => {
       const after = await browserStorage();
@@ -278,7 +277,7 @@ describe('signing out', () => {
     await choose('Sign out');
     await screen.findByText('2 changes have not been sent yet and will be lost.');
     await confirm('Sign out');
-    expect(await button('Sign in')).toBeInTheDocument();
+    expect(await signInButton()).toBeInTheDocument();
     expect(serverNames()).toEqual(['milk']);
   });
 
@@ -304,7 +303,7 @@ describe('signing out', () => {
     expect(await screen.findByText('1 change has not been sent yet and will be lost.')).toBeInTheDocument();
     expect(gateway.cookie).not.toBeNull();
     await confirm('Sign out');
-    expect(await button('Sign in')).toBeInTheDocument();
+    expect(await signInButton()).toBeInTheDocument();
   });
 
   it('changes nothing without a connection, because the session would live on', async () => {
@@ -453,7 +452,7 @@ describe('a session that ended', () => {
     await choose('Sign out');
     expect(await screen.findByText('1 change has not been sent yet and will be lost.')).toBeInTheDocument();
     await confirm('Sign out');
-    expect(await button('Sign in')).toBeInTheDocument();
+    expect(await signInButton()).toBeInTheDocument();
     expect(await browserStorage()).not.toContain('eggs');
   });
 
@@ -482,7 +481,7 @@ describe('another tab', () => {
     await openList('milk');
     gateway.cookie = null;
     changed(null);
-    expect(await button('Sign in')).toBeInTheDocument();
+    expect(await signInButton()).toBeInTheDocument();
     expect(page.account.getState().data?.owner).toBeNull();
     expect(screen.queryByRole('checkbox', { name: 'milk' })).not.toBeInTheDocument();
   });
@@ -504,7 +503,7 @@ describe('another tab', () => {
     const boris = gateway.signIn('Boris');
     changed(JSON.stringify({ id: boris, displayName: 'Boris', parties: [] }));
     await waitFor(() => expect(page.account.getState().data?.owner).toBe(boris));
-    expect(within(await openMenu()).getByText('Signed in as Boris')).toBeInTheDocument();
+    expect(within(await openHousehold()).getByText('Signed in as Boris')).toBeInTheDocument();
   });
 });
 
@@ -521,7 +520,7 @@ describe('deleting the account', () => {
     ).toBeInTheDocument();
     expect(within(dialog).getByText('These go on without you: Our home.')).toBeInTheDocument();
     await confirm('Delete account');
-    expect(await button('Sign in')).toBeInTheDocument();
+    expect(await signInButton()).toBeInTheDocument();
     expect(gateway.hasAccount(ana)).toBe(false);
     await waitFor(async () => {
       const after = await browserStorage();
@@ -568,11 +567,11 @@ describe('deleting the account', () => {
   });
 });
 
-describe.each<[Language, Readonly<Record<'account' | 'signedIn' | 'signOut' | 'title' | 'one' | 'two' | 'again' | 'ended', string>>]>([
+describe.each<[Language, Readonly<Record<'household' | 'signedIn' | 'signOut' | 'title' | 'one' | 'two' | 'again' | 'ended', string>>]>([
   [
     'bg',
     {
-      account: 'Профил',
+      household: 'Домакинство',
       signedIn: 'Влязъл профил: Ana',
       signOut: 'Изход',
       title: 'Излизаш ли от профила?',
@@ -585,7 +584,7 @@ describe.each<[Language, Readonly<Record<'account' | 'signedIn' | 'signOut' | 't
   [
     'es',
     {
-      account: 'Cuenta',
+      household: 'Hogar',
       signedIn: 'Sesión iniciada: Ana',
       signOut: 'Cerrar sesión',
       title: '¿Cerrar sesión?',
@@ -596,13 +595,13 @@ describe.each<[Language, Readonly<Record<'account' | 'signedIn' | 'signOut' | 't
     },
   ],
 ])('in %s', (language, words) => {
-  it('words the menu, the warning and the ended session', async () => {
+  it('words the page, the warning and the ended session', async () => {
     localStorage.setItem(languageKey, language);
     const page = await signInAs('Ana');
-    await user.click(await button(words.account));
+    await user.click(await screen.findByRole('link', { name: words.household }));
     expect(await screen.findByText(words.signedIn)).toBeInTheDocument();
     const unsentNow = vi.spyOn(page.account, 'unsent').mockResolvedValue(1);
-    await user.click(screen.getByRole('menuitem', { name: words.signOut }));
+    await user.click(screen.getByRole('button', { name: words.signOut }));
     expect(await screen.findByRole('alertdialog', { name: words.title })).toBeInTheDocument();
     expect(await screen.findByText(words.one)).toBeInTheDocument();
     unsentNow.mockResolvedValue(2);

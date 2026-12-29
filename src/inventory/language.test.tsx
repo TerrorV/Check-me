@@ -40,7 +40,7 @@ const words = {
     quantityMissing: 'Въведи количество.',
     title: 'Наличности',
     back: 'Назад към наличностите',
-    leave: 'Към списъка за пазаруване',
+    lists: 'Списъци',
     tabs: ['Прибиране', 'Запаси', 'Изразходване', 'Докупуване'],
     settings: {
       title: 'Настройки на наличностите',
@@ -162,7 +162,7 @@ const words = {
     quantityMissing: 'Escribe la cantidad.',
     title: 'Inventario',
     back: 'Volver al inventario',
-    leave: 'Volver a la lista de la compra',
+    lists: 'Listas',
     tabs: ['Colocar', 'Existencias', 'Consumo', 'Reposición'],
     settings: {
       title: 'Ajustes del inventario',
@@ -310,7 +310,7 @@ describe.each(['bg', 'es'] as const)('in %s', (language) => {
     const user = open('/stock', api);
     expect(await screen.findByRole('heading', { level: 1, name: w.title })).toBeInTheDocument();
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(w.tabs);
-    expect(screen.getByRole('button', { name: w.leave })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: w.lists })).toBeInTheDocument();
     expect(await screen.findByText(w.unreachable)).toBeInTheDocument();
     await press(user, w.tryAgain);
     expect(await screen.findByText(w.stock.empty)).toBeInTheDocument();

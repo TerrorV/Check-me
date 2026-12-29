@@ -67,11 +67,17 @@ export const confirm = async (name: string) => {
   await waitFor(() => expect(found).toBeEnabled());
   await user.click(found);
 };
-export const openMenu = async () => {
-  await user.click(await button('Account'));
-  return screen.findByRole('menu', { name: 'Account' });
+/** Goes to one of the main places by its name in the bar. */
+export const goTo = async (name: string) =>
+  user.click(await within(await screen.findByRole('navigation', { name: 'Main places' })).findByRole('link', { name }));
+/** The page with what is set once: household, account, language. */
+export const openHousehold = async () => {
+  await goTo('Household');
+  return screen.findByRole('main');
 };
-export const choose = async (name: string) => user.click(within(await openMenu()).getByRole('menuitem', { name }));
+/** Someone is signed in, or nobody is: the page of the household offers the one or the other. */
+export const signInButton = async () => within(await openHousehold()).findByRole('button', { name: 'Sign in' });
+export const choose = async (name: string) => user.click(await within(await openHousehold()).findByRole('button', { name }));
 
 /** Call this once in a test file: every test gets a gateway and a browser of its own. */
 export function freshBrowserPerTest(): void {

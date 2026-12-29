@@ -37,6 +37,7 @@ async function renderApp({ inventory = true, scan = true, recognition = true, st
 }
 
 const button = (name: string) => screen.queryByRole('button', { name });
+const places = () => screen.queryAllByRole('link').map((x) => x.textContent);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -47,15 +48,14 @@ describe('feature switches', () => {
   it('with everything on, shows the inventory, stores, scan and photo buttons', async () => {
     await renderApp({});
     expect(await screen.findByRole('button', { name: 'Scan a receipt or cart' })).toBeInTheDocument();
-    expect(button('Inventory')).toBeInTheDocument();
-    expect(button('Stores')).toBeInTheDocument();
+    expect(places()).toEqual(['Lists', 'Inventory', 'Stores']);
     expect(button('Barcode')).toBeInTheDocument();
   });
 
   it('with everything off, is a plain checklist that never calls InventoryService', async () => {
     const { inventoryApi } = await renderApp({ inventory: false, scan: false, recognition: false, stores: false });
-    expect(button('Inventory')).not.toBeInTheDocument();
-    expect(button('Stores')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument(); // one place needs no bar
+    expect(places()).toEqual([]);
     expect(button('Barcode')).not.toBeInTheDocument();
     expect(button('Scan a receipt or cart')).not.toBeInTheDocument();
     expect(button('Open list')).toBeInTheDocument();
@@ -71,7 +71,7 @@ describe('feature switches', () => {
 
   it.each([true, false])('has "Scan a code" in the open-store dialog only with scanning (%s)', async (scan) => {
     await renderApp({ scan });
-    await userEvent.click(screen.getByRole('button', { name: 'Stores' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Stores' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Open by link' }));
     expect(screen.getByRole('dialog', { name: 'Open a store' })).toBeInTheDocument();
     expect(screen.queryAllByRole('button', { name: 'Scan a code' })).toHaveLength(scan ? 1 : 0);
