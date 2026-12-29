@@ -109,8 +109,9 @@ export interface ListStore {
   /**
    * Gives an item this picture instead of the one it has; null removes it. The picture is kept and sent as it is, so it
    * must have been made small and without place and camera data (`preparePicture`). Fails when the device has no room for it.
+   * With `listId` it is for that list, also when another one has been opened meanwhile.
    */
-  setPicture(itemId: string, picture: Blob | null): Promise<OpResult>;
+  setPicture(itemId: string, picture: Blob | null, listId?: string): Promise<OpResult>;
   /** The picture an item of the open list names. */
   loadPicture(pictureId: string): Promise<LoadedPicture>;
   /** The user has read which pictures were not saved. */

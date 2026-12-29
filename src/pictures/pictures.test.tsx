@@ -1,4 +1,4 @@
-// The picture of an item on screen (CM-104, PLAN.md D24): the whole app with the real stores on IndexedDB and a fake
+// The picture of an item on screen (CM-104, PLAN.md D24), kept as soon as it is there (CM-116): the whole app with the real stores on IndexedDB and a fake
 // gateway, first with nobody signed in, so that the list lives on the device only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -30,6 +30,25 @@ const small = (name: string) => screen.queryByRole('button', { name: `Show the p
 const pictureCalls = () => gateway.calls.filter(({ path }) => path.includes('/pictures/')).map(({ method }) => method);
 /** Everything about lists that was asked of the server. */
 const listCalls = () => gateway.calls.filter(({ path }) => path.startsWith('/api/'));
+
+const kept = 'The picture of milk is saved.';
+const tapBeside = async () => user.click([...document.querySelectorAll('.MuiDialog-container')].at(-1) as HTMLElement);
+const back = async () => act(async () => window.history.back());
+/** The ways out of the item's dialog that are not "Save". */
+const waysOut = [
+  ['"Cancel"', async () => user.click(await button('Cancel'))],
+  ['a tap beside the dialog', tapBeside],
+  ['Escape', () => user.keyboard('{Escape}')],
+  ['Back', back],
+] as const;
+/** From now on photos are made smaller only once this is called. */
+function holdPhotos(): () => void {
+  let finish = (): void => {};
+  vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementationOnce((done) => {
+    finish = () => done(new Blob([jpegBytes(9)], { type: 'image/jpeg' }));
+  });
+  return () => act(() => finish());
+}
 
 async function give(name: string): Promise<void> {
   const dialog = await editor(name);
@@ -65,22 +84,20 @@ describe('the picture of an item', () => {
     expect(listCalls()).toEqual([]);
   });
 
-  it('is chosen, replaced and removed; nothing changes before Save', async () => {
+  it('is chosen, replaced and removed', async () => {
     openPage('');
     await add('milk');
     let dialog = await editor('milk');
     expect(dialog.queryByRole('button', { name: 'Remove picture' })).not.toBeInTheDocument();
-    pick('this device');
-    await dialog.findByRole('img');
     await user.click(dialog.getByRole('button', { name: 'Cancel' }));
     await noDialog();
-    expect(small('milk')).not.toBeInTheDocument();
 
     await give('milk');
     const first = small('milk')?.querySelector('img')?.src;
     dialog = await editor('milk');
     await dialog.findByRole('img');
     await user.click(dialog.getByRole('button', { name: 'Remove picture' }));
+    expect(await dialog.findByText('The picture of milk is removed.')).toBeInTheDocument();
     expect(dialog.queryByRole('img')).not.toBeInTheDocument();
     pick('this device'); // after all
     await dialog.findByRole('img');
@@ -91,6 +108,7 @@ describe('the picture of an item', () => {
 
     dialog = await editor('milk');
     await user.click(await dialog.findByRole('button', { name: 'Remove picture' }));
+    await dialog.findByText('The picture of milk is removed.');
     await user.click(dialog.getByRole('button', { name: 'Save' }));
     await noDialog();
     expect(small('milk')).not.toBeInTheDocument();
@@ -107,31 +125,10 @@ describe('the picture of an item', () => {
     expect(dialog.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('cannot be left out by saving while it is made smaller', async () => {
-    let finish = (): void => {};
-    vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementationOnce((done) => {
-      finish = () => done(new Blob([jpegBytes(1)], { type: 'image/jpeg' }));
-    });
-    openPage('');
-    await add('milk');
-    const dialog = await editor('milk');
-    pick('the camera');
-    expect(await dialog.findByText('Making the picture smaller…')).toBeInTheDocument();
-    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
-    await user.type(dialog.getByLabelText('Name'), '{Enter}');
-    act(() => finish());
-    await dialog.findByRole('img');
-    await user.click(dialog.getByRole('button', { name: 'Save' }));
-    await noDialog();
-    expect(small('milk')).toBeInTheDocument();
-  });
-
   it('that the device has no space for is not lost silently', async () => {
     openPage('');
     await add('milk');
     const dialog = await editor('milk');
-    pick('the camera');
-    await dialog.findByRole('img');
     const { put } = IDBObjectStore.prototype;
     const full = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
       if (this.name === 'pictures') {
@@ -139,12 +136,230 @@ describe('the picture of an item', () => {
       }
       return put.apply(this, args);
     });
-    await user.click(dialog.getByRole('button', { name: 'Save' }));
-    expect(await dialog.findByText('The picture could not be saved on this device. It may have no space left.')).toBeInTheDocument();
+    pick('the camera');
+    const text = 'The picture could not be saved on this device. It may have no space left.';
+    expect(await dialog.findByText(text)).toBeInTheDocument();
+    await tapBeside();
+    await noDialog();
+    expect(await screen.findByText(text)).toBeInTheDocument();
     full.mockRestore();
+    await user.click(await button('Try again'));
+    expect(await screen.findByText(kept)).toBeInTheDocument();
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+    await waitFor(() => expect(small('milk')?.querySelector('img')).toBeInTheDocument());
+  });
+});
+
+describe('a picture that was just taken', () => {
+  beforeEach(async () => {
+    gateway.checkme.seed(sharedId, ['milk', 'bread']);
+    openPage(`#/l/${sharedId}`);
+    await item('milk');
+  });
+  const onServer = (name = 'milk') => gateway.checkme.pictureOf(sharedId, name);
+
+  it.each(waysOut)('is kept and said to be, and stays after %s', async (_, leave) => {
+    const { hash } = window.location;
+    const dialog = await editor('milk');
+    pick('the camera');
+    expect(await dialog.findByText(kept)).toBeInTheDocument();
+    await waitFor(() => expect(onServer()).toEqual(jpegBytes(1))); // before the dialog is closed
+    await leave();
+    await noDialog();
+    expect(window.location.hash).toBe(hash);
+    expect(await item('milk')).toBeInTheDocument();
+    await waitFor(() => expect(small('milk')?.querySelector('img')).toBeInTheDocument());
+    expect(screen.getByText(kept)).toBeInTheDocument(); // still, with the way back
+    await user.click(await button('Undo'));
+    await waitFor(() => expect(onServer()).toBeUndefined());
+    expect(small('milk')).not.toBeInTheDocument();
+  });
+
+  it.each([...waysOut, ['"Save"', async () => user.click(await button('Save'))] as const])(
+    'is kept when the dialog is closed by %s before it was made smaller',
+    async (_, leave) => {
+      const finish = holdPhotos();
+      const dialog = await editor('milk');
+      pick('the camera');
+      expect(await dialog.findByText('Making the picture smaller…')).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Take a picture' })).toBeDisabled();
+      await leave();
+      await noDialog();
+      expect(onServer()).toBeUndefined();
+      finish();
+      expect(await screen.findByText(kept)).toBeInTheDocument();
+      await waitFor(() => expect(onServer()).toEqual(jpegBytes(9)));
+    },
+  );
+
+  it('goes to its own list when another one is opened before it was made smaller', async () => {
+    const otherId = '354aff23-20dd-4438-a07c-1569d28eb70e';
+    gateway.checkme.seed(otherId, ['nails']);
+    const finish = holdPhotos();
+    await editor('milk');
+    pick('the camera');
+    await screen.findByText('Making the picture smaller…');
+    act(() => void (window.location.hash = `#/l/${otherId}`));
+    await item('nails');
+    finish();
+    await waitFor(() => expect(onServer()).toEqual(jpegBytes(9)));
+  });
+
+  it('is undone: the earlier one comes back, also after a removal', async () => {
+    let dialog = await editor('milk');
+    pick('the camera');
+    await dialog.findByText(kept);
     await user.click(dialog.getByRole('button', { name: 'Save' }));
     await noDialog();
-    await waitFor(() => expect(small('milk')?.querySelector('img')).toBeInTheDocument());
+    expect(screen.queryByText(kept)).not.toBeInTheDocument();
+    await waitFor(() => expect(onServer()).toEqual(jpegBytes(1)));
+
+    dialog = await editor('milk');
+    pick('this device');
+    await dialog.findByText(kept);
+    await waitFor(() => expect(onServer()).toEqual(jpegBytes(2)));
+    await user.click(dialog.getByRole('button', { name: 'Undo' }));
+    expect(await dialog.findByText('The last change to the picture of milk is undone.')).toBeInTheDocument();
+    await waitFor(() => expect(onServer()).toEqual(jpegBytes(1)));
+
+    await user.click(dialog.getByRole('button', { name: 'Remove picture' }));
+    await dialog.findByText('The picture of milk is removed.');
+    await waitFor(() => expect(onServer()).toBeUndefined());
+    await user.click(dialog.getByRole('button', { name: 'Undo' }));
+    expect(await dialog.findByRole('img', { name: 'Picture of milk' })).toBeInTheDocument();
+    await waitFor(() => expect(onServer()).toEqual(jpegBytes(1)));
+  });
+
+  it('has no undo when the earlier one cannot be loaded, and says so', async () => {
+    gateway.checkme.givePicture(sharedId, 'bread', jpegBytes(7));
+    const { picture } = gateway.checkme.items(sharedId)[1];
+    for (let i = 0; i < 5; i += 1) {
+      gateway.checkme.fail('GET', new RegExp(picture as string), 503);
+    }
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(small('bread')).toBeInTheDocument());
+    const dialog = await editor('bread');
+    pick('the camera');
+    const text = 'The picture of bread is saved. The earlier one could not be loaded, so it cannot be brought back.';
+    expect(await dialog.findByText(text)).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+});
+
+describe('a name or an amount that was typed and not saved', () => {
+  const asks = () => screen.findByRole('alertdialog', { name: 'Save the changes?' });
+  const type = async (label: string, text: string) => {
+    const dialog = await editor('milk');
+    await user.type(dialog.getByLabelText(label), text);
+    return dialog;
+  };
+  beforeEach(async () => {
+    openPage('');
+    await add('milk');
+  });
+
+  it.each(waysOut.filter(([name]) => name !== '"Cancel"'))('is asked about on %s, and saved', async (_, leave) => {
+    await type('Name', ' oat');
+    await leave();
+    await user.click(within(await asks()).getByRole('button', { name: 'Save' }));
+    await noDialog();
+    expect(await item('milk oat')).toBeInTheDocument();
+  });
+
+  it('is dropped on request, and the picture is not', async () => {
+    const dialog = await type('Quantity', '2');
+    pick('the camera');
+    await dialog.findByText(kept);
+    await tapBeside();
+    await user.click(within(await asks()).getByRole('button', { name: 'Do not save' }));
+    await noDialog();
+    expect(await item('milk')).toBeInTheDocument();
+    expect(small('milk')).toBeInTheDocument();
+  });
+
+  it('can be gone on with, and Back asks each time', async () => {
+    const dialog = await type('Name', ' oat');
+    for (const goOn of [async () => user.click(await button('Keep editing')), back]) {
+      await back();
+      await asks();
+      await goOn();
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(dialog.getByLabelText('Name')).toHaveValue('milk oat');
+    }
+  });
+
+  it('stays in the dialog when it cannot be saved', async () => {
+    const dialog = await type('Quantity', 'two');
+    await back();
+    await user.click(within(await asks()).getByRole('button', { name: 'Save' }));
+    expect(await dialog.findByText('Use a number with up to 3 decimals.')).toBeInTheDocument();
+  });
+
+  it('is no question when it is the same again, nor after "Cancel"', async () => {
+    const dialog = await type('Name', 'x{Backspace}');
+    await tapBeside();
+    await noDialog();
+    expect(dialog.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await type('Name', ' oat');
+    await user.click(await button('Cancel'));
+    await noDialog();
+    expect(await item('milk')).toBeInTheDocument();
+  });
+});
+
+describe('a page that ends while the camera is open', () => {
+  const lost = 'The picture did not arrive, because the page was loaded again meanwhile. Take or choose it again.';
+  const start = async () => {
+    const page = openPage('');
+    await add('milk');
+    await add('bread');
+    return page;
+  };
+
+  /** A reload does not close the dialog first, as `close` does. */
+  const reload = async (page: ReturnType<typeof openPage>) => {
+    page.close();
+    await waitFor(() => expect(window.history.state).toBeNull());
+    return openPage();
+  };
+
+  it.each(['Take a picture', 'Choose a picture'])('opens the item again and says that the picture is lost ("%s")', async (way) => {
+    const page = await start();
+    await user.click((await editor('milk')).getByRole('button', { name: way }));
+    await reload(page);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit item' }));
+    expect(dialog.getByLabelText('Name')).toHaveValue('milk');
+    expect(dialog.getByText(lost)).toBeInTheDocument();
+    pick('the camera');
+    await dialog.findByText(kept);
+    expect(dialog.queryByText(lost)).not.toBeInTheDocument();
+  });
+
+  it('says so too when the picture was being made smaller, also with the dialog closed', async () => {
+    const page = await start();
+    holdPhotos();
+    await user.click((await editor('milk')).getByRole('button', { name: 'Take a picture' }));
+    pick('the camera');
+    await screen.findByText('Making the picture smaller…');
+    await tapBeside();
+    await noDialog();
+    await reload(page);
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the picture has arrived', async () => (pick('the camera'), screen.findByText(kept))],
+    ['the camera was closed without one', async () => fireEvent(screen.getByLabelText('Picture from the camera'), new Event('cancel'))],
+    ['the dialog was closed', async () => (await tapBeside(), noDialog())],
+  ])('opens nothing when %s', async (_, end) => {
+    const page = await start();
+    await user.click((await editor('milk')).getByRole('button', { name: 'Take a picture' }));
+    expect(sessionStorage).toHaveLength(1);
+    await end();
+    await waitFor(() => expect(sessionStorage).toHaveLength(0));
+    await reload(page);
+    await item('milk');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 
@@ -205,10 +420,13 @@ describe('on a list others have too', () => {
     await item('milk');
     const dialog = await editor('milk');
     pick('the camera');
-    await dialog.findByRole('img');
-    await user.click(dialog.getByRole('button', { name: 'Save' }));
     const text = 'This list has no room for more pictures. Not saved: the picture of milk. Remove other pictures, then add it again.';
-    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(await dialog.findByText(text)).toBeInTheDocument();
+    expect(dialog.queryByText(kept)).not.toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await noDialog();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(kept)).not.toBeInTheDocument();
     expect(small('milk')).not.toBeInTheDocument();
     await user.click(await button('Close'));
     expect(screen.queryByText(text)).not.toBeInTheDocument();

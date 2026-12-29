@@ -215,6 +215,10 @@ export const texts = {
   'edit.nameRefused': 'That name cannot be used.',
   'edit.remove': 'Remove',
   'edit.save': 'Save',
+  'edit.unsaved': 'Save the changes?',
+  'edit.unsaved.text': 'The name or the amount was changed and is not saved yet.',
+  'edit.unsaved.back': 'Keep editing',
+  'edit.unsaved.discard': 'Do not save',
 
   'picture.heading': 'Picture',
   'picture.show': 'Show the picture of {name}',
@@ -230,6 +234,12 @@ export const texts = {
   'picture.unavailable': 'The picture cannot be loaded now. It shows here as soon as the server can be reached.',
   'picture.unreadable': 'This file cannot be read as a picture. Choose a JPEG, PNG or WebP file.',
   'picture.notSaved': 'The picture could not be saved on this device. It may have no space left.',
+  'picture.kept': 'The picture of {name} is saved.',
+  'picture.removed': 'The picture of {name} is removed.',
+  'picture.undone': 'The last change to the picture of {name} is undone.',
+  'picture.undo': 'Undo',
+  'picture.noUndo': 'The earlier one could not be loaded, so it cannot be brought back.',
+  'picture.lost': 'The picture did not arrive, because the page was loaded again meanwhile. Take or choose it again.',
   'picture.full': 'This list has no room for more pictures. Not saved: the picture of {names}. Remove other pictures, then add it again.',
   'picture.refused': 'The server did not take the picture of {names}. Add it again.',
 

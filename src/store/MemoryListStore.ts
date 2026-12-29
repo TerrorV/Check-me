@@ -80,13 +80,13 @@ export class MemoryListStore implements ListStore {
     return this.apply({ opId: this.newId(), type: 'setBarcode', itemId, ...(barcode !== null && { barcode }) });
   }
 
-  setPicture(itemId: string, picture: Blob | null): Promise<OpResult> {
+  setPicture(itemId: string, picture: Blob | null, listId = this.currentId): Promise<OpResult> {
     if (picture === null) {
-      return this.apply({ opId: this.newId(), type: 'setPicture', itemId });
+      return this.apply({ opId: this.newId(), type: 'setPicture', itemId }, listId);
     }
     const id = this.newId();
     this.pictures.set(id, picture);
-    return this.apply({ opId: this.newId(), type: 'setPicture', itemId, picture: id });
+    return this.apply({ opId: this.newId(), type: 'setPicture', itemId, picture: id }, listId);
   }
 
   async loadPicture(pictureId: string): Promise<LoadedPicture> {
@@ -100,15 +100,17 @@ export class MemoryListStore implements ListStore {
     return this.apply({ opId: this.newId(), type: 'remove', itemId });
   }
 
-  private async apply(op: Op): Promise<OpResult> {
-    const current = this.currentId === null ? undefined : this.lists.get(this.currentId);
+  private async apply(op: Op, listId = this.currentId): Promise<OpResult> {
+    const current = listId === null ? undefined : this.lists.get(listId);
     if (current === undefined) {
       throw new Error('No list is open');
     }
     const { list, result } = applyOp(current, op, this.now());
     if (list !== current) {
       this.lists.set(list.id, list);
-      this.publish(list);
+      if (list.id === this.currentId) {
+        this.publish(list);
+      }
     }
     return result;
   }

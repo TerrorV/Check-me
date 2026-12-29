@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useRef, type RefObject } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -9,56 +9,36 @@ import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import PhotoLibraryRounded from '@mui/icons-material/PhotoLibraryRounded';
 import { useTexts } from '../i18n/context';
-import { preparePicture } from './preparePicture';
+import type { Item, ListView } from '../store/types';
+import { FileInput } from './FileInput';
+import { isRefused } from './isRefused';
+import { PictureNotice } from './PictureNotice';
+import { RefusedPictures } from './RefusedPictures';
 import { usePicture } from './usePicture';
+import type { PictureKeeper } from './usePictureKeeper';
 
 interface PictureFieldProps {
-  readonly name: string;
-  /** The picture as it will be: the ID of the item's own, one that was chosen just now, or null for none. */
-  readonly picture: string | Blob | null;
-  readonly onChange: (picture: Blob | null) => void;
-  /** A photo is being made smaller; it is not `picture` yet. */
-  readonly busy: boolean;
-  readonly onBusyChange: (busy: boolean) => void;
+  readonly list: ListView;
+  readonly item: Item;
+  readonly pictures: PictureKeeper;
 }
 
-/** Takes, chooses, replaces or removes the picture of an item. */
-export function PictureField({ name, picture, onChange, busy, onBusyChange }: PictureFieldProps) {
+/** Takes, chooses, replaces or removes the picture of an item; each is kept at once and can be undone. */
+export function PictureField({ list, item, pictures }: PictureFieldProps) {
   const { t } = useTexts();
-  const view = usePicture(picture);
-  const [unreadable, setUnreadable] = useState(false);
+  const view = usePicture(item.picture ?? null);
   const cameraInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const isGone = useRef(false);
-  useEffect(() => {
-    isGone.current = false;
-    return () => {
-      isGone.current = true;
-    };
-  }, []);
+  const { busy } = pictures;
+  const change = pictures.change?.itemId === item.id ? pictures.change : null;
 
-  const picked = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
-    const input = event.target;
-    const file = input.files?.[0];
-    if (file === undefined) {
-      return;
-    }
-    setUnreadable(false);
-    onBusyChange(true);
-    const smaller = await preparePicture(file);
-    input.value = ''; // so that the same file can be chosen again
-    if (isGone.current) {
-      return;
-    }
-    onBusyChange(false);
-    if (smaller === null) {
-      setUnreadable(true);
-    } else {
-      onChange(smaller);
-    }
+  const open = (input: RefObject<HTMLInputElement | null>): void => {
+    pictures.expect(item);
+    input.current?.click();
   };
+  const picked = (file: File): Promise<void> => pictures.give(item, file);
 
-  const hasPicture = picture !== null && view.state !== 'missing';
+  const hasPicture = item.picture !== undefined && view.state !== 'missing';
   return (
     <Box role="group" aria-label={t('picture.heading')} sx={{ mt: 1 }}>
       <Typography variant="body2" color="text.secondary" aria-hidden>
@@ -68,7 +48,7 @@ export function PictureField({ name, picture, onChange, busy, onBusyChange }: Pi
         <Box
           component="img"
           src={view.url}
-          alt={t('picture.of', { name })}
+          alt={t('picture.of', { name: item.name })}
           sx={{ display: 'block', maxWidth: '100%', maxHeight: 160, objectFit: 'contain', borderRadius: 1, my: 1 }}
         />
       )}
@@ -77,13 +57,10 @@ export function PictureField({ name, picture, onChange, busy, onBusyChange }: Pi
           {t('picture.unavailable')}
         </Alert>
       )}
-      {unreadable && (
-        <Alert severity="error" sx={{ my: 1 }}>
-          {t('picture.unreadable')}
-        </Alert>
-      )}
+      <RefusedPictures list={list} itemId={item.id} />
+      {change !== null && !(change.state === 'kept' && isRefused(list, item.id)) && <PictureNotice change={change} sx={{ my: 1 }} />}
       <Box aria-live="polite">
-        {busy && (
+        {change?.state === 'preparing' && (
           <Stack direction="row" spacing={2} sx={{ alignItems: 'center', py: 1 }}>
             <CircularProgress size={20} aria-hidden />
             <Typography variant="body2">{t('picture.shrinking')}</Typography>
@@ -91,28 +68,20 @@ export function PictureField({ name, picture, onChange, busy, onBusyChange }: Pi
         )}
       </Box>
       <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', mt: 0.5 }}>
-        <Button size="small" disabled={busy} startIcon={<PhotoCameraRounded />} onClick={() => cameraInput.current?.click()}>
+        <Button size="small" disabled={busy} startIcon={<PhotoCameraRounded />} onClick={() => open(cameraInput)}>
           {t('picture.take')}
         </Button>
-        <Button size="small" disabled={busy} startIcon={<PhotoLibraryRounded />} onClick={() => fileInput.current?.click()}>
+        <Button size="small" disabled={busy} startIcon={<PhotoLibraryRounded />} onClick={() => open(fileInput)}>
           {t('picture.choose')}
         </Button>
         {hasPicture && (
-          <Button size="small" color="error" disabled={busy} startIcon={<DeleteOutlineRounded />} onClick={() => onChange(null)}>
+          <Button size="small" color="error" disabled={busy} startIcon={<DeleteOutlineRounded />} onClick={() => void pictures.remove(item)}>
             {t('picture.remove')}
           </Button>
         )}
       </Stack>
-      <input
-        ref={cameraInput}
-        type="file"
-        hidden
-        accept="image/*"
-        capture="environment"
-        aria-label={t('picture.fromCamera')}
-        onChange={(e) => void picked(e)}
-      />
-      <input ref={fileInput} type="file" hidden accept="image/*" aria-label={t('picture.fromDevice')} onChange={(e) => void picked(e)} />
+      <FileInput ref={cameraInput} camera label={t('picture.fromCamera')} onPicked={picked} onNone={pictures.expectNone} />
+      <FileInput ref={fileInput} label={t('picture.fromDevice')} onPicked={picked} onNone={pictures.expectNone} />
     </Box>
   );
 }

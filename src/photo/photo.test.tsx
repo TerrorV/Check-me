@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import type { InventoryResult, Recognition, RecognizedItem } from '../inventory/client';
@@ -223,6 +223,91 @@ it('stays open until the confirmed lines are saved', async () => {
   await act(async () => save());
   await closed();
   expect(summary(store)).toEqual(['milk done']);
+});
+
+describe('the ways out', () => {
+  const tapBeside = async (user: User) => user.click(document.querySelector('.MuiDialog-container') as HTMLElement);
+  const back = async () => act(async () => window.history.back());
+  const question = () => screen.findByRole('alertdialog', { name: 'Discard this photo?' });
+  const noQuestion = () => waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  const lost = 'The photo did not arrive, because the page was loaded again meanwhile. Take or choose it again.';
+
+  it.each([
+    ['a tap beside the dialog', tapBeside],
+    ['Back', back],
+  ])('closes on %s when there is no photo yet, and stays on the list', async (_, leave) => {
+    const { user } = await openDialog([item('milk')], seeing());
+    await leave(user);
+    await closed();
+    expect(window.location.hash).toBe(`#/l/${listId}`);
+    expect(screen.getByRole('checkbox', { name: 'milk' })).toBeInTheDocument();
+    // The next one has a Back of its own.
+    await user.click(await entryButton());
+    await screen.findByLabelText('Photo from this device');
+    await back();
+    await closed();
+    expect(window.location.hash).toBe(`#/l/${listId}`);
+  });
+
+  it('asks on Back and Escape before what was found is dropped; a tap beside does nothing', async () => {
+    const { user, writes } = await openDialog([item('milk')], seeing(recognized('milk')));
+    await choose(user);
+    await sheet();
+    await tapBeside(user);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await back();
+    await user.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+    await noQuestion();
+    await sheet();
+    await back();
+    await question();
+    await back(); // from the question to the photo
+    await noQuestion();
+    await sheet();
+    await user.keyboard('{Escape}');
+    await user.click(within(await question()).getByRole('button', { name: 'Discard' }));
+    await closed();
+    expect(writes).toEqual([]);
+    expect(window.location.hash).toBe(`#/l/${listId}`);
+  });
+
+  it('keeps a photo that can be sent once more', async () => {
+    const api = seeing(recognized('milk'));
+    api.failNext.set('recognize', { ok: false, status: 504 });
+    const { user } = await openDialog([item('milk')], api);
+    await choose(user);
+    await screen.findByRole('button', { name: 'Try again' });
+    await tapBeside(user);
+    await back();
+    await user.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+    await noQuestion();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await sheet();
+  });
+
+  it('opens again after a reload while the camera was open, for the same kind of photo, and says so', async () => {
+    const { user } = await openDialog([item('milk')], seeing(recognized('milk')));
+    await user.click(screen.getByRole('button', { name: 'Cart' }));
+    await user.click(screen.getByRole('button', { name: 'Take a photo' }));
+    cleanup();
+    openApp([item('milk')], seeing(recognized('milk')));
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cart' })).toHaveAttribute('aria-pressed', 'true');
+    await choose(user);
+    await sheet();
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it.each([
+    ['the camera was closed without a photo', async () => fireEvent(screen.getByLabelText('Photo from the camera'), new Event('cancel'))],
+    ['the dialog was closed', async () => (await back(), closed())],
+  ])('does not open again when %s', async (_, end) => {
+    const { user } = await openDialog([item('milk')], seeing());
+    await user.click(screen.getByRole('button', { name: 'Take a photo' }));
+    expect(sessionStorage).toHaveLength(1);
+    await end();
+    expect(sessionStorage).toHaveLength(0);
+  });
 });
 
 describe('matching', () => {

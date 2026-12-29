@@ -21,7 +21,7 @@ import { ClosedList } from './account/ClosedList';
 import { CopyListsDialog } from './account/CopyListsDialog';
 import { DeviceLists } from './account/DeviceLists';
 import { DocumentsScreen } from './account/DocumentsScreen';
-import { readPhotoList, writePhotoList } from './account/deviceStorage';
+import { readAwaitedPicture, readPhotoList, writeAwaitedPicture, writePhotoList } from './account/deviceStorage';
 import { describeAccountFailure } from './account/failures';
 import { HouseholdSection } from './account/HouseholdSection';
 import { JoinDialog } from './account/JoinDialog';
@@ -191,15 +191,28 @@ interface PhotoList {
   readonly close: () => void;
 }
 
+/** The list of `readPhotoList`, or the one a photo was being taken for when the page was loaded again. */
+function interruptedPhotoList(): string | null {
+  const awaited = readAwaitedPicture();
+  return readPhotoList() ?? (awaited?.mode === undefined ? null : awaited.listId);
+}
+
 /** Signing in leaves the page, so the list is kept until then: whoever comes back goes on where they were. */
 function usePhotoList(): PhotoList {
-  const [id, setId] = useState(__FEATURE_RECOGNITION__ ? readPhotoList : null);
+  const [id, setId] = useState(__FEATURE_RECOGNITION__ ? interruptedPhotoList : null);
   const actions = useMemo(() => {
     const set = (listId: string | null): void => {
       writePhotoList(listId);
       setId(listId);
     };
-    return { ask: set, ready: () => writePhotoList(null), close: () => set(null) };
+    return {
+      ask: set,
+      ready: () => writePhotoList(null),
+      close: () => {
+        writeAwaitedPicture(null);
+        set(null);
+      },
+    };
   }, []);
   return { id, ...actions };
 }

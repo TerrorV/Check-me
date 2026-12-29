@@ -25,6 +25,8 @@ const returnKey = 'checkme.signInReturn';
 const invitationKey = 'checkme.invitation';
 /** The list a photo is wanted for while something is missing for it; for this tab only, to go on after signing in. */
 const photoListKey = 'checkme.photoList';
+/** What the camera or the choice of files was opened for; for this tab only, to say after a reload that nothing came of it. */
+const awaitedPictureKey = 'checkme.awaitedPicture';
 
 export const listsDatabase = 'checkme';
 export const picturesDatabase = 'checkme-pictures';
@@ -131,6 +133,26 @@ export function readPhotoList(): string | null {
 
 export function writePhotoList(listId: string | null): void {
   write(session, photoListKey, listId);
+}
+
+/** Of an item (`itemId`), or a photo of a receipt or a cart for the list (`mode`: which). */
+export interface AwaitedPicture {
+  readonly listId: string;
+  readonly itemId?: string;
+  readonly mode?: string;
+}
+
+/**
+ * The picture the user went to take when the page ended: a phone may end it to have memory for the camera, and what was
+ * taken then does not arrive (CM-116). Null when there is none.
+ */
+export function readAwaitedPicture(): AwaitedPicture | null {
+  const value = readJson(session, awaitedPictureKey);
+  return typeof value === 'object' && value !== null && 'listId' in value && typeof value.listId === 'string' ? (value as AwaitedPicture) : null;
+}
+
+export function writeAwaitedPicture(awaited: AwaitedPicture | null): void {
+  write(session, awaitedPictureKey, awaited);
 }
 
 export interface DeviceList extends KnownList {

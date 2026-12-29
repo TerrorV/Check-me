@@ -43,6 +43,10 @@ export const texts = {
 
   'recognition.nothing': 'No products were found in this photo. Try another one, closer and with more light.',
   'recognition.notPhoto': 'This file cannot be read as a photo. Choose a JPEG, PNG or WebP picture.',
+  'recognition.lost': 'The photo did not arrive, because the page was loaded again meanwhile. Take or choose it again.',
+  'recognition.discard.title': 'Discard this photo?',
+  'recognition.discard.text': 'Nothing from it has been put on the list yet.',
+  'recognition.discard': 'Discard',
   'recognition.failure.tooLarge':
     'The photo is too large for the server, although it was made smaller. Whoever runs the server can raise the limit.',
   'recognition.failure.unreadable': 'The server cannot read this photo. Try another one.',

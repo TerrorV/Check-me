@@ -253,19 +253,19 @@ export class SyncedListStore implements ListStore {
     return this.apply({ opId: this.newId(), type: 'setBarcode', itemId, ...(barcode !== null && { barcode }) });
   }
 
-  async setPicture(itemId: string, picture: Blob | null): Promise<OpResult> {
-    if (picture === null) {
-      return this.apply({ opId: this.newId(), type: 'setPicture', itemId });
-    }
-    const listId = this.currentId;
+  async setPicture(itemId: string, picture: Blob | null, listId = this.currentId): Promise<OpResult> {
     if (listId === null) {
       throw new Error('No list is open');
+    }
+    this.forgetRefusal(listId, itemId);
+    if (picture === null) {
+      return this.apply({ opId: this.newId(), type: 'setPicture', itemId }, listId);
     }
     // The picture first: an op without its picture could not be sent.
     const pictures = await this.pictures;
     const id = this.newId();
     await pictures.put({ id, listId, type: picture.type, bytes: await picture.arrayBuffer() });
-    const result = await this.apply({ opId: this.newId(), type: 'setPicture', itemId, picture: id });
+    const result = await this.apply({ opId: this.newId(), type: 'setPicture', itemId, picture: id }, listId);
     if (result.status !== 'applied') {
       await pictures.drop([id]);
     }
@@ -440,9 +440,9 @@ export class SyncedListStore implements ListStore {
     return local;
   }
 
-  private async apply(op: Op): Promise<OpResult> {
+  private async apply(op: Op, forList?: string): Promise<OpResult> {
     const db = await this.ready;
-    const listId = this.currentId;
+    const listId = forList ?? this.currentId;
     const entry = listId === null ? undefined : this.lists.get(listId);
     if (listId === null || entry === undefined) {
       throw new Error('No list is open');
@@ -469,6 +469,21 @@ export class SyncedListStore implements ListStore {
       await this.dropUnused(listId, [state.items.find((item) => item.id === op.itemId)?.picture]);
     }
     return result;
+  }
+
+  /** The item gets another picture, or none: that the server did not take an earlier one is no news any more. */
+  private forgetRefusal(listId: string, itemId: string): void {
+    const refused = this.refusedPictures.get(listId);
+    if (refused?.some((x) => x.itemId === itemId) !== true) {
+      return;
+    }
+    const others = refused.filter((x) => x.itemId !== itemId);
+    if (others.length === 0) {
+      this.refusedPictures.delete(listId);
+    } else {
+      this.refusedPictures.set(listId, others);
+    }
+    this.refreshView();
   }
 
   /** Drops the pictures of lists this device does not have: a page that was closed at the wrong moment left them. */

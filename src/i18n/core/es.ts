@@ -216,6 +216,10 @@ export const texts = {
   'edit.nameRefused': 'Ese nombre no se puede usar.',
   'edit.remove': 'Quitar',
   'edit.save': 'Guardar',
+  'edit.unsaved': '¿Guardar los cambios?',
+  'edit.unsaved.text': 'Has cambiado el nombre o la cantidad y aún no se ha guardado.',
+  'edit.unsaved.back': 'Seguir editando',
+  'edit.unsaved.discard': 'No guardar',
 
   'picture.heading': 'Foto',
   'picture.show': 'Ver la foto de {name}',
@@ -231,6 +235,12 @@ export const texts = {
   'picture.unavailable': 'La foto no se puede cargar ahora. Aparecerá aquí en cuanto haya conexión con el servidor.',
   'picture.unreadable': 'Este archivo no se puede leer como foto. Elige un archivo JPEG, PNG o WebP.',
   'picture.notSaved': 'No se pudo guardar la foto en este dispositivo. Puede que no quede espacio.',
+  'picture.kept': 'La foto de {name} está guardada.',
+  'picture.removed': 'La foto de {name} se ha quitado.',
+  'picture.undone': 'Se ha deshecho el último cambio de la foto de {name}.',
+  'picture.undo': 'Deshacer',
+  'picture.noUndo': 'La anterior no se pudo cargar, así que no se puede recuperar.',
+  'picture.lost': 'La foto no llegó porque la página se volvió a cargar mientras tanto. Haz o elige la foto otra vez.',
   'picture.full': 'En esta lista no caben más fotos. Sin guardar: la foto de {names}. Quita otras fotos y añádela de nuevo.',
   'picture.refused': 'El servidor no aceptó la foto de {names}. Añádela de nuevo.',
 

@@ -138,8 +138,8 @@ for (const [language, t] of Object.entries(languages)) {
 
 // CM-110: the list and the photo have different names for one product. The answers come through the whole chain: a
 // provider (fakeProvider.ts), RecognitionService, InventoryService and the gateway.
-/** A household's list with these items, and what a photo of a receipt makes of it. */
-async function photograph(browser: Browser, ...names: string[]): Promise<{ page: Page; sheet: Locator }> {
+/** A household's list with these items, and the photo dialog open on it. */
+async function openPhotoDialog(browser: Browser, ...names: string[]): Promise<Page> {
   const page = await openPage(browser);
   await page.setViewportSize({ width: 360, height: 740 });
   await signIn(page, person('Olga'));
@@ -157,6 +157,13 @@ async function photograph(browser: Browser, ...names: string[]): Promise<{ page:
     await expect(page.getByRole('checkbox', { name })).not.toBeChecked();
   }
   await button(page, 'Scan a receipt or cart').click();
+  await expect(page.getByLabel('Photo from this device')).toBeAttached();
+  return page;
+}
+
+/** What a photo of a receipt makes of such a list. */
+async function photograph(browser: Browser, ...names: string[]): Promise<{ page: Page; sheet: Locator }> {
+  const page = await openPhotoDialog(browser, ...names);
   const picture = await plainJpeg(page, 'white', 900, 1600);
   await page.getByLabel('Photo from this device').setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: picture });
   const sheet = page.getByRole('dialog', { name: 'Is this right?' });
@@ -188,5 +195,44 @@ test('a photo asks when it is not sure, and the answer ticks the item', async ({
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('checkbox', { name: 'тоалетна хартия' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Zewa' })).toHaveCount(0);
+  await page.context().close();
+});
+
+// CM-116: the ways out of the photo dialog that are not a button of it.
+test('Back closes the photo dialog and asks first when something was found', async ({ browser }) => {
+  const { page, sheet } = await photograph(browser, 'хляб');
+  const address = page.url();
+  await page.mouse.click(180, 6);
+  await expect(page.getByRole('dialog')).toHaveCount(1); // a tap beside it does nothing
+  await page.goBack();
+  await page.getByRole('alertdialog', { name: 'Discard this photo?' }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await page.goBack();
+  await button(page, 'Discard').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await button(page, 'Scan a receipt or cart').click();
+  await expect(page.getByLabel('Photo from this device')).toBeAttached();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'хляб' })).toBeVisible();
+  expect(page.url()).toBe(address);
+  await page.context().close();
+});
+
+test('a page that is loaded again while the camera is open asks for the photo again', async ({ browser }) => {
+  const page = await openPhotoDialog(browser, 'хляб');
+  await button(page, 'Cart').click();
+  const camera = page.waitForEvent('filechooser');
+  await button(page, 'Take a photo').click();
+  await camera;
+  await page.reload();
+  await expect(page.getByText('The photo did not arrive, because the page was loaded again meanwhile.')).toBeVisible();
+  await expect(button(page, 'Cart')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Close').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('checkbox', { name: 'хляб' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.context().close();
 });

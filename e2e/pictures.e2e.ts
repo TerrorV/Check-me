@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type FileChooser, type Locator, type Page } from '@playwright/test';
 import { button, call, createHousehold, openPage, origin, person, signIn } from './accountPages.ts';
 import { cameraMaker, cameraPhoto, placeBytes, plainJpeg, readJpeg, takenAt } from './cameraPhoto.ts';
 import { newContext, setOffline } from './offline.ts';
@@ -23,10 +23,37 @@ const file = (buffer: Buffer) => ({ name: 'IMG_0001.jpg', mimeType: 'image/jpeg'
 async function give(page: Page, name: string, photo: Buffer, from = 'Picture from the camera'): Promise<void> {
   await button(page, `Edit ${name}`).click();
   await page.getByLabel(from).setInputFiles(file(photo));
-  await expect(page.getByRole('dialog').getByRole('img')).toBeVisible();
+  await expect(page.getByRole('dialog').getByText(`The picture of ${name} is saved.`)).toBeVisible();
   await button(page, 'Save').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
+
+/** A list with milk on a phone. */
+async function onPhone(browser: Browser): Promise<{ readonly page: Page; readonly listId: string }> {
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await page.goto('/');
+  await add(page, 'milk');
+  return { page, listId: page.url().split('#/l/')[1] };
+}
+
+/** Opens the item, then the camera. */
+async function openCamera(page: Page): Promise<FileChooser> {
+  await button(page, 'Edit milk').tap();
+  const camera = page.waitForEvent('filechooser');
+  await button(page, 'Take a picture').tap();
+  return camera;
+}
+
+/** The size of the picture of milk the server has; 0 for none. */
+async function sizeOnServer(page: Page, listId: string): Promise<number> {
+  const { request } = page.context();
+  const { items } = (await (await request.get(`/api/v2/lists/${listId}`)).json()) as { items: { picture?: string }[] };
+  const { picture } = items[0];
+  return picture === undefined ? 0 : (await (await request.get(`/api/v2/lists/${listId}/pictures/${picture}`)).body()).length;
+}
+
+const besideDialog = (page: Page) => page.touchscreen.tap(180, 6);
 
 /** The size and the colour in the middle of an image, once it is there. */
 async function look(image: Locator): Promise<{ readonly size: string; readonly colour: string }> {
@@ -111,6 +138,68 @@ test('a picture taken offline shows in a second browser after reconnecting, with
   await expect(small(elsewhere, 'milk')).toHaveCount(0);
 });
 
+// CM-116: only "Save" kept a picture, and nothing said so.
+for (const [way, leave] of [
+  ['a tap beside the dialog', besideDialog],
+  ['Back', (page: Page) => page.goBack()],
+] as const) {
+  test(`a picture just taken is kept after ${way}`, async ({ browser }) => {
+    const { page, listId } = await onPhone(browser);
+    const address = page.url();
+    await (await openCamera(page)).setFiles(file(await cameraPhoto(page, '#ff0000')));
+    await expect(page.getByRole('dialog').getByText('The picture of milk is saved.')).toBeVisible();
+    await leave(page);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(page.url()).toBe(address);
+    await expect(button(page, 'Undo')).toBeVisible(); // on the list as well
+    await page.reload();
+    expect(await look(small(page, 'milk').locator('img'))).toEqual({ size: '960x1280', colour: 'red' });
+    await expect.poll(() => sizeOnServer(page, listId)).toBeGreaterThan(1000);
+
+    // Another one, and back to the first.
+    await (await openCamera(page)).setFiles(file(await cameraPhoto(page, '#0000ff')));
+    await expect(page.getByRole('dialog').getByText('The picture of milk is saved.')).toBeVisible();
+    await leave(page);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect((await look(small(page, 'milk').locator('img'))).colour).toBe('blue');
+    await button(page, 'Undo').tap();
+    await expect.poll(async () => (await look(small(page, 'milk').locator('img'))).colour).toBe('red');
+
+    // A name that was typed is asked about, and the dialog is still there after "no".
+    await button(page, 'Edit milk').tap();
+    await page.getByLabel('Name').fill('oat milk');
+    await leave(page);
+    await button(page, 'Keep editing').tap();
+    await expect(page.getByLabel('Name')).toHaveValue('oat milk');
+    await leave(page);
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Save', exact: true }).tap();
+    await expect(rows(page, 'oat milk')).toHaveCount(1);
+    expect(page.url()).toBe(address);
+    await page.context().close();
+  });
+}
+
+test('a page that is loaded again while the camera is open says that the picture is lost', async ({ browser }) => {
+  const { page, listId } = await onPhone(browser);
+  await openCamera(page);
+  await page.reload();
+  const dialog = page.getByRole('dialog', { name: 'Edit item' });
+  await expect(dialog.getByText('The picture did not arrive, because the page was loaded again meanwhile.')).toBeVisible();
+  await expect(dialog.getByLabel('Name')).toHaveValue('milk');
+  const camera = page.waitForEvent('filechooser');
+  await button(page, 'Take a picture').tap();
+  await (await camera).setFiles(file(await cameraPhoto(page, '#ff0000')));
+  await expect(dialog.getByText('The picture of milk is saved.')).toBeVisible();
+  await page.goBack(); // the dialog's place in the history has outlived the reload
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(rows(page, 'milk')).toHaveCount(1);
+  await page.reload();
+  await expect(small(page, 'milk').locator('img')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(() => sizeOnServer(page, listId)).toBeGreaterThan(1000);
+  await page.context().close();
+});
+
 test('a picture full of detail is made small enough for the server', async ({ page }) => {
   await page.goto('/');
   await add(page, 'gravel');
@@ -193,6 +282,18 @@ for (const { code, edit, fromCamera, save, show } of [
     await page.getByLabel(fromCamera).setInputFiles(file(await cameraPhoto(page, '#ff0000')));
     await expect(page.getByRole('dialog').getByRole('img')).toBeVisible();
     await fits('edit');
+    await page.getByRole('dialog').getByRole('textbox').first().fill(`${long}s`);
+    await page.mouse.click(180, 6);
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    await fits('unsaved');
+    await page.goBack();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await page.getByRole('dialog').getByRole('textbox').first().fill(long);
+    await page.goBack();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.MuiSnackbar-root')).toBeVisible();
+    await fits('kept');
+    await button(page, `${edit} ${long}`).click();
     await button(page, save).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(button(page, `${show} ${long}`).locator('img')).toBeVisible();

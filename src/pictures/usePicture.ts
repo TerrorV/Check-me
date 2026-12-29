@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useListStore } from '../store/StoreContext';
-import type { LoadedPicture } from '../store/types';
 
 export type PictureView =
   | { readonly state: 'loading' }
@@ -14,12 +13,12 @@ const firstRetryMs = 5_000;
 const maxRetryMs = 60_000;
 
 /**
- * A picture to show: the ID of one of the open list, or one that was chosen just now; null for none yet. One that cannot
- * be loaded is asked for again after a while, and at once when the connection is back.
+ * A picture of the open list to show, by its ID; null for none yet. One that cannot be loaded is asked for again after a
+ * while, and at once when the connection is back.
  */
-export function usePicture(source: string | Blob | null): PictureView {
+export function usePicture(source: string | null): PictureView {
   const store = useListStore();
-  const [loaded, setLoaded] = useState<{ readonly source: string | Blob; readonly view: PictureView } | null>(null);
+  const [loaded, setLoaded] = useState<{ readonly source: string; readonly view: PictureView } | null>(null);
 
   useEffect(() => {
     if (source === null) {
@@ -33,7 +32,7 @@ export function usePicture(source: string | Blob | null): PictureView {
     let retryMs = firstRetryMs;
 
     const load = async (): Promise<void> => {
-      const result: LoadedPicture = typeof source === 'string' ? await store.loadPicture(source) : { state: 'ready', picture: source };
+      const result = await store.loadPicture(source);
       if (stopped || isSettled) {
         return;
       }

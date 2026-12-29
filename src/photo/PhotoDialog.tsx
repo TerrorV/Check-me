@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -14,10 +14,14 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import PhotoLibraryRounded from '@mui/icons-material/PhotoLibraryRounded';
+import { readAwaitedPicture, writeAwaitedPicture } from '../account/deviceStorage';
 import { useTexts } from '../i18n/context';
 import type { InventoryApi, RecognitionMode } from '../inventory/client';
 import type { Problem } from '../inventory/failures';
 import { ProblemAlert } from '../inventory/ProblemAlert';
+import { useBackCloses } from '../navigation/useBackCloses';
+import { FileInput } from '../pictures/FileInput';
+import { ConfirmDialog } from '../screens/ConfirmDialog';
 import { useListStore, useOpenList } from '../store/StoreContext';
 import { ConfirmPhoto } from './ConfirmPhoto';
 import { describePhotoFailure } from './failures';
@@ -46,9 +50,16 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
   const store = useListStore();
   const texts = useTexts();
   const { t } = texts;
-  const items = useOpenList()?.items ?? [];
-  const [mode, setMode] = useState<RecognitionMode>('receipt');
-  const [step, setStep] = useState<Step>({ kind: 'choose' });
+  const list = useOpenList();
+  const items = list?.items ?? [];
+  /** What a reload has cut off: the photo that was being taken, or its recognition. */
+  const [lost] = useState(() => photoModes.find((x) => x === readAwaitedPicture()?.mode));
+  const [mode, setMode] = useState<RecognitionMode>(lost ?? 'receipt');
+  const [step, setStep] = useState<Step>(() =>
+    lost === undefined ? { kind: 'choose' } : { kind: 'choose', error: { text: t('recognition.lost') } },
+  );
+  /** The dialog was to close with a photo at hand from which nothing is on the list yet. */
+  const [asking, setAsking] = useState(false);
   /** The smaller photo, in memory only, until InventoryService has answered: "Try again" sends it once more. */
   const photo = useRef<Blob | null>(null);
   const running = useRef<AbortController | null>(null);
@@ -72,6 +83,7 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
     if (signal.aborted) {
       return;
     }
+    writeAwaitedPicture(null);
     if (!result.ok) {
       const { problem, again } = describePhotoFailure(result, texts);
       photo.current = again ? toSend : null;
@@ -83,20 +95,23 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
     setStep(lines.length === 0 ? { kind: 'empty' } : { kind: 'confirm', lines });
   };
 
-  const picked = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
-    const input = event.target;
-    const file = input.files?.[0];
-    if (file === undefined) {
-      return;
+  /** Opens the camera or the choice of files; a reload before the photo was read does not go unnoticed. */
+  const openInput = (input: RefObject<HTMLInputElement | null>): void => {
+    if (list !== null) {
+      writeAwaitedPicture({ listId: list.id, mode });
     }
+    input.current?.click();
+  };
+
+  const picked = async (file: File): Promise<void> => {
     const signal = start('recognition.shrinking');
     photo.current = null;
     const smaller = await preparePhoto(file);
-    input.value = ''; // so that the same file can be chosen again
     if (signal.aborted) {
       return;
     }
     if (smaller === null) {
+      writeAwaitedPicture(null);
       setStep({ kind: 'choose', error: { text: t('recognition.notPhoto') } });
       return;
     }
@@ -112,18 +127,32 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
     try {
       await applyLines(store, lines);
     } finally {
-      onClose();
+      close(onClose);
     }
   };
 
   const choosing = step.kind === 'choose' || step.kind === 'empty';
+  const hasPhoto = !choosing || (step.kind === 'choose' && step.again === true);
+  /** For Escape or Back: a minute's wait, the user's corrections or a photo to try again with are not dropped without a word. */
+  const mayClose = (): boolean => {
+    if (step.kind === 'applying') {
+      return false; // it closes by itself
+    }
+    if (asking || hasPhoto) {
+      setAsking(!asking);
+      return false;
+    }
+    return true;
+  };
+  const close = useBackCloses(mayClose, onClose);
+
   return (
     <Dialog
       open
       onClose={(_, reason) => {
-        // A tap beside the dialog must not throw away a minute's wait or the user's corrections.
-        if (choosing || (reason !== 'backdropClick' && step.kind !== 'applying')) {
-          onClose();
+        // A tap beside the dialog happens by mistake: with a photo at hand it does nothing.
+        if ((reason !== 'backdropClick' || !hasPhoto) && mayClose()) {
+          close(onClose);
         }
       }}
       fullWidth
@@ -132,7 +161,7 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
     >
       <DialogTitle id="photo-title">{t(step.kind === 'confirm' ? 'recognition.check' : 'recognition.open')}</DialogTitle>
       {step.kind === 'confirm' ? (
-        <ConfirmPhoto initialLines={step.lines} items={items} onConfirm={(lines) => void confirm(lines)} onCancel={onClose} />
+        <ConfirmPhoto initialLines={step.lines} items={items} onConfirm={(lines) => void confirm(lines)} onCancel={() => close(onClose)} />
       ) : (
         <>
           <DialogContent>
@@ -177,10 +206,10 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
                       {t('inventory.tryAgain')}
                     </Button>
                   )}
-                  <Button variant="contained" startIcon={<PhotoCameraRounded />} onClick={() => cameraInput.current?.click()}>
+                  <Button variant="contained" startIcon={<PhotoCameraRounded />} onClick={() => openInput(cameraInput)}>
                     {t('recognition.take')}
                   </Button>
-                  <Button variant="outlined" startIcon={<PhotoLibraryRounded />} onClick={() => fileInput.current?.click()}>
+                  <Button variant="outlined" startIcon={<PhotoLibraryRounded />} onClick={() => openInput(fileInput)}>
                     {t('recognition.choose')}
                   </Button>
                 </Stack>
@@ -196,23 +225,24 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
               )}
             </Box>
             {/* Outside the steps, so that the inputs outlive the switch to "busy". */}
-            <input
-              ref={cameraInput}
-              type="file"
-              hidden
-              accept="image/*"
-              capture="environment"
-              aria-label={t('recognition.fromCamera')}
-              onChange={(e) => void picked(e)}
-            />
-            <input ref={fileInput} type="file" hidden accept="image/*" aria-label={t('recognition.fromDevice')} onChange={(e) => void picked(e)} />
+            <FileInput ref={cameraInput} camera label={t('recognition.fromCamera')} onPicked={picked} onNone={() => writeAwaitedPicture(null)} />
+            <FileInput ref={fileInput} label={t('recognition.fromDevice')} onPicked={picked} onNone={() => writeAwaitedPicture(null)} />
           </DialogContent>
           <DialogActions>
-            <Button disabled={step.kind === 'applying'} onClick={onClose}>
+            <Button disabled={step.kind === 'applying'} onClick={() => close(onClose)}>
               {t(step.kind === 'busy' ? 'common.cancel' : 'recognition.close')}
             </Button>
           </DialogActions>
         </>
+      )}
+      {asking && step.kind !== 'applying' && (
+        <ConfirmDialog
+          title={t('recognition.discard.title')}
+          lines={[t('recognition.discard.text')]}
+          confirmLabel={t('recognition.discard')}
+          onConfirm={() => close(onClose)}
+          onClose={() => setAsking(false)}
+        />
       )}
     </Dialog>
   );

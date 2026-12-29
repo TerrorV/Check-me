@@ -47,6 +47,10 @@ export const texts = {
 
   'recognition.nothing': 'No se ha encontrado ningún producto en esta foto. Prueba con otra, más de cerca y con más luz.',
   'recognition.notPhoto': 'Este archivo no se puede leer como foto. Elige una imagen JPEG, PNG o WebP.',
+  'recognition.lost': 'La foto no llegó porque la página se volvió a cargar mientras tanto. Haz o elige la foto otra vez.',
+  'recognition.discard.title': '¿Descartar esta foto?',
+  'recognition.discard.text': 'Todavía no se ha pasado nada de ella a la lista.',
+  'recognition.discard': 'Descartar',
   'recognition.failure.tooLarge':
     'La foto es demasiado grande para el servidor, aunque se ha reducido. Quien administra el servidor puede aumentar el tamaño permitido.',
   'recognition.failure.unreadable': 'El servidor no puede leer esta foto. Prueba con otra.',

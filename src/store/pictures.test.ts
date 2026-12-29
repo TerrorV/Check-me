@@ -249,6 +249,38 @@ describe('sending pictures', () => {
     expect(store.getList()).not.toHaveProperty('refusedPictures');
   });
 
+  it('says no more that the server did not take one once the item gets another or none', async () => {
+    server.seed(listId, ['milk', 'bread']);
+    server.maxPictureBytes = 0;
+    const store = await start(newDevice());
+    for (const name of ['milk', 'bread']) {
+      await store.setPicture(idOf(store, name), picture(1));
+      await store.idle();
+    }
+    expect(store.getList()?.refusedPictures).toHaveLength(2);
+    await store.setPicture(idOf(store, 'milk'), null);
+    expect(store.getList()?.refusedPictures).toEqual([{ itemId: idOf(store, 'bread'), reason: 'full' }]);
+    server.maxPictureBytes = 1000;
+    await store.setPicture(idOf(store, 'bread'), picture(2));
+    await store.idle();
+    expect(store.getList()).not.toHaveProperty('refusedPictures');
+    expect(server.pictureOf(listId, 'bread')).toEqual(jpegBytes(2));
+  });
+
+  it('is for the list it was taken for, also when another one is open by then', async () => {
+    const otherId = '354aff23-20dd-4438-a07c-1569d28eb70e';
+    server.seed(listId, ['milk']);
+    server.seed(otherId, ['nails']);
+    const store = await start(newDevice());
+    const milkId = idOf(store, 'milk');
+    await store.open(otherId);
+    await store.idle();
+    expect((await store.setPicture(milkId, picture(1), listId)).status).toBe('applied');
+    await store.idle();
+    expect(server.pictureOf(listId, 'milk')).toEqual(jpegBytes(1));
+    expect(store.getList()?.id).toBe(otherId);
+  });
+
   it('does not block the list where the server refuses the picture, or knows no pictures yet', async () => {
     server.seed(listId, ['milk']);
     const store = await start(newDevice());
