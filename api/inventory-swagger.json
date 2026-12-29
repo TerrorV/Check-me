@@ -3377,6 +3377,9 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "language": {
+                    "type": "string"
                   }
                 }
               },
@@ -3388,6 +3391,9 @@
                   "style": "form"
                 },
                 "candidates": {
+                  "style": "form"
+                },
+                "language": {
                   "style": "form"
                 }
               }

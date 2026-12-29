@@ -110,7 +110,7 @@ describe('InventoryService client', () => {
       }),
     );
 
-    const result = await api.recognize(new Blob(['photo'], { type: 'image/jpeg' }), 'receipt', ['milk', 'rye bread']);
+    const result = await api.recognize(new Blob(['photo'], { type: 'image/jpeg' }), 'receipt', ['milk', 'rye bread'], 'bg');
     post.mockRestore();
 
     expect(requests[0].method).toBe('POST');
@@ -121,6 +121,7 @@ describe('InventoryService client', () => {
     const sent = form as FormData;
     expect(sent.get('mode')).toBe('receipt');
     expect(sent.getAll('candidates')).toEqual(['milk', 'rye bread']);
+    expect(sent.getAll('language')).toEqual(['bg']);
     expect((sent.get('image') as File).type).toBe('image/jpeg');
     expect(result).toEqual({
       ok: true,
@@ -201,7 +202,7 @@ describe('InventoryService client', () => {
     const { api } = recording(() =>
       json(200, { items: [], candidates: [{ index: 1, answer: 'yes', seen: 'Milka Oreo', boxes }, { index: 3, answer: 'unsure', boxes }] }),
     );
-    const result = await api.recognize(new Blob(['photo'], { type: 'image/jpeg' }), 'shelf', ['a', 'b', 'c', 'd']);
+    const result = await api.recognize(new Blob(['photo'], { type: 'image/jpeg' }), 'shelf', ['a', 'b', 'c', 'd'], 'en');
     post.mockRestore();
     expect(result).toEqual({
       ok: true,

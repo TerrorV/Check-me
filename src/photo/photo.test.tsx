@@ -622,7 +622,7 @@ describe('nothing is applied', () => {
     expect(await screen.findByText(/Looking at the photo…/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await closed();
-    expect(recognize.mock.calls[0][3]?.aborted).toBe(true);
+    expect(recognize.mock.calls[0][4]?.aborted).toBe(true);
     await act(async () => answer({ ok: true, value: { items: [recognized('milk')], answers: null } }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(writes).toEqual([]);

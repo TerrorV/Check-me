@@ -131,7 +131,7 @@ export class FakeInventoryApi implements InventoryApi {
   /** Where the photo of a shelf shows these names; others are not on it. */
   onShelf: Readonly<Record<string, Pick<CandidateAnswer, 'answer' | 'seen' | 'boxes'>>> = {};
   /** Every recognize call, answered or not. */
-  readonly recognitions: { photo: Blob; mode: RecognitionMode; candidates: readonly string[]; signal?: AbortSignal }[] = [];
+  readonly recognitions: { photo: Blob; mode: RecognitionMode; candidates: readonly string[]; language: string; signal?: AbortSignal }[] = [];
   locations: StockLocation[];
   readonly assigned: { entryId: number; request: AssignIntakeRequest }[] = [];
   readonly dismissed: number[] = [];
@@ -281,9 +281,10 @@ export class FakeInventoryApi implements InventoryApi {
     photo: Blob,
     mode: RecognitionMode,
     candidates: readonly string[],
+    language: string,
     signal?: AbortSignal,
   ): Promise<InventoryResult<Recognition>> {
-    this.recognitions.push({ photo, mode, candidates, signal });
+    this.recognitions.push({ photo, mode, candidates, language, signal });
     const value =
       mode === 'shelf' ? { items: [], answers: this.foundOnShelf(candidates) } : { items: [...this.inPhoto], answers: this.answersFor(candidates) };
     return this.injected('recognize') ?? { ok: true, value };

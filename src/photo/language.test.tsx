@@ -1,4 +1,4 @@
-// Photo recognition in Bulgarian and Spanish (CM-077).
+// Photo recognition in Bulgarian and Spanish (CM-077), and the language that goes along with a photo (CM-118).
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -210,4 +210,21 @@ describe.each(['bg', 'es'] as const)('in %s', (language) => {
     expect(await screen.findByText(w.failures[status])).toBeInTheDocument();
     expect(screen.queryAllByRole('button', { name: w.tryAgain })).toHaveLength([0, 429, 502, 504].includes(status) ? 1 : 0);
   });
+});
+
+// Loose goods, which have no name to read on them, are then named in the household's language (CM-118).
+it.each([
+  ['en', 'Scan a receipt or cart', 'Photo from this device'],
+  ['bg', words.bg.open, words.bg.device],
+  ['es', words.es.open, words.es.device],
+] as const)('sends the language of the app with a photo: %s', async (language, open, device) => {
+  localStorage.setItem(languageKey, language);
+  localStorage.setItem(inventorySettingsKey, JSON.stringify({ baseUrl: 'http://inventory.test:5190', apiKey: 'key' }));
+  window.history.replaceState(null, '', `/#/l/${listId}`);
+  const api = new FakeInventoryApi({ capabilities: { recognition: true }, inPhoto: [recognized('Milk')] });
+  render(<App store={new MemoryListStore({ lists: [{ id: listId, items: [] }] })} inventoryApi={() => api} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: open }));
+  await user.upload(await screen.findByLabelText(device), new File(['photo'], 'photo.jpg', { type: 'image/jpeg' }));
+  await waitFor(() => expect(api.recognitions.map((x) => x.language)).toEqual([language]));
 });

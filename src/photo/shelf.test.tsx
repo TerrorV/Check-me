@@ -109,7 +109,7 @@ describe('what was found', () => {
     await take(user);
     expect(await marks()).toEqual([firstMilk, secondMilk, theBread]);
     expect(api.recognitions).toHaveLength(1);
-    expect(api.recognitions[0]).toMatchObject({ mode: 'shelf', candidates: ['eggs', 'milk', 'bread'] });
+    expect(api.recognitions[0]).toMatchObject({ mode: 'shelf', candidates: ['eggs', 'milk', 'bread'], language: 'en' });
     expect((await mark(secondMilk)).style).toMatchObject({ left: '60%', top: '20%', height: '20%' });
     expect(parseFloat((await mark(secondMilk)).style.width)).toBeCloseTo(10);
 
@@ -330,7 +330,7 @@ it('says what is happening, and can be stopped', async () => {
   vi.spyOn(api, 'recognize').mockImplementation(() => new Promise(() => undefined));
   await take(user);
   expect(await screen.findByText('Looking for 2 products on the shelf… This takes about 10 seconds.')).toBeInTheDocument();
-  const signal = vi.mocked(api.recognize).mock.calls[0][3];
+  const signal = vi.mocked(api.recognize).mock.calls[0][4];
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   await closed();
   expect(signal?.aborted).toBe(true);

@@ -346,6 +346,8 @@ export interface InventoryApi {
   getProduct(barcode: string): Promise<InventoryResult<Product>>;
   /**
    * What a photo (JPEG, PNG or WebP) shows; nothing is changed or stored. `candidates`: names to answer for, at most 500.
+   * `language`: a BCP 47 tag; goods without a name to read on them, such as loose fruit, are named in it (INV-100;
+   * no effect for a shelf).
    * 413 photo too large, 415 not such a file, 429 too many requests or the month's limit, 501 not set up, 502 the engine
    * failed, 504 it took too long; `code` says more. The engine may need a minute; an aborted call answers status 0.
    */
@@ -353,6 +355,7 @@ export interface InventoryApi {
     photo: Blob,
     mode: RecognitionMode,
     candidates: readonly string[],
+    language: string,
     signal?: AbortSignal,
   ): Promise<InventoryResult<Recognition>>;
   /**
@@ -495,10 +498,11 @@ function fromChoices({ modes, monthlyPhotoLimit, monthlyCostLimit, usesKey }: Re
 }
 
 /** The multipart body of POST /api/recognition; `candidates` is repeated for each name. */
-function recognitionForm(photo: Blob, mode: RecognitionMode, candidates: readonly string[]): FormData {
+function recognitionForm(photo: Blob, mode: RecognitionMode, candidates: readonly string[], language: string): FormData {
   const form = new FormData();
   form.append('image', photo, 'photo');
   form.append('mode', mode);
+  form.append('language', language);
   for (const name of candidates) {
     form.append('candidates', name);
   }
@@ -722,13 +726,13 @@ export function createInventoryApi(
       ),
     getProduct: (barcode) =>
       call(() => client.GET('/api/products/{barcode}', { params: { path: { barcode } } }), toProduct),
-    recognize: (photo, mode, candidates, signal) =>
+    recognize: (photo, mode, candidates, language, signal) =>
       call(
         () =>
           client.POST('/api/recognition', {
             // The generated type has the file as a string; the form below is what is sent.
             body: { image: '', mode },
-            bodySerializer: () => recognitionForm(photo, mode, candidates),
+            bodySerializer: () => recognitionForm(photo, mode, candidates, language),
             signal,
           }),
         (result) => ({

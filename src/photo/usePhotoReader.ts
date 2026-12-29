@@ -51,7 +51,7 @@ export interface PhotoReader {
 export function usePhotoReader({ inventory, mode, isLost, canEnterKey, onRead }: PhotoReaderOptions): PhotoReader {
   const store = useListStore();
   const texts = useTexts();
-  const { t } = texts;
+  const { t, language } = texts;
   const [step, setStep] = useState<ReaderStep>(() => (isLost ? { kind: 'choose', error: { text: t('recognition.lost') } } : { kind: 'choose' }));
   /** The smaller photo, in memory only, until InventoryService has answered: "Try again" sends it once more. */
   const photo = useRef<Blob | null>(null);
@@ -74,7 +74,7 @@ export function usePhotoReader({ inventory, mode, isLost, canEnterKey, onRead }:
       setStep({ kind: 'choose' }); // the last item was ticked off elsewhere: there is nothing to look for
       return;
     }
-    const result = await inventory.recognize(toSend, mode, asked.map((item) => item.name), signal);
+    const result = await inventory.recognize(toSend, mode, asked.map((item) => item.name), language, signal);
     if (signal.aborted) {
       return;
     }

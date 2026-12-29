@@ -3036,6 +3036,7 @@ export interface operations {
                     image: string;
                     mode: components["schemas"]["RecognitionMode"];
                     candidates?: string[];
+                    language?: string;
                 };
             };
         };
