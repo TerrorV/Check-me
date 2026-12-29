@@ -4991,6 +4991,13 @@
           "recognition": {
             "type": "boolean"
           },
+          "recognitionModes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
           "recognitionAllowance": {
             "$ref": "#/components/schemas/RecognitionAllowance"
           }
@@ -5835,6 +5842,34 @@
         },
         "additionalProperties": false
       },
+      "RecognitionBox": {
+        "required": [
+          "x1",
+          "x2",
+          "y1",
+          "y2"
+        ],
+        "type": "object",
+        "properties": {
+          "x1": {
+            "type": "number",
+            "format": "double"
+          },
+          "y1": {
+            "type": "number",
+            "format": "double"
+          },
+          "x2": {
+            "type": "number",
+            "format": "double"
+          },
+          "y2": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecognitionCallerUsage": {
         "required": [
           "caller",
@@ -5890,6 +5925,17 @@
           "item": {
             "type": "integer",
             "format": "int32",
+            "nullable": true
+          },
+          "seen": {
+            "type": "string",
+            "nullable": true
+          },
+          "boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecognitionBox"
+            },
             "nullable": true
           }
         },
@@ -6045,7 +6091,8 @@
         "enum": [
           "item",
           "receipt",
-          "cart"
+          "cart",
+          "shelf"
         ],
         "type": "string"
       },
@@ -6120,6 +6167,9 @@
             "$ref": "#/components/schemas/RecognitionModeEngine"
           },
           "cart": {
+            "$ref": "#/components/schemas/RecognitionModeEngine"
+          },
+          "shelf": {
             "$ref": "#/components/schemas/RecognitionModeEngine"
           }
         },

@@ -180,7 +180,7 @@ export class FakeInventoryApi implements InventoryApi {
     this.entries = init.entries ?? [];
     this.items = init.items ?? [];
     this.barcodes = init.barcodes ?? {};
-    this.capabilities = { productLookup: false, recognition: false, ...init.capabilities };
+    this.capabilities = { productLookup: false, recognition: false, allowance: null, ...init.capabilities };
     this.products = init.products ?? {};
     this.recognition = init.recognition;
     this.inPhoto = init.inPhoto ?? [];
@@ -256,8 +256,7 @@ export class FakeInventoryApi implements InventoryApi {
   }
 
   async getCapabilities(): Promise<InventoryResult<Capabilities>> {
-    const recognition = this.recognition?.isReady ?? this.capabilities.recognition;
-    return this.injected('getCapabilities') ?? { ok: true, value: { ...this.capabilities, recognition } };
+    return this.injected('getCapabilities') ?? { ok: true, value: { ...this.capabilities, ...this.recognition?.capabilities } };
   }
 
   recognitionAdmin(adminKey: string | null): RecognitionAdmin {

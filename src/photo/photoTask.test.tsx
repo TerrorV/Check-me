@@ -1,12 +1,15 @@
 // What is missing before the first photo is said and done where the photo button is, one step at a time (CM-111). In the
 // whole app with a fake gateway; the photo itself: photo.test.tsx.
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import type { Me } from '../account/api';
+import type { RecognitionSettings } from '../inventory/client';
 import { languageKey, type Language } from '../i18n/languages';
 import { loadLanguage } from '../i18n/load';
 import { button, freshBrowserPerTest, gateway, item, openPage, signInAs, user } from '../test/accountPages';
 import { engine, enteredKey, FakeRecognitionService } from '../test/fakeRecognition';
+
+vi.mock('./preparePhoto', () => ({ preparePhoto: () => Promise.resolve(new Blob(['small'], { type: 'image/jpeg' })) }));
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
 const newKey = 'sk-test-0123456789-WXYZ';
@@ -213,7 +216,8 @@ describe('an owner', () => {
     await next('Save and check');
     expect(await step(/^The provider does not know the chosen model/)).toBeInTheDocument();
     await next('Photo recognition settings');
-    expect(await screen.findByRole('combobox', { name: 'Receipt' })).toBeInTheDocument();
+    await next('More: models and limits');
+    expect(screen.getByRole('combobox', { name: 'Receipt' })).toBeInTheDocument();
     await next();
     expect(await photoDialog()).toBeInTheDocument();
   });
@@ -228,6 +232,163 @@ describe('an owner', () => {
     await step('Saved. It counts from the next photo on.');
     await next();
     expect(await photoDialog()).toBeInTheDocument();
+  });
+});
+
+/** A household on the photos its plan includes. */
+function including(left: number, settings: Partial<RecognitionSettings> = {}, plan = 'free'): FakeRecognitionService {
+  const service = new FakeRecognitionService({ usesKey: 'included', ...settings });
+  service.allowance = { plan, limit: { photos: 10, left } };
+  return service;
+}
+const usedUp = 'The included photos of this month are used up. There are new ones next month.';
+const paid = 'A paid plan has more photos.';
+
+describe('included photos', () => {
+  it('need no key: a new household takes one at once', async () => {
+    const service = including(10);
+    const { page } = await openOwnList();
+    await tapPhoto();
+    await step(/sign in first/);
+    await throughSignIn(page, 'Ana');
+    everyHouseholdHas(service);
+    await user.type(await screen.findByLabelText('Name of the household'), 'Home');
+    await next();
+    expect(await photoDialog()).toBeInTheDocument();
+    expect(service.calls).toEqual([]);
+  });
+
+  it.each([
+    ['free', true],
+    ['paid', false],
+  ])('that are used up on the plan %s: an owner is told and goes on with a key of their own', async (plan, hasMore) => {
+    const service = including(0, {}, plan);
+    await openList('Ana', service);
+    await tapPhoto();
+    expect(await step(usedUp)).toBeInTheDocument();
+    expect(screen.queryAllByText(paid)).toHaveLength(hasMore ? 1 : 0);
+    await next('Use my own key');
+    expect(await step(/^One thing is missing: a key for claude/)).toBeInTheDocument();
+    expect(await button('Where does a key come from?')).toHaveAttribute('aria-expanded', 'true');
+    await user.type(screen.getByLabelText('New API key'), newKey);
+    await next('Save and check');
+    expect(await photoDialog()).toBeInTheDocument();
+    expect(service.settings.usesKey).toBe('own');
+    isOnList();
+  });
+
+  it('that are used up: a key that was entered before is used with one tap', async () => {
+    const service = including(0, { engines: [engine('claude', { key: enteredKey('ABCD') })] });
+    await openList('Ana', service);
+    await tapPhoto();
+    await next('Use my own key');
+    expect(await photoDialog()).toBeInTheDocument();
+    expect(service.keys).toEqual([]);
+    expect(service.settings.usesKey).toBe('own');
+  });
+
+  it('that are used up: a key entered before that no longer works leads to the settings, and changes nothing', async () => {
+    const service = including(0, { engines: [engine('claude', { key: enteredKey('ABCD') })] });
+    service.testResult = { ok: false, code: 'key_refused' };
+    await openList('Ana', service);
+    await tapPhoto();
+    await next('Use my own key');
+    expect(await screen.findByRole('radio', { name: 'My own key' })).toBeInTheDocument();
+    expect(service.saved).toEqual([]);
+  });
+
+  it('that are used up: a service that wants no key does not take the place of the key', async () => {
+    const service = including(0, {
+      engines: [engine('local', { needsKey: false }), engine('claude')],
+      modes: { item: null, receipt: null, cart: null, shelf: null },
+    });
+    await openList('Ana', service);
+    await tapPhoto();
+    await next('Use my own key');
+    expect(await step(/^One thing is missing: a key for claude/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('New API key'), newKey);
+    await next('Save and check');
+    expect(await photoDialog()).toBeInTheDocument();
+    expect(service.settings.modes.receipt?.engine).toBe('claude');
+  });
+
+  it('that are used up: a member is told whom to ask', async () => {
+    await openList('Boris', including(0));
+    await tapPhoto();
+    expect(await step(usedUp)).toBeInTheDocument();
+    expect(await step(paid)).toBeInTheDocument();
+    expect(await step('Ask Ana.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use my own key' })).not.toBeInTheDocument();
+  });
+
+  it('are there to go back to when the own key is gone', async () => {
+    const service = including(4, { usesKey: 'own' });
+    await openList('Ana', service);
+    await tapPhoto();
+    await step(/^One thing is missing: a key for claude/);
+    await next('Use what is included');
+    expect(await photoDialog()).toBeInTheDocument();
+    expect(service.settings.usesKey).toBe('included');
+  });
+});
+
+describe('a photo that is refused', () => {
+  beforeEach(() => {
+    // The photo itself stays out of the call: the test environment cannot send a jsdom blob.
+    const RealRequest = globalThis.Request;
+    vi.spyOn(globalThis, 'Request').mockImplementation(function (url: RequestInfo | URL, init?: RequestInit) {
+      return new RealRequest(url, init?.body instanceof FormData ? { ...init, body: undefined } : init);
+    } as never);
+  });
+  const takePhoto = async () => user.upload(await photoDialog(), new File(['a photo'], 'photo.jpg', { type: 'image/jpeg' }));
+
+  it('says that someone else has used up what was included, and leads an owner to the key', async () => {
+    const service = including(1);
+    await openList('Ana', service);
+    await tapPhoto();
+    await photoDialog();
+    service.allowance = { plan: 'free', limit: { photos: 10, left: 0 } };
+    await takePhoto();
+    expect(await screen.findByRole('alert')).toHaveTextContent(`${usedUp} ${paid} With a key of your own you can go on right away.`);
+    await next('Use my own key');
+    expect(await step(/^One thing is missing: a key for claude/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('New API key'), newKey);
+    await next('Save and check');
+    await takePhoto();
+    expect(await screen.findByText(/^No products were found in this photo\./)).toBeInTheDocument();
+  });
+
+  it('tells a member who can help when it was used up meanwhile', async () => {
+    const service = including(1);
+    await openList('Boris', service);
+    await tapPhoto();
+    await photoDialog();
+    service.allowance = { plan: 'paid', limit: { photos: 10, left: 0 } };
+    await takePhoto();
+    expect(await screen.findByRole('alert')).toHaveTextContent(`${usedUp} An owner of the household can enter a key of their own`);
+    expect(screen.queryByRole('button', { name: 'Use my own key' })).not.toBeInTheDocument();
+  });
+
+  it('says that the whole installation has nothing left', async () => {
+    const service = including(5);
+    await openList('Ana', service);
+    await tapPhoto();
+    await photoDialog();
+    service.isTotalReached = true;
+    await takePhoto();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^This server has read all the photos it includes for this month\./);
+    expect(await button('Use my own key')).toBeInTheDocument();
+  });
+
+  it('says no word about what is included when the limit is that of the own key', async () => {
+    const service = new FakeRecognitionService({ usesKey: 'own', engines: [engine('claude', { key: enteredKey('ABCD') })], monthlyPhotoLimit: 3 });
+    await openList('Ana', service);
+    await tapPhoto();
+    await photoDialog();
+    service.usage = { ...service.usage, photos: 3 };
+    await takePhoto();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^The monthly limit for photo recognition is reached\./);
+    expect(screen.queryByRole('button', { name: 'Use my own key' })).not.toBeInTheDocument();
   });
 });
 

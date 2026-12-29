@@ -49,6 +49,8 @@ export function openPage(hash: string | null = null, options: { readonly answerW
 /** Leaves for the provider, signs in there under this name, and comes back. */
 export async function signInAs(name: string, page = openPage('')) {
   await page.started;
+  // Someone who is not signed in gets a list; its database must not be closed while that is being stored.
+  await waitFor(() => expect(window.location.hash).not.toBe(''));
   page.account.signIn('test');
   page.close();
   gateway.signIn(name);

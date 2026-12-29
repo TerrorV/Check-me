@@ -26,6 +26,10 @@ export type ConsumptionStatus = Schemas['ConsumptionStatus'];
 export type ReorderMode = Schemas['ReorderMode'];
 export type ReorderSuggestionStatus = Schemas['ReorderSuggestionStatus'];
 export type RecognitionMode = Schemas['RecognitionMode'];
+/** The kinds of photos that say what was bought; `shelf` finds things to buy. */
+export type PhotoMode = Exclude<RecognitionMode, 'shelf'>;
+/** Whose key photos are read with: the installation's, which it includes for households, or the household's own. */
+export type RecognitionKeyChoice = Schemas['RecognitionKeyChoice'];
 
 /** Body of a stock movement (POST /api/Items/{id}/movements). `quantity` is signed: + intake, - consumption and sale. */
 export interface MovementRequest {
@@ -111,6 +115,16 @@ export interface Shortfall {
 export interface Capabilities {
   readonly productLookup: boolean;
   readonly recognition: boolean;
+  /** Null when the household uses its own key, or the installation includes no photos (INV-098). */
+  readonly allowance: RecognitionAllowance | null;
+}
+
+/** The photos a household's plan includes in a month. */
+export interface RecognitionAllowance {
+  /** Such as `free`. */
+  readonly plan: string;
+  /** Null: no limit. */
+  readonly limit: { readonly photos: number; readonly left: number } | null;
 }
 
 /** What a barcode is, as far as InventoryService knows (INV-071): a suggestion that saves typing. */
@@ -162,6 +176,8 @@ export interface RecognitionEngineKey {
 /** An engine RecognitionService can send photos to. */
 export interface RecognitionEngine {
   readonly name: string;
+  /** Such as `anthropic`. */
+  readonly kind: string;
   readonly models: readonly string[];
   readonly needsKey: boolean;
   readonly key: RecognitionEngineKey | null;
@@ -180,6 +196,8 @@ export interface RecognitionChoices {
   readonly monthlyPhotoLimit: number | null;
   /** Null: no limit. In the currency of the usage. */
   readonly monthlyCostLimit: number | null;
+  /** Left out where the installation includes no photos, and in a change that is not about it. The rest is about the own key. */
+  readonly usesKey?: RecognitionKeyChoice;
 }
 
 export interface RecognitionSettings extends RecognitionChoices {
@@ -211,7 +229,7 @@ export interface RecognitionTest {
  */
 export interface RecognitionAdmin {
   getSettings(): Promise<InventoryResult<RecognitionSettings>>;
-  /** Replaces modes and limits; the keys stay. */
+  /** Replaces modes and limits; the keys stay, and so does the choice of the key when it is left out. */
   saveChoices(choices: RecognitionChoices): Promise<InventoryResult<void>>;
   /** Sets or replaces the key, without trying it out. */
   setKey(engine: string, key: string): Promise<InventoryResult<void>>;
@@ -419,34 +437,46 @@ function toChoice(choice: Schemas['RecognitionModeEngine'] | null | undefined): 
   return engine === undefined || model === undefined ? null : { engine, model };
 }
 
-function toEngine({ name, models, needsKey, key }: Schemas['RecognitionEngine']): RecognitionEngine {
+function toAllowance(allowance: Schemas['RecognitionAllowance'] | null | undefined): RecognitionAllowance | null {
+  if (allowance == null) {
+    return null;
+  }
+  const { plan, unlimited, photos, left } = allowance;
+  return { plan: plan ?? '', limit: unlimited || photos == null || left == null ? null : { photos, left } };
+}
+
+function toEngine({ name, kind, models, needsKey, key }: Schemas['RecognitionEngine']): RecognitionEngine {
   return {
     name: name ?? '',
+    kind: kind ?? '',
     models: models ?? [],
     needsKey,
     key: key == null ? null : { last4: text(key.last4) ?? null, setAt: text(key.setAt) ?? null, isConfigured: key.source === 'configuration' },
   };
 }
 
-function toRecognitionSettings({ engines, modes, ...limits }: Schemas['RecognitionSettings']): RecognitionSettings {
+function toRecognitionSettings({ engines, modes, usesKey, ...limits }: Schemas['RecognitionSettings']): RecognitionSettings {
   return {
     engines: (engines ?? []).map(toEngine),
-    modes: { item: toChoice(modes.item), receipt: toChoice(modes.receipt), cart: toChoice(modes.cart) },
+    modes: { item: toChoice(modes.item), receipt: toChoice(modes.receipt), cart: toChoice(modes.cart), shelf: toChoice(modes.shelf) },
     monthlyPhotoLimit: limits.monthlyPhotoLimit ?? null,
     monthlyCostLimit: limits.monthlyCostLimit ?? null,
+    ...(usesKey != null && { usesKey }),
   };
 }
 
 /** The body of PUT /api/recognition/settings: what is off or has no limit is left out. */
-function fromChoices({ modes, monthlyPhotoLimit, monthlyCostLimit }: RecognitionChoices): Schemas['RecognitionSettingsUpdate'] {
+function fromChoices({ modes, monthlyPhotoLimit, monthlyCostLimit, usesKey }: RecognitionChoices): Schemas['RecognitionSettingsUpdate'] {
   return {
     modes: {
       ...(modes.item !== null && { item: modes.item }),
       ...(modes.receipt !== null && { receipt: modes.receipt }),
       ...(modes.cart !== null && { cart: modes.cart }),
+      ...(modes.shelf !== null && { shelf: modes.shelf }),
     },
     ...(monthlyPhotoLimit !== null && { monthlyPhotoLimit }),
     ...(monthlyCostLimit !== null && { monthlyCostLimit }),
+    ...(usesKey !== undefined && { usesKey }),
   };
 }
 
@@ -672,6 +702,7 @@ export function createInventoryApi(
         (capabilities) => ({
           productLookup: capabilities.productLookup === true,
           recognition: capabilities.recognition === true,
+          allowance: toAllowance(capabilities.recognitionAllowance),
         }),
       ),
     getProduct: (barcode) =>

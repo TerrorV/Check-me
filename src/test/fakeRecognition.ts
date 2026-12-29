@@ -2,8 +2,10 @@
 // docs/api.md that the settings screen relies on (admin key, one key per engine, a PUT that replaces modes and limits,
 // a removed key falls back to the configuration's, when it is ready).
 import type {
+  Capabilities,
   InventoryFailure,
   InventoryResult,
+  RecognitionAllowance,
   RecognitionAdmin,
   RecognitionChoices,
   RecognitionEngine,
@@ -17,7 +19,7 @@ export const adminKey = 'admin-key-of-the-tests';
 
 /** An engine for tests: needs a key and has none. */
 export function engine(name: string, extra: Partial<RecognitionEngine> = {}): RecognitionEngine {
-  return { name, models: [`${name}-small`, `${name}-large`], needsKey: true, key: null, ...extra };
+  return { name, kind: 'anthropic', models: [`${name}-small`, `${name}-large`], needsKey: true, key: null, ...extra };
 }
 
 export const enteredKey = (last4: string | null, setAt = '2026-12-23T08:00:00Z'): RecognitionEngineKey => ({ last4, setAt, isConfigured: false });
@@ -28,6 +30,10 @@ type Method = keyof RecognitionAdmin;
 export class FakeRecognitionService {
   settings: RecognitionSettings;
   usage: RecognitionUsage;
+  /** What the plan of the household includes, while `settings.usesKey` is `included` (INV-098). */
+  allowance: RecognitionAllowance = { plan: 'free', limit: { photos: 10, left: 10 } };
+  /** The included photos of the whole installation are used up. */
+  isTotalReached = false;
   /** What the next tests answer. */
   testResult: RecognitionTest = { ok: true, code: null };
   adminKey = adminKey;
@@ -46,7 +52,7 @@ export class FakeRecognitionService {
     const first = engines.length === 0 ? null : { engine: engines[0].name, model: engines[0].models[0] };
     this.settings = {
       engines,
-      modes: { item: first, receipt: first, cart: first },
+      modes: { item: first, receipt: first, cart: first, shelf: null },
       monthlyPhotoLimit: null,
       monthlyCostLimit: null,
       ...settings,
@@ -55,8 +61,21 @@ export class FakeRecognitionService {
   }
 
   /** What `GET /api/capabilities` reports. */
-  get isReady(): boolean {
-    const { engines, modes, monthlyPhotoLimit, monthlyCostLimit } = this.settings;
+  get capabilities(): Pick<Capabilities, 'recognition' | 'allowance'> {
+    return { recognition: this.isReady, allowance: this.settings.usesKey === 'included' ? this.allowance : null };
+  }
+
+  /** Why a photo is not even looked at. */
+  get refusal(): 'limit_reached' | 'total_reached' | null {
+    const isIncluded = this.settings.usesKey === 'included';
+    return this.isReady ? null : isIncluded && this.allowance.limit?.left !== 0 ? 'total_reached' : 'limit_reached';
+  }
+
+  private get isReady(): boolean {
+    const { engines, modes, monthlyPhotoLimit, monthlyCostLimit, usesKey } = this.settings;
+    if (usesKey === 'included') {
+      return this.allowance.limit?.left !== 0 && !this.isTotalReached;
+    }
     const usable = Object.values(modes).some((mode) => engines.some((x) => x.name === mode?.engine && (x.key !== null || !x.needsKey)));
     return usable && this.usage.photos < (monthlyPhotoLimit ?? Infinity) && this.usage.estimatedCost < (monthlyCostLimit ?? Infinity);
   }
@@ -84,11 +103,15 @@ export class FakeRecognitionService {
     };
     return {
       getSettings: () => answer('getSettings', null, () => this.settings),
-      saveChoices: (choices) =>
-        answer('saveChoices', null, () => {
+      saveChoices: async (choices) => {
+        if (choices.usesKey !== undefined && this.settings.usesKey === undefined) {
+          return { ok: false, status: 400, code: 'bad_request', title: 'There is no included key.' };
+        }
+        return answer('saveChoices', null, () => {
           this.saved.push(choices);
           this.settings = { ...this.settings, ...choices };
-        }),
+        });
+      },
       setKey: (name, next) =>
         answer('setKey', name, () => {
           this.keys.push({ engine: name, key: next });

@@ -173,7 +173,7 @@ test('a member may not read or change the settings of photo recognition, and the
   await openHousehold(page);
   await page.getByRole('link', { name: 'Photo recognition settings' }).click();
   await expect(page.getByLabel('Admin key')).toHaveCount(0);
-  await expect(page.getByRole('main').getByRole('alert').or(page.getByRole('heading', { name: 'Engines' })).first()).toBeVisible();
+  await expect(page.getByRole('main').getByRole('alert').or(page.getByRole('radio', { name: 'My own key' })).first()).toBeVisible();
 
   const { token } = (await call(page.context(), 'POST', `/accounts/v1/parties/${home}/invitations`)) as { token: string };
   const other = await openPage(browser);
@@ -190,17 +190,17 @@ test('a member may not read or change the settings of photo recognition, and the
 });
 
 /** Photo recognition as an InventoryService with a RecognitionService answers an owner, with long names and numbers. */
-async function fakeRecognition(context: BrowserContext): Promise<void> {
+async function fakeRecognition(context: BrowserContext, usesKey?: 'included'): Promise<void> {
   const model = 'a-model-with-a-long-name:32b-instruct-q4_K_M';
   const key = { last4: 'WXYZ', setAt: '2026-12-14T18:05:00Z', source: 'settings' };
   const answers: Record<string, unknown> = {
     'GET settings': {
       engines: [
-        { name: 'claude', kind: 'anthropic', models: ['claude-haiku-5-5'], needsKey: true, key },
+        { name: 'claude', kind: 'anthropic', models: ['claude-haiku-5-5', 'claude-sonnet-5-6'], needsKey: true, key },
         { name: 'openai-compatible-server', kind: 'openai-compatible', models: [model], needsKey: true, key: null },
       ],
       modes: { item: { engine: 'openai-compatible-server', model } },
-      ...{ monthlyPhotoLimit: 1000, monthlyCostLimit: 12.5 },
+      ...{ monthlyPhotoLimit: 1000, monthlyCostLimit: 12.5, usesKey },
     },
     'GET usage': {
       ...{ month: '2026-12', photos: 1234, inputTokens: 1, outputTokens: 1, estimatedCost: 12.3456, photosWithoutCost: 12 },
@@ -253,7 +253,25 @@ for (const code of ['en', 'bg', 'es']) {
     await expect(claude.getByRole('alert')).toBeVisible();
     await fits('owner');
     await claude.getByRole('button').first().click(); // replace the key
+    await main.locator('button[aria-expanded]').last().click(); // more
+    await expect(main.getByRole('combobox')).toHaveCount(3);
     await fits('owner-key');
+
+    await context.unroute(/\/inventory\/api\/recognition\//);
+    await fakeRecognition(context, 'included');
+    const capabilities = /\/inventory\/api\/capabilities$/;
+    for (const left of [7, 0]) {
+      const recognitionAllowance = { plan: 'free', unlimited: false, photos: 10, left };
+      await context.route(capabilities, (route) => route.fulfill({ json: { productLookup: false, recognition: left > 0, recognitionAllowance } }));
+      await open();
+      await expect(main.getByRole('radio')).toHaveCount(2);
+      await fits(`owner-included-${left}`);
+      await context.unroute(capabilities);
+    }
+    await main.getByRole('radio').last().click(); // a key of their own
+    await expect(claude).toBeVisible();
+    await main.locator('button[aria-expanded]').first().click(); // where one comes from
+    await fits('owner-own');
 
     await context.unroute(/\/inventory\/api\/recognition\//);
     const { token } = (await call(context, 'POST', `/accounts/v1/parties/${home}/invitations`)) as { token: string };

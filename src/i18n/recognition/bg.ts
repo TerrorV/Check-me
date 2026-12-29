@@ -19,6 +19,8 @@ export const texts = {
   'recognition.setup.listName': 'Списък за пазаруване',
   'recognition.setup.key': 'Липсва само едно: ключ за {engine}, услугата, която разпознава снимките.',
   'recognition.setup.key.save': 'Запази и провери',
+  'recognition.setup.ownKey': 'Използвай мой ключ',
+  'recognition.setup.included': 'Използвай включеното в плана',
   'recognition.setup.check':
     'Разпознаването на снимки още не работи. Провери дали има ключ, дали касовите бонове и количките са включени и дали някой лимит за месеца не е достигнат.',
   'recognition.setup.ask': 'Попитай {names}.',
@@ -62,6 +64,8 @@ export const texts = {
 
   'recognition.failure.limitReached':
     'Месечният лимит за разпознаване на снимки е достигнат. Ще работи пак от следващия месец или с по-висок лимит в настройките за разпознаване.',
+  'recognition.failure.totalReached':
+    'Този сървър вече разпозна всички снимки, които предлага за месеца. Ще продължи от следващия месец или веднага, ако домакинството има собствен ключ.',
   'recognition.failure.noEngine': 'За този вид снимки няма настроено разпознаване. Това се променя в настройките за разпознаване.',
   'recognition.failure.noKey': 'Няма API ключ за разпознаването на снимки. Въвежда се в настройките за разпознаване.',
   'recognition.failure.keyRefused':
@@ -187,10 +191,49 @@ export const texts = {
   'recognition.settings.failure.timeout': 'RecognitionService не отговори навреме. Опитай пак.',
   'recognition.settings.failure.stale': 'Това, което виждаш тук, може вече да не е актуално.',
 
+  'recognition.included.left': {
+    one: 'Остава {count} от {photos} снимки, включени в плана за този месец.',
+    other: 'Остават {count} от {photos} снимки, включени в плана за този месец.',
+  },
+  'recognition.included.usedUp': 'Снимките, включени в плана за този месец, свършиха. От следващия месец ще има нови.',
+  'recognition.included.paid': 'В платения план има повече снимки.',
+  'recognition.included.unavailable': 'В момента разпознаването на снимки не може да се използва. Опитай пак по-късно.',
+  'recognition.included.ownKey': 'Със собствен ключ можеш да продължиш веднага.',
+  'recognition.included.askOwner': 'Собственик на домакинството може да въведе свой ключ и разпознаването ще продължи веднага.',
+  'recognition.own.left': {
+    one: 'Остава {count} снимка за този месец до зададения от теб лимит.',
+    other: 'Остават {count} снимки за този месец до зададения от теб лимит.',
+  },
+  'recognition.own.noKey': 'Разпознаването на снимки още не работи: нужен е ключ.',
+  'recognition.own.allOff': 'Разпознаването е изключено за всички видове снимки. Можеш да промениш това в „Още“.',
+  'recognition.key.which': 'Как се разпознават снимките',
+  'recognition.key.included': 'Включено в плана',
+  'recognition.key.included.help': 'Няма какво да се настройва. От плана зависи колко снимки има всеки месец.',
+  'recognition.key.own': 'Мой ключ',
+  'recognition.key.own.help':
+    'Въвеждаш ключ от доставчик, например Anthropic. Доставчикът ти начислява всяка снимка и няма друг лимит освен твоя.',
+  'recognition.key.notYet':
+    'Засега снимките се разпознават с включеното в плана. Твоят ключ ще го замени, щом бъде въведен и проверен тук.',
+  'recognition.key.from': 'Откъде се взима ключ?',
+  'recognition.key.claude.account': 'За Claude си направи акаунт в Claude Console, сайта на доставчика Anthropic.',
+  'recognition.key.claude.open': 'Отвори Claude Console',
+  'recognition.key.claude.credit': 'Зареди там малко кредит. От него се плащат снимките.',
+  'recognition.key.claude.create': 'Създай там API ключ, копирай го и го въведи тук.',
+  'recognition.key.other':
+    'Ключовете за друга услуга са на сайта на нейния доставчик: направи си акаунт там, създай API ключ и го копирай. Който поддържа този сървър, може да ти каже кой е доставчикът.',
+  'recognition.more': 'Още: модели и лимити',
+  'recognition.model.about': 'Моделът е програмата, която разглежда снимката. Не е нужно да променяш нищо тук.',
+  'recognition.model.compare':
+    'По-евтиният стига за повечето касови бонове и отделни продукти. Ако при снимка на пълна количка липсват неща, избери модел, който е по-добър с колички.',
+  'recognition.model.cheaper': 'по-евтин',
+  'recognition.model.carts': 'по-добър с колички',
+  'recognition.model.dearest': 'най-скъп',
+  'recognition.household.choices': 'Модел за всеки вид снимка',
+  'recognition.household.notNeeded': 'Няма ключ. Тази услуга работи и без него.',
   'recognition.household.about':
     'С този ключ снимат всички в домакинството. Членовете виждат дали разпознаването работи, но не и ключа или разхода.',
   'recognition.household.keyHelp': 'Изпраща се на този сървър и не се пази в този браузър. Никой не може да го прочете тук отново.',
-  'recognition.household.noEngines': 'Този сървър не предлага услуги за разпознаване. Може да ги добави само който поддържа сървъра.',
+  'recognition.household.noEngines': 'Този сървър няма услуги за разпознаване на снимки. Може да ги добави само който поддържа сървъра.',
   'recognition.household.works':
     'Разпознаването на снимки е готово. В списъците на домакинството за него има бутон „Сканирай бон или количка“.',
   'recognition.household.off':

@@ -2,12 +2,18 @@ import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 're
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
 import type { AccountSession } from '../../account/AccountSession';
 import type { Household } from '../../account/api';
 import { useTexts } from '../../i18n/context';
-import type { Capabilities, InventoryApi, InventoryResult, RecognitionAdmin, RecognitionEngine, RecognitionSettings } from '../../inventory/client';
+import type {
+  Capabilities,
+  InventoryApi,
+  InventoryResult,
+  RecognitionAdmin,
+  RecognitionAllowance,
+  RecognitionEngine,
+  RecognitionSettings,
+} from '../../inventory/client';
 import { describeFailure, type Problem } from '../../inventory/failures';
 import {
   clearInventorySettings,
@@ -17,8 +23,11 @@ import {
 } from '../../inventory/settings';
 import { SettingsScreen } from '../../inventory/SettingsScreen';
 import { describeAdminFailure, describeTestCode } from '../failures';
+import { KeyHelp } from '../KeyHelp';
+import { canReadPhotos, enterKey, hasItsKey, switchKey, tryKey } from '../ownKey';
 import { isSecret } from '../secret';
 import { SecretField } from '../SecretField';
+import { describeNoneLeft } from '../status';
 import { Failed, Step, Waiting } from './Step';
 
 // Its own chunk, which the inventory section loads too: with a key and nothing else to choose, nobody sees it here.
@@ -85,6 +94,8 @@ interface RecognitionStepProps {
   readonly inventory: () => InventoryApi | null;
   /** Null without accounts. */
   readonly ofHousehold: OfHousehold | null;
+  /** The owner has asked to use a key of their own: it is entered whether photos can be recognised or not. */
+  readonly wantsOwnKey: boolean;
   /** Photos can be recognised. */
   readonly onReady: (api: InventoryApi) => void;
   /** Without accounts: to change the address and key of the inventory. */
@@ -93,11 +104,12 @@ interface RecognitionStepProps {
 }
 
 /** Asks whether photos can be recognised. If not, whoever may set that up does it here; anyone else is told whom to ask. */
-export function RecognitionStep({ inventory, ofHousehold, onReady, onConnection, onClose }: RecognitionStepProps) {
+export function RecognitionStep({ inventory, ofHousehold, wantsOwnKey, onReady, onConnection, onClose }: RecognitionStepProps) {
   const texts = useTexts();
   const { t } = texts;
   const [asked, setAsked] = useState<{ readonly api: InventoryApi; readonly answer: InventoryResult<Capabilities> } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const goesOn = !wantsOwnKey || attempt > 0;
 
   useEffect(() => {
     let live = true;
@@ -106,7 +118,7 @@ export function RecognitionStep({ inventory, ofHousehold, onReady, onConnection,
       if (!live) {
         return;
       }
-      if (answer.ok && answer.value.recognition) {
+      if (answer.ok && answer.value.recognition && goesOn) {
         onReady(api);
       } else {
         setAsked({ api, answer });
@@ -115,7 +127,7 @@ export function RecognitionStep({ inventory, ofHousehold, onReady, onConnection,
     return () => {
       live = false;
     };
-  }, [inventory, onReady, attempt]);
+  }, [inventory, onReady, attempt, goesOn]);
 
   const again = (): void => {
     setAsked(null);
@@ -143,15 +155,22 @@ export function RecognitionStep({ inventory, ofHousehold, onReady, onConnection,
     );
   }
   return ofHousehold.household.role === 'owner' ? (
-    <OwnerStep api={api} onDone={again} onClose={onClose} />
+    <OwnerStep api={api} allowance={answer.value.allowance} wantsOwnKey={!goesOn} onDone={again} onClose={onClose} />
   ) : (
-    <MemberStep {...ofHousehold} onAgain={again} onClose={onClose} />
+    <MemberStep {...ofHousehold} allowance={answer.value.allowance} onAgain={again} onClose={onClose} />
   );
 }
 
-/** Only an owner can set it up. */
-function MemberStep({ account, household: { id }, onAgain, onClose }: OfHousehold & { readonly onAgain: () => void; readonly onClose: () => void }) {
-  const { t, formatChoice } = useTexts();
+interface MemberStepProps extends OfHousehold {
+  readonly allowance: RecognitionAllowance | null;
+  readonly onAgain: () => void;
+  readonly onClose: () => void;
+}
+
+/** Only an owner can set it up, or enter a key when no included photos are left. */
+function MemberStep({ account, household: { id }, allowance, onAgain, onClose }: MemberStepProps) {
+  const texts = useTexts();
+  const { t, formatChoice } = texts;
   const [owners, setOwners] = useState<readonly string[]>([]);
   useEffect(() => {
     let live = true;
@@ -166,7 +185,10 @@ function MemberStep({ account, household: { id }, onAgain, onClose }: OfHousehol
   }, [account, id]);
   return (
     <Step
-      lines={[t('recognition.household.off'), ...(owners.length === 0 ? [] : [t('recognition.setup.ask', { names: formatChoice(owners) })])]}
+      lines={[
+        ...(allowance === null ? [t('recognition.household.off')] : describeNoneLeft(allowance, false, texts)),
+        ...(owners.length === 0 ? [] : [t('recognition.setup.ask', { names: formatChoice(owners) })]),
+      ]}
       onClose={onClose}
       action={<Button onClick={onAgain}>{t('common.tryAgain')}</Button>}
     />
@@ -201,20 +223,34 @@ function AllSettings({ text, done, children, onDone, onClose }: AllSettingsProps
   );
 }
 
-/** The service chosen for some kind of photo that only needs its key; null when a key is not what is missing. */
-function withoutKey({ engines, modes: { receipt, cart, item } }: RecognitionSettings): RecognitionEngine | null {
-  const chosen = [receipt, cart, item].flatMap((mode) => engines.find((engine) => engine.name === mode?.engine) ?? []);
-  const lacksKey = ({ needsKey, key }: RecognitionEngine): boolean => needsKey && key === null;
-  return chosen.every(lacksKey) ? (chosen[0] ?? null) : null;
+/**
+ * The service whose key is missing: the one chosen for photos, or the first there is when none is chosen and none has its
+ * key. Null when a key is not what is missing.
+ */
+function withoutKey({ engines, modes }: RecognitionSettings): RecognitionEngine | null {
+  const chosen = (['receipt', 'cart', 'item'] as const).flatMap((mode) => engines.find((engine) => engine.name === modes[mode]?.engine) ?? []);
+  const asked = chosen.length > 0 ? chosen : engines;
+  return asked.some(hasItsKey) ? null : (asked[0] ?? null);
 }
 
-function OwnerStep({ api, onDone, onClose }: { readonly api: InventoryApi; readonly onDone: () => void; readonly onClose: () => void }) {
+interface OwnerStepProps {
+  readonly api: InventoryApi;
+  /** Of the included photos, when the household uses those. */
+  readonly allowance: RecognitionAllowance | null;
+  readonly wantsOwnKey: boolean;
+  readonly onDone: () => void;
+  readonly onClose: () => void;
+}
+
+function OwnerStep({ api, allowance, wantsOwnKey, onDone, onClose }: OwnerStepProps) {
   const texts = useTexts();
   const { t } = texts;
   const admin = useMemo(() => api.recognitionAdmin(null), [api]);
   const [settings, setSettings] = useState<InventoryResult<RecognitionSettings> | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [showsAll, setShowsAll] = useState(false);
+  const [isAsked, setIsAsked] = useState(wantsOwnKey);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -238,18 +274,55 @@ function OwnerStep({ api, onDone, onClose }: { readonly api: InventoryApi; reado
     };
     return <Failed problem={describeAdminFailure(settings, texts)} onAgain={again} onClose={onClose} />;
   }
-  const engine = withoutKey(settings.value);
+  const { value } = settings;
+  if (allowance !== null && !isAsked && !showsAll) {
+    /** What was chosen before, or a key that was entered before, only has to work. */
+    const goOnWithOwnKey = async (): Promise<void> => {
+      const ready = value.engines.find((x) => canReadPhotos({ ...value, engines: [x] })) ?? value.engines.find((x) => x.key !== null);
+      if (ready === undefined) {
+        setIsAsked(true);
+        return;
+      }
+      setBusy(true);
+      const tried = await tryKey(admin, value, ready.name);
+      setBusy(false);
+      if (tried.ok && tried.value.ok) {
+        onDone();
+      } else {
+        setShowsAll(true);
+      }
+    };
+    return (
+      <Step
+        lines={describeNoneLeft(allowance, true, texts)}
+        onClose={onClose}
+        action={
+          value.engines.length > 0 && (
+            <Button variant="contained" disabled={busy} onClick={() => void goOnWithOwnKey()}>
+              {t('recognition.setup.ownKey')}
+            </Button>
+          )
+        }
+      >
+        {busy && <Alert severity="info">{t('recognition.settings.test.running')}</Alert>}
+      </Step>
+    );
+  }
+  // A service that wants no key is not what was asked for: it takes the place of the key only when it has been chosen.
+  const isNoneEntered = !canReadPhotos(value) && value.engines.every((x) => x.key === null);
+  const engine = withoutKey(value) ?? (isAsked && isNoneEntered ? value.engines.find((x) => x.needsKey) : undefined) ?? null;
   return engine === null || showsAll ? (
     <AllSettings text={t('recognition.setup.check')} done={t('recognition.settings.continue')} onDone={onDone} onClose={onClose}>
       <RecognitionSettingsScreen api={api} role="owner" />
     </AllSettings>
   ) : (
-    <KeyStep engine={engine.name} admin={admin} onDone={onDone} onAll={() => setShowsAll(true)} onClose={onClose} />
+    <KeyStep engine={engine} settings={value} admin={admin} onDone={onDone} onAll={() => setShowsAll(true)} onClose={onClose} />
   );
 }
 
 interface KeyStepProps {
-  readonly engine: string;
+  readonly engine: RecognitionEngine;
+  readonly settings: RecognitionSettings;
   readonly admin: RecognitionAdmin;
   readonly onDone: () => void;
   readonly onAll: () => void;
@@ -257,7 +330,7 @@ interface KeyStepProps {
 }
 
 /** The key, saved and tried out at once. It is in the field until it works, and nowhere else. */
-function KeyStep({ engine, admin, onDone, onAll, onClose }: KeyStepProps) {
+function KeyStep({ engine, settings, admin, onDone, onAll, onClose }: KeyStepProps) {
   const texts = useTexts();
   const { t } = texts;
   const [typed, setTyped] = useState('');
@@ -266,6 +339,17 @@ function KeyStep({ engine, admin, onDone, onAll, onClose }: KeyStepProps) {
   /** The key is fine or cannot be judged; something else is wrong. */
   const [isElse, setIsElse] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const goBackToIncluded = async (): Promise<void> => {
+    setBusy(true);
+    const saved = await switchKey(admin, settings, 'included');
+    setBusy(false);
+    if (saved.ok) {
+      onDone();
+    } else {
+      setProblem(describeAdminFailure(saved, texts));
+    }
+  };
 
   const save = async (): Promise<void> => {
     const key = typed.trim();
@@ -279,8 +363,7 @@ function KeyStep({ engine, admin, onDone, onAll, onClose }: KeyStepProps) {
     setBusy(true);
     setProblem(null);
     setIsElse(false);
-    const saved = await admin.setKey(engine, key);
-    const tested = saved.ok ? await admin.test(engine) : saved;
+    const tested = await enterKey(admin, settings, engine.name, key);
     setBusy(false);
     if (!tested.ok) {
       setProblem(describeAdminFailure(tested, texts));
@@ -296,13 +379,18 @@ function KeyStep({ engine, admin, onDone, onAll, onClose }: KeyStepProps) {
 
   return (
     <Step
-      lines={[t('recognition.setup.key', { engine })]}
+      lines={[t('recognition.setup.key', { engine: engine.name })]}
       problem={problem}
       onSubmit={() => void save()}
       onClose={onClose}
       action={
         <>
-          {isElse && <Button onClick={onAll}>{t('recognition.settings.open')}</Button>}
+          {settings.usesKey === 'own' && (
+            <Button disabled={busy} onClick={() => void goBackToIncluded()}>
+              {t('recognition.setup.included')}
+            </Button>
+          )}
+          {(isElse || settings.engines.length > 1) && <Button onClick={onAll}>{t('recognition.settings.open')}</Button>}
           <Button type="submit" variant="contained" disabled={busy}>
             {t('recognition.setup.key.save')}
           </Button>
@@ -321,18 +409,7 @@ function KeyStep({ engine, admin, onDone, onAll, onClose }: KeyStepProps) {
         }}
       />
       {busy && <Alert severity="info">{t('recognition.settings.test.running')}</Alert>}
-      <section aria-labelledby="photo-key-about">
-        <Typography id="photo-key-about" variant="subtitle1" component="h3">
-          {t('recognition.settings.about')}
-        </Typography>
-        <Stack component="ul" spacing={0.5} sx={{ m: 0, pl: 2.5 }}>
-          {(['aboutBill', 'aboutLimit', 'aboutPhotos', 'aboutLogin'] as const).map((key) => (
-            <Typography key={key} component="li" variant="body2">
-              {t(`recognition.settings.${key}`)}
-            </Typography>
-          ))}
-        </Stack>
-      </section>
+      <KeyHelp engines={[engine]} open />
     </Step>
   );
 }

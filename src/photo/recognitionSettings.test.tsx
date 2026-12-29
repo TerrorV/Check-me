@@ -347,7 +347,9 @@ describe('engines for the kinds of photos, and limits', () => {
   const save = (user: User) => user.click(button('Save choices'));
 
   it('are saved together', async () => {
-    const { user, service } = await openSettings(two());
+    const known = two();
+    known.settings = { ...known.settings, modes: { ...known.settings.modes, shelf: { engine: 'claude', model: 'claude-large' } } };
+    const { user, service } = await openSettings(known);
     expect(select('Single item')).toHaveDisplayValue('claude: claude-small');
     expect(within(select('Cart')).getAllByRole('option').map((x) => x.textContent)).toEqual([
       'Off',
@@ -369,6 +371,8 @@ describe('engines for the kinds of photos, and limits', () => {
           item: { engine: 'claude', model: 'claude-small' },
           receipt: { engine: 'local', model: 'local-large' },
           cart: null,
+          // Not shown here, but a PUT without it would switch it off.
+          shelf: { engine: 'claude', model: 'claude-large' },
         },
         monthlyPhotoLimit: 250,
         // Not touched, so it keeps its third decimal.

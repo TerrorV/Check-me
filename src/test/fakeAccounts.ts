@@ -243,6 +243,10 @@ export class FakeGateway {
     if (call.startsWith('recognition/')) {
       return this.answerRecognition(request, call, partyId, role);
     }
+    if (call === 'recognition') {
+      const refusal = this.recognition.get(partyId)?.refusal ?? null;
+      return refusal === null ? json(200, { items: [], candidates: [] }) : problem(429, refusal);
+    }
     const stock = this.stock.get(partyId) ?? [];
     const toItem = ({ item }: FakeStock): unknown => ({ ...item, baseUnit: 'pcs', allowedUnits: ['pcs'], locations: [] });
     const [, id, rest] = /^Items\/([^/]+)(?:\/(.+))?$/.exec(call) ?? [];
@@ -250,7 +254,9 @@ export class FakeGateway {
       return json(200, stock.map(toItem));
     }
     if (call === 'capabilities') {
-      return json(200, { productLookup: false, recognition: this.recognition.get(partyId)?.isReady ?? stock.length > 0 });
+      const { recognition, allowance } = this.recognition.get(partyId)?.capabilities ?? { recognition: stock.length > 0, allowance: null };
+      const recognitionAllowance = allowance === null ? {} : { recognitionAllowance: { plan: allowance.plan, unlimited: allowance.limit === null, ...allowance.limit } };
+      return json(200, { productLookup: false, recognition, ...recognitionAllowance });
     }
     const found = stock.find(({ item }) => (id === 'by-barcode' ? item.name === this.barcodes.get(rest) : String(item.id) === id));
     if (id === undefined) {
@@ -299,9 +305,9 @@ export class FakeGateway {
           })),
         }));
       case 'PUT recognition/settings': {
-        const { modes, monthlyPhotoLimit = null, monthlyCostLimit = null } = (await request.json()) as Partial<RecognitionChoices>;
-        const all = { item: null, receipt: null, cart: null, ...modes };
-        return answer(await admin.saveChoices({ modes: all, monthlyPhotoLimit, monthlyCostLimit }));
+        const { modes, monthlyPhotoLimit = null, monthlyCostLimit = null, usesKey } = (await request.json()) as Partial<RecognitionChoices>;
+        const all = { item: null, receipt: null, cart: null, shelf: null, ...modes };
+        return answer(await admin.saveChoices({ modes: all, monthlyPhotoLimit, monthlyCostLimit, ...(usesKey !== undefined && { usesKey }) }));
       }
       case 'GET recognition/usage':
         return answer(await admin.getUsage(), (usage) => usage);

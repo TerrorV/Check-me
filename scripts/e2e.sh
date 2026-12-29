@@ -6,6 +6,8 @@
 # InventoryService with a database for each household (CM-100), which has photos recognised by RecognitionService with its
 # fake engine: that looks at no photo and calls nobody (CM-111). A second engine of it asks e2e/fakeProvider.ts, which says
 # what the first cannot: that a product is an item of the list with another name (CM-110).
+# The first engine has a key of the installation, which it includes for households: two photos a month on the plan `free`,
+# which every household here has (CM-113).
 # Everything runs on 127.0.0.1 and in a temporary directory; nothing talks to production.
 #
 # Environment (all optional):
@@ -170,6 +172,14 @@ if [[ -n "$recognition_dir" ]]; then
     Access__ServiceKeys__inventory="$recognition_key" \
     Access__PartyManagers__0=inventory \
     Recognition__Engines__fake__NeedsKey=true \
+    Recognition__Engines__fake__ApiKey=e2e-key-of-the-installation \
+    Recognition__Included__Enabled=true \
+    Recognition__Included__Modes__Item__Engine=fake Recognition__Included__Modes__Item__Model=fake \
+    Recognition__Included__Modes__Receipt__Engine=fake Recognition__Included__Modes__Receipt__Model=fake \
+    Recognition__Included__Modes__Cart__Engine=fake Recognition__Included__Modes__Cart__Model=fake \
+    Recognition__Included__Plans__free=2 Recognition__Included__Plans__unlimited=unlimited \
+    Recognition__Included__DefaultPlan=free \
+    Recognition__Included__Total__Photos=unlimited Recognition__Included__Total__Cost=unlimited \
     Recognition__Engines__provider__Kind=openai-compatible \
     Recognition__Engines__provider__BaseUrl="$provider_url/v1" \
     Recognition__Engines__provider__Models__0=words \
@@ -213,6 +223,7 @@ echo "==> start gateway with accounts on $accounts_url"
   Accounts__PublicOrigin="$accounts_url" \
   Accounts__AllowInsecureHttp=true \
   Accounts__TestSignIn=true \
+  Accounts__DefaultPlan=free \
   Accounts__RateLimit__PermitLimit=100000 \
   exec dotnet "$work/gateway-bin/Checkme.Gateway.dll"
 ) >"$work/gateway.log" 2>&1 &

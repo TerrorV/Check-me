@@ -614,6 +614,7 @@ export interface components {
         Capabilities: {
             productLookup?: boolean;
             recognition?: boolean;
+            recognitionModes?: string[] | null;
             recognitionAllowance?: components["schemas"]["RecognitionAllowance"];
         };
         ConsumptionConfirmationResponse: {
@@ -886,6 +887,16 @@ export interface components {
             /** Format: int32 */
             left?: number | null;
         };
+        RecognitionBox: {
+            /** Format: double */
+            x1: number;
+            /** Format: double */
+            y1: number;
+            /** Format: double */
+            x2: number;
+            /** Format: double */
+            y2: number;
+        };
         RecognitionCallerUsage: {
             caller: string | null;
             /** Format: int64 */
@@ -905,6 +916,8 @@ export interface components {
             answer: components["schemas"]["CandidateAnswer"];
             /** Format: int32 */
             item?: number | null;
+            seen?: string | null;
+            boxes?: components["schemas"]["RecognitionBox"][] | null;
         };
         RecognitionEngine: {
             name: string | null;
@@ -947,7 +960,7 @@ export interface components {
         /** @enum {string} */
         RecognitionKeySource: "settings" | "configuration";
         /** @enum {string} */
-        RecognitionMode: "item" | "receipt" | "cart";
+        RecognitionMode: "item" | "receipt" | "cart" | "shelf";
         RecognitionModeEngine: {
             engine: string | null;
             model: string | null;
@@ -970,6 +983,7 @@ export interface components {
             item?: components["schemas"]["RecognitionModeEngine"];
             receipt?: components["schemas"]["RecognitionModeEngine"];
             cart?: components["schemas"]["RecognitionModeEngine"];
+            shelf?: components["schemas"]["RecognitionModeEngine"];
         };
         RecognitionPartiesUsage: {
             /** Format: int64 */

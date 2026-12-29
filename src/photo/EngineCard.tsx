@@ -7,7 +7,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
 import type { Texts } from '../i18n/messages';
-import type { InventoryResult, RecognitionAdmin, RecognitionEngine } from '../inventory/client';
+import type { InventoryResult, RecognitionEngine, RecognitionTest } from '../inventory/client';
 import type { Problem } from '../inventory/failures';
 import { ProblemAlert } from '../inventory/ProblemAlert';
 import { formatWhen } from '../inventory/stockFormat';
@@ -17,10 +17,12 @@ import { isSecret } from './secret';
 import { SecretField } from './SecretField';
 
 /** "Key ending in AAAA, set 23 Dec 2026, 08:00." */
-function describeKey({ key, needsKey }: RecognitionEngine, texts: Texts): string {
+function describeKey({ key, needsKey }: RecognitionEngine, ofHousehold: boolean, texts: Texts): string {
   const { t } = texts;
   if (key === null) {
-    return t(needsKey ? 'recognition.settings.key.none' : 'recognition.settings.key.notNeeded');
+    return t(
+      needsKey ? 'recognition.settings.key.none' : ofHousehold ? 'recognition.household.notNeeded' : 'recognition.settings.key.notNeeded',
+    );
   }
   const { last4, setAt } = key;
   if (key.isConfigured || setAt === null) {
@@ -34,14 +36,17 @@ type Notice = { readonly kind: 'success' | 'warning'; readonly text: string } | 
 
 interface EngineCardProps {
   readonly engine: RecognitionEngine;
-  readonly admin: RecognitionAdmin;
   readonly ofHousehold: boolean;
+  /** Saves the key; gives what a test of it found out, or null when it was not tested. */
+  readonly onSave: (key: string) => Promise<InventoryResult<RecognitionTest | null>>;
+  readonly onTest: () => Promise<InventoryResult<RecognitionTest>>;
+  readonly onRemove: () => Promise<InventoryResult<void>>;
   /** The key was set or removed: reads the settings again. */
   readonly onChanged: () => Promise<unknown>;
 }
 
 /** An engine and its key: enter or replace it, test it, remove it. The key is in the field until it is saved, and nowhere else. */
-export function EngineCard({ engine, admin, ofHousehold, onChanged }: EngineCardProps) {
+export function EngineCard({ engine, ofHousehold, onSave, onTest, onRemove, onChanged }: EngineCardProps) {
   const texts = useTexts();
   const { t } = texts;
   const titleId = useId();
@@ -71,6 +76,14 @@ export function EngineCard({ engine, admin, ofHousehold, onChanged }: EngineCard
     setTypedError(null);
   };
 
+  const showTest = ({ ok, code }: RecognitionTest): void => {
+    setNotice(
+      ok
+        ? { kind: 'success', text: t('recognition.settings.test.ok', { engine: name }) }
+        : { kind: 'warning', text: describeTestCode(code, texts) },
+    );
+  };
+
   const save = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     const next = (typed ?? '').trim();
@@ -78,28 +91,28 @@ export function EngineCard({ engine, admin, ofHousehold, onChanged }: EngineCard
       setTypedError(t(next === '' ? 'recognition.settings.key.missing' : 'recognition.settings.key.wrong'));
       return;
     }
-    if ((await run('key', admin.setKey(name, next))) !== undefined) {
+    const saved = await run('key', onSave(next));
+    if (saved !== undefined) {
       closeField();
-      setNotice({ kind: 'success', text: t('recognition.settings.key.saved') });
+      if (saved.value === null) {
+        setNotice({ kind: 'success', text: t('recognition.settings.key.saved') });
+      } else {
+        showTest(saved.value);
+      }
       await onChanged();
     }
   };
 
   const test = async (): Promise<void> => {
-    const answer = await run('test', admin.test(name));
+    const answer = await run('test', onTest());
     if (answer !== undefined) {
-      const { ok, code } = answer.value;
-      setNotice(
-        ok
-          ? { kind: 'success', text: t('recognition.settings.test.ok', { engine: name }) }
-          : { kind: 'warning', text: describeTestCode(code, texts) },
-      );
+      showTest(answer.value);
     }
   };
 
   const remove = async (): Promise<void> => {
     setAsking(false);
-    if ((await run('key', admin.removeKey(name))) !== undefined) {
+    if ((await run('key', onRemove())) !== undefined) {
       setNotice({ kind: 'success', text: t('recognition.settings.key.removed') });
       await onChanged();
     }
@@ -114,7 +127,7 @@ export function EngineCard({ engine, admin, ofHousehold, onChanged }: EngineCard
               {name}
             </Typography>
             <Typography variant="body2" color="textSecondary" sx={{ overflowWrap: 'anywhere' }}>
-              {describeKey(engine, texts)}
+              {describeKey(engine, ofHousehold, texts)}
             </Typography>
           </div>
           {typed === null ? (
@@ -165,12 +178,12 @@ export function EngineCard({ engine, admin, ofHousehold, onChanged }: EngineCard
                   {t('common.cancel')}
                 </Button>
                 <Button type="submit" variant="contained" disabled={busy !== null}>
-                  {t('recognition.settings.key.save')}
+                  {t(ofHousehold ? 'recognition.setup.key.save' : 'recognition.settings.key.save')}
                 </Button>
               </Stack>
             </Stack>
           )}
-          {busy === 'test' && <Alert severity="info">{t('recognition.settings.test.running')}</Alert>}
+          {(busy === 'test' || (busy === 'key' && typed !== null && ofHousehold)) && <Alert severity="info">{t('recognition.settings.test.running')}</Alert>}
           {notice !== null &&
             (notice.kind === 'problem' ? <ProblemAlert problem={notice.problem} /> : <Alert severity={notice.kind}>{notice.text}</Alert>)}
         </Stack>

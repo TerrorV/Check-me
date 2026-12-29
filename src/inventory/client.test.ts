@@ -157,11 +157,11 @@ describe('InventoryService client', () => {
       ok: true,
       value: {
         engines: [
-          { name: 'claude', models: ['small', 'large'], needsKey: true, key: { last4: 'WXYZ', setAt: '2026-12-23T08:00:00Z', isConfigured: false } },
-          { name: 'other', models: ['one'], needsKey: true, key: { last4: null, setAt: null, isConfigured: true } },
-          { name: 'local', models: ['tiny'], needsKey: false, key: null },
+          { name: 'claude', kind: 'anthropic', models: ['small', 'large'], needsKey: true, key: { last4: 'WXYZ', setAt: '2026-12-23T08:00:00Z', isConfigured: false } },
+          { name: 'other', kind: 'anthropic', models: ['one'], needsKey: true, key: { last4: null, setAt: null, isConfigured: true } },
+          { name: 'local', kind: 'openai-compatible', models: ['tiny'], needsKey: false, key: null },
         ],
-        modes: { item: { engine: 'claude', model: 'small' }, receipt: null, cart: null },
+        modes: { item: { engine: 'claude', model: 'small' }, receipt: null, cart: null, shelf: null },
         monthlyPhotoLimit: 100,
         monthlyCostLimit: null,
       },
@@ -176,6 +176,28 @@ describe('InventoryService client', () => {
       ['GET', 'http://inventory.test:5190/api/recognition/usage', 'household-key', 'admin-key'],
       ['GET', 'http://inventory.test:5190/api/capabilities', 'household-key', null],
     ]);
+  });
+
+  it.each([
+    [undefined, null],
+    [{ plan: 'free', unlimited: false, photos: 10, left: 0 }, { plan: 'free', limit: { photos: 10, left: 0 } }],
+    [{ plan: 'unlimited', unlimited: true }, { plan: 'unlimited', limit: null }],
+  ])('reads what the plan of a household includes (%#)', async (recognitionAllowance, allowance) => {
+    const { api } = recording(() => json(200, { productLookup: false, recognition: true, recognitionAllowance }));
+    expect(await api.getCapabilities()).toEqual({ ok: true, value: { productLookup: false, recognition: true, allowance } });
+  });
+
+  it('reads and changes whose key is used, and sends back the mode it does not show', async () => {
+    const small = { engine: 'claude', model: 'small' };
+    const { requests, api } = recording((request) =>
+      request.method === 'PUT' ? new Response(null, { status: 204 }) : json(200, { engines: [], modes: { shelf: small }, usesKey: 'included' }),
+    );
+    const admin = api.recognitionAdmin(null);
+    const settings = await admin.getSettings();
+    const modes = { item: null, receipt: null, cart: null, shelf: small };
+    expect(settings).toEqual({ ok: true, value: { engines: [], modes, monthlyPhotoLimit: null, monthlyCostLimit: null, usesKey: 'included' } });
+    await admin.saveChoices({ modes, monthlyPhotoLimit: null, monthlyCostLimit: null, usesKey: 'own' });
+    expect(await requests[1].json()).toEqual({ modes: { shelf: small }, usesKey: 'own' });
   });
 
   it('sends no key at all for a household, and says that a refusal was one of a household', async () => {
@@ -211,7 +233,7 @@ describe('InventoryService client', () => {
     expect(await admin.test('my engine')).toEqual({ ok: true, value: { ok: false, code: 'key_refused' } });
     expect(await admin.removeKey('my engine')).toEqual(done);
     const small = { engine: 'claude', model: 'small' };
-    expect(await admin.saveChoices({ modes: { item: small, receipt: null, cart: small }, monthlyPhotoLimit: 0, monthlyCostLimit: null })).toEqual(done);
+    expect(await admin.saveChoices({ modes: { item: small, receipt: null, cart: small, shelf: null }, monthlyPhotoLimit: 0, monthlyCostLimit: null })).toEqual(done);
 
     const engine = 'http://inventory.test:5190/api/recognition/settings/engines/my%20engine';
     expect(requests.map((x) => `${x.method} ${x.url}`)).toEqual([

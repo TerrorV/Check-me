@@ -15,6 +15,8 @@ export const texts = {
   'recognition.setup.listName': 'Shopping list',
   'recognition.setup.key': 'One thing is missing: a key for {engine}, the service that reads the photos.',
   'recognition.setup.key.save': 'Save and check',
+  'recognition.setup.ownKey': 'Use my own key',
+  'recognition.setup.included': 'Use what is included',
   'recognition.setup.check':
     'Photo recognition does not work yet. Check that there is a key, that receipts and carts are switched on, and that no limit of this month is reached.',
   'recognition.setup.ask': 'Ask {names}.',
@@ -58,6 +60,8 @@ export const texts = {
   // One per `code` of RecognitionService's contract, for whoever took the photo.
   'recognition.failure.limitReached':
     'The monthly limit for photo recognition is reached. It works again next month, or with a higher limit in the photo recognition settings.',
+  'recognition.failure.totalReached':
+    'This server has read all the photos it includes for this month. It goes on next month, or at once with a key of your own.',
   'recognition.failure.noEngine':
     'Recognition is not set up for this kind of photo. That can be changed in the photo recognition settings.',
   'recognition.failure.noKey': 'Photo recognition has no API key. One is entered in the photo recognition settings.',
@@ -185,10 +189,51 @@ export const texts = {
   'recognition.settings.failure.stale': 'What you see here may be out of date.',
 
   // The same with accounts: an owner of the household manages photo recognition, a member sees whether it works.
+  // How it stands: the photos that the plan of a household includes (PLAN.md D25), or its own key.
+  'recognition.included.left': {
+    one: '{count} of {photos} included photos is left this month.',
+    other: '{count} of {photos} included photos are left this month.',
+  },
+  'recognition.included.usedUp': 'The included photos of this month are used up. There are new ones next month.',
+  'recognition.included.paid': 'A paid plan has more photos.',
+  'recognition.included.unavailable': 'Photo recognition cannot be used at the moment. Try again later.',
+  'recognition.included.ownKey': 'With a key of your own you can go on right away.',
+  'recognition.included.askOwner': 'An owner of the household can enter a key of their own, and it goes on right away.',
+  'recognition.own.left': {
+    one: '{count} photo is left this month before the limit you have set.',
+    other: '{count} photos are left this month before the limit you have set.',
+  },
+  'recognition.own.noKey': 'Photo recognition does not work yet: it needs a key.',
+  'recognition.own.allOff': 'Photo recognition is switched off for every kind of photo. You can change that under “More”.',
+  // Whose key, and where one comes from.
+  'recognition.key.which': 'How photos are read',
+  'recognition.key.included': 'Included',
+  'recognition.key.included.help': 'Nothing to set up. Your plan says how many photos there are each month.',
+  'recognition.key.own': 'My own key',
+  'recognition.key.own.help':
+    'You enter a key from a provider, such as Anthropic. The provider bills you for every photo, and there is no limit but your own.',
+  'recognition.key.notYet':
+    'Photos are still read with what is included. Your own key takes over once it has been entered and tested here.',
+  'recognition.key.from': 'Where does a key come from?',
+  'recognition.key.claude.account': 'For Claude, make an account in the Claude Console, the website of the provider Anthropic.',
+  'recognition.key.claude.open': 'Open the Claude Console',
+  'recognition.key.claude.credit': 'Put some credit on it there. The photos are paid from it.',
+  'recognition.key.claude.create': 'Create an API key there, copy it and enter it here.',
+  'recognition.key.other':
+    'Another service has its keys on the website of its provider: make an account there, create an API key and copy it. Whoever runs this server can tell you which provider it is.',
+  'recognition.more': 'More: models and limits',
+  'recognition.model.about': 'The model is the program that looks at the photo. You need not change anything here.',
+  'recognition.model.compare':
+    'A cheaper one is enough for most receipts and single items. If things are missing from photos of a full cart, choose one that is better with carts.',
+  'recognition.model.cheaper': 'cheaper',
+  'recognition.model.carts': 'better with carts',
+  'recognition.model.dearest': 'most expensive',
+  'recognition.household.choices': 'Model for each kind of photo',
+  'recognition.household.notNeeded': 'No key. This service works without one.',
   'recognition.household.about':
     'Everyone in the household takes photos with this key. Members see whether photo recognition works, but not the key or the cost.',
   'recognition.household.keyHelp': 'It is sent to this server and not kept in this browser. Nobody can read it here again.',
-  'recognition.household.noEngines': 'This server offers no engine. Only whoever runs the server can add one.',
+  'recognition.household.noEngines': 'This server has no service that reads photos. Only whoever runs the server can add one.',
   'recognition.household.works': 'Photo recognition is ready. The lists of this household have the button “Scan a receipt or cart” for it.',
   'recognition.household.off':
     'Photo recognition does not work at the moment. It may not be set up yet, the monthly limit may be reached, or the server cannot reach it. An owner of the household can look into it.',
@@ -201,8 +246,8 @@ export const texts = {
   'recognition.household.failure.broken':
     'Photo recognition has a problem on this server. Try again later. If it stays, tell whoever runs the server.',
   'recognition.household.failure.timeout': 'Photo recognition did not answer in time. Try again.',
-  'recognition.household.failure.notFound': 'This engine is no longer there. Refresh the screen.',
+  'recognition.household.failure.notFound': 'This service is no longer there. Refresh the screen.',
   'recognition.household.failure.badRequest':
-    'This was not accepted. The engines or models may have changed: refresh the screen and try again.',
+    'This was not accepted. The services or models may have changed: refresh the screen and try again.',
   'recognition.household.failure.tooLarge': 'What you entered is too long. Check that you copied only the key.',
 } as const;

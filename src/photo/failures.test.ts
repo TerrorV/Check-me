@@ -13,6 +13,7 @@ const photo = [
   ['unsupported_type', 415, false],
   ['rate_limited', 429, true],
   ['limit_reached', 429, false],
+  ['total_reached', 429, false],
   ['no_engine', 501, false],
   ['no_key', 501, false],
   ['key_refused', 502, false],

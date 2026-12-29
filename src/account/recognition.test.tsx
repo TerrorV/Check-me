@@ -1,14 +1,16 @@
 // Photo recognition of a household (CM-105): its owner manages key, models and limits without an admin key, a member sees
-// whether it works. In the whole app with a fake gateway. Without accounts: src/photo/recognitionSettings.test.tsx.
+// whether it works; and what the plan of a household includes (CM-113). In the whole app with a fake gateway. Without accounts: src/photo/recognitionSettings.test.tsx.
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { languageKey, type Language } from '../i18n/languages';
 import { button, freshBrowserPerTest, gateway, goTo, item, openPage, signInAs, user } from '../test/accountPages';
+import type { RecognitionAllowance, RecognitionSettings } from '../inventory/client';
 import { engine, enteredKey, FakeRecognitionService } from '../test/fakeRecognition';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
 const newKey = 'sk-test-0123456789-WXYZ';
 const page = '#/inventory/recognition';
+const more = 'More: models and limits';
 const works = 'Photo recognition is ready. The lists of this household have the button “Scan a receipt or cart” for it.';
 const off = /^Photo recognition does not work at the moment\./;
 /** What only an owner may see: the key's end, the engine, limits, photos and cost. */
@@ -30,6 +32,25 @@ const withKey = () =>
     { engines: [engine('claude', { key: enteredKey('ABCD') })], monthlyPhotoLimit: 5000 },
     { photos: 1234, estimatedCost: 56.78 },
   );
+
+const ownKey = { engines: [engine('claude', { key: enteredKey('ABCD') })] };
+
+/** An installation that includes photos; the household uses those unless `settings` say otherwise. */
+function including(allowance: Partial<RecognitionAllowance> = {}, settings: Partial<RecognitionSettings> = {}): FakeRecognitionService {
+  const service = new FakeRecognitionService({ usesKey: 'included', ...settings });
+  service.allowance = { ...service.allowance, ...allowance };
+  return service;
+}
+const usedUp = { limit: { photos: 10, left: 0 } };
+const words = {
+  usedUp: 'The included photos of this month are used up. There are new ones next month.',
+  paid: 'A paid plan has more photos.',
+  ownKey: 'With a key of your own you can go on right away.',
+  askOwner: 'An owner of the household can enter a key of their own, and it goes on right away.',
+  unavailable: 'Photo recognition cannot be used at the moment. Try again later.',
+  notYet: /^Photos are still read with what is included\./,
+};
+const radio = (name: 'Included' | 'My own key') => screen.findByRole('radio', { name });
 
 /** Ana owns Home, Boris is a member; `who` is signed in and looks at photo recognition, or another page. */
 async function open(who: 'Ana' | 'Boris', service: FakeRecognitionService | null = withKey(), hash = page) {
@@ -57,11 +78,12 @@ describe('an owner', () => {
     await user.click(await button('Enter key'));
     expect(screen.getByLabelText('New API key')).toHaveAccessibleDescription(/^It is sent to this server and not kept in this browser\./);
     await user.type(screen.getByLabelText('New API key'), newKey);
-    await user.click(await button('Save key'));
+    await user.click(await button('Save and check'));
     expect(await screen.findByText(/^Key ending in WXYZ/)).toBeInTheDocument();
-    await user.click(await button('Test'));
     expect(await screen.findByText('It works: claude answered.')).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Receipt' }), 'claude: claude-large');
+    expect(await screen.findByText(works)).toBeInTheDocument();
+    await user.click(await button(more));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Receipt' }), 'claude-large');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Cart' }), 'Off');
     await user.type(screen.getByLabelText('Photos'), '100');
     await user.click(await button('Save choices'));
@@ -70,7 +92,7 @@ describe('an owner', () => {
     expect(service.keys).toEqual([{ engine: 'claude', key: newKey }]);
     expect(service.saved).toEqual([
       {
-        modes: { item: { engine: 'claude', model: 'claude-small' }, receipt: { engine: 'claude', model: 'claude-large' }, cart: null },
+        modes: { item: { engine: 'claude', model: 'claude-small' }, receipt: { engine: 'claude', model: 'claude-large' }, cart: null, shelf: null },
         monthlyPhotoLimit: 100,
         monthlyCostLimit: null,
       },
@@ -136,7 +158,7 @@ describe('an owner', () => {
     await user.type(screen.getByLabelText('New API key'), newKey);
     gateway.setMember(home, 'Boris', 'owner');
     gateway.setMember(home, 'Ana', 'member');
-    await user.click(await button('Save key'));
+    await user.click(await button('Save and check'));
     expect(await screen.findByText(works)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(secrets);
     expect(screen.queryByLabelText('New API key')).not.toBeInTheDocument();
@@ -162,7 +184,168 @@ describe('an owner', () => {
   });
 });
 
+describe('an owner, where the installation includes photos', () => {
+  it('sees first that it works and how many are left, and nothing about keys, models or cost', async () => {
+    await open('Ana', including({ limit: { photos: 10, left: 7 } }));
+    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent(`${works}7 of 10 included photos are left this month.`);
+    expect(await radio('Included')).toBeChecked();
+    expect(await radio('Included')).toHaveAccessibleDescription(/^Nothing to set up\./);
+    expect(await radio('My own key')).toHaveAccessibleDescription(/The provider bills you for every photo/);
+    for (const role of ['textbox', 'combobox'] as const) {
+      expect(screen.queryByRole(role)).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: more })).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/claude|USD|Estimated/);
+  });
+
+  it('sees no count on a plan without a limit', async () => {
+    await open('Ana', including({ plan: 'unlimited', limit: null }));
+    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent(new RegExp(`${works.slice(-20)}$`));
+    expect(document.body).not.toHaveTextContent(/left this month/);
+  });
+
+  it.each([
+    ['free', true],
+    ['paid', false],
+  ])('is told that the photos of the plan %s are used up, and what helps', async (plan, hasMore) => {
+    await open('Ana', including({ ...usedUp, plan }));
+    expect(await screen.findByText(words.usedUp)).toBeInTheDocument();
+    expect(screen.queryAllByText(words.paid)).toHaveLength(hasMore ? 1 : 0);
+    expect(screen.getByText(words.ownKey)).toBeInTheDocument();
+    expect(screen.queryByText(works)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /buy|upgrade/i })).not.toBeInTheDocument();
+  });
+
+  it('is not told that photos are used up when the installation has reached its total', async () => {
+    const service = including();
+    service.isTotalReached = true;
+    await open('Ana', service);
+    expect(await screen.findByText(words.unavailable)).toBeInTheDocument();
+    expect(screen.getByText(words.ownKey)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/used up|left this month/);
+  });
+
+  it('changes to a key of their own, which counts once it works, and back', async () => {
+    const service = including(usedUp, { monthlyPhotoLimit: 50 });
+    await open('Ana', service);
+    await user.click(await radio('My own key'));
+    expect(await screen.findByText(words.notYet)).toBeInTheDocument();
+    expect(await button('Where does a key come from?')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'Open the Claude Console' })).toHaveAttribute('href', 'https://platform.claude.com/settings/keys');
+    expect(service.saved).toEqual([]);
+
+    service.testResult = { ok: false, code: 'key_refused' };
+    await user.click(await button('Enter key'));
+    await user.type(screen.getByLabelText('New API key'), newKey);
+    await user.click(await button('Save and check'));
+    expect(await screen.findByText(/^The provider does not accept this key\./)).toBeInTheDocument();
+    expect(screen.getByText(words.notYet)).toBeInTheDocument();
+    expect(service.saved).toEqual([]);
+
+    service.testResult = { ok: true, code: null };
+    await user.click(await button('Test'));
+    expect(await screen.findByText(works)).toBeInTheDocument();
+    expect(screen.getByText('50 photos are left this month before the limit you have set.')).toBeInTheDocument();
+    expect(screen.queryByText(words.notYet)).not.toBeInTheDocument();
+    expect(await radio('My own key')).toBeChecked();
+    const small = { engine: 'claude', model: 'claude-small' };
+    const kept = { modes: { item: small, receipt: small, cart: small, shelf: null }, monthlyPhotoLimit: 50, monthlyCostLimit: null };
+    expect(service.saved).toEqual([{ ...kept, usesKey: 'own' }]);
+
+    await user.click(await radio('Included'));
+    expect(await screen.findByText(words.usedUp)).toBeInTheDocument();
+    expect(service.saved.slice(1)).toEqual([{ ...kept, usesKey: 'included' }]);
+    expect(screen.queryByText(/^Key ending in/)).not.toBeInTheDocument();
+    expect(service.settings.engines[0].key).not.toBeNull();
+  });
+
+  it('stays with what is included when only looking at their own key', async () => {
+    const service = including();
+    await open('Ana', service);
+    await user.click(await radio('My own key'));
+    await screen.findByText(words.notYet);
+    await user.click(await radio('Included'));
+    expect(screen.queryByText(words.notYet)).not.toBeInTheDocument();
+    expect(service.saved).toEqual([]);
+  });
+
+  it('is told when the choice could not be saved, and keeps what there was', async () => {
+    const service = including({}, { ...ownKey, usesKey: 'own' });
+    await open('Ana', service);
+    service.failNext.set('saveChoices', { ok: false, status: 504, code: 'timeout' });
+    await user.click(await radio('Included'));
+    expect(await screen.findByText('Photo recognition did not answer in time. Try again.')).toBeInTheDocument();
+    expect(await radio('My own key')).toBeChecked();
+  });
+});
+
+describe('an owner with a key of their own', () => {
+  it('has no choice where the installation includes no photos', async () => {
+    await open('Ana', new FakeRecognitionService(ownKey));
+    expect(await screen.findByText(works)).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/included|plan/);
+    expect(await button('Where does a key come from?')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('gets a sensible choice of models with the first key, where none was made', async () => {
+    const none = { item: null, receipt: null, cart: null, shelf: null };
+    const { service } = await open('Ana', new FakeRecognitionService({ engines: [engine('other', { kind: 'openai-compatible' }), engine('claude')], modes: none }));
+    expect(await screen.findByText('Photo recognition does not work yet: it needs a key.')).toBeInTheDocument();
+    expect(screen.getByText(/^Another service has its keys on the website of its provider/)).toBeInTheDocument();
+    const card = within(screen.getByRole('region', { name: 'claude' }));
+    await user.click(card.getByRole('button', { name: 'Enter key' }));
+    await user.type(screen.getByLabelText('New API key'), newKey);
+    await user.click(await button('Save and check'));
+    expect(await screen.findByText(works)).toBeInTheDocument();
+    const small = { engine: 'claude', model: 'claude-small' };
+    expect(service.settings.modes).toEqual({ item: small, receipt: small, cart: small, shelf: null });
+  });
+
+  it('keeps what they have switched off, also when they test the key', async () => {
+    const none = { item: null, receipt: null, cart: null, shelf: null };
+    const { service } = await open('Ana', new FakeRecognitionService({ ...ownKey, modes: none }));
+    expect(await screen.findByText(/^Photo recognition is switched off for every kind of photo\./)).toBeInTheDocument();
+    expect(await button(more)).toHaveAttribute('aria-expanded', 'true');
+    await user.click(await button('Test'));
+    expect(await screen.findByText('It works: claude answered.')).toBeInTheDocument();
+    expect(service.saved).toEqual([]);
+  });
+
+  it('reads what the models mean, and no name of a service when there is one only', async () => {
+    const models = ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6', 'claude-new'];
+    await open('Ana', new FakeRecognitionService({ engines: [engine('claude', { key: enteredKey('ABCD'), models })] }));
+    await user.click(await button(more));
+    expect(within(screen.getByRole('combobox', { name: 'Cart' })).getAllByRole('option').map((x) => x.textContent)).toEqual([
+      'Off',
+      'claude-haiku-5-5 (cheaper)',
+      'claude-sonnet-5-6 (better with carts)',
+      'claude-opus-5-6 (most expensive)',
+      'claude-new',
+    ]);
+    expect(screen.getByText(/A cheaper one is enough for most receipts/)).toBeInTheDocument();
+  });
+
+  it('is told that their own limit is reached, with the limits open', async () => {
+    await open('Ana', new FakeRecognitionService({ ...ownKey, monthlyPhotoLimit: 3 }, { photos: 3 }));
+    expect(await screen.findByText(/^The monthly limit is reached\./)).toBeInTheDocument();
+    expect(await button(more)).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
 describe('a member', () => {
+  it.each<[string, Partial<RecognitionAllowance>, readonly string[]]>([
+    ['how many included photos are left', { limit: { photos: 10, left: 1 } }, [works, '1 of 10 included photos is left this month.']],
+    ['no count on a plan without a limit', { plan: 'unlimited', limit: null }, [works]],
+    ['that the free ones are used up, and what helps', usedUp, [words.usedUp, words.paid, words.askOwner]],
+    ['that the paid ones are used up, and what helps', { ...usedUp, plan: 'paid' }, [words.usedUp, words.askOwner]],
+  ])('sees %s', async (_, allowance, lines) => {
+    const { home } = await open('Boris', including(allowance));
+    expect((await screen.findByRole('alert')).textContent).toBe(lines.join(''));
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(calls(home)).toEqual([]);
+  });
+
   it('sees that it works, and nothing of the key, the limits or the cost; those are not even asked for', async () => {
     const { home, service } = await open('Boris');
     expect(await screen.findByText(works)).toBeInTheDocument();
@@ -233,7 +416,7 @@ it('still asks for the admin key where the server has no accounts', async () => 
   expect(sent).not.toHaveBeenCalled();
 });
 
-describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | 'off' | 'owners' | 'none', string>>]>([
+describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | 'off' | 'owners' | 'none' | 'left' | 'usedUp' | 'paid' | 'own' | 'notYet' | 'from' | 'more', string>>]>([
   [
     'bg',
     {
@@ -244,6 +427,13 @@ describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | '
       off: 'В момента разпознаването на снимки не работи.',
       owners: 'Само собствениците на домакинството виждат и променят ключа, моделите и лимитите.',
       none: 'На този сървър няма разпознаване на снимки.',
+      left: 'Остават 7 от 10 снимки, включени в плана за този месец.',
+      usedUp: 'Снимките, включени в плана за този месец, свършиха. От следващия месец ще има нови.',
+      paid: 'В платения план има повече снимки.',
+      own: 'Мой ключ',
+      notYet: 'Засега снимките се разпознават с включеното в плана.',
+      from: 'Откъде се взима ключ?',
+      more: 'Още: модели и лимити',
     },
   ],
   [
@@ -256,9 +446,31 @@ describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | '
       off: 'El reconocimiento de fotos no funciona en este momento.',
       owners: 'Solo los propietarios del hogar ven y cambian la clave, los modelos y los límites.',
       none: 'Este servidor no tiene reconocimiento de fotos.',
+      left: 'Quedan 7 de las 10 fotos incluidas este mes.',
+      usedUp: 'Se han agotado las fotos incluidas de este mes. El mes que viene habrá nuevas.',
+      paid: 'Un plan de pago tiene más fotos.',
+      own: 'Mi propia clave',
+      notYet: 'Por ahora las fotos se reconocen con lo incluido.',
+      from: '¿De dónde sale una clave?',
+      more: 'Más: modelos y límites',
     },
   ],
 ])('in %s', (language, words) => {
+  it('words what is included, and the way to a key', async () => {
+    localStorage.setItem(languageKey, language);
+    const { service } = await open('Ana', including({ limit: { photos: 10, left: 7 } }));
+    expect(await screen.findByText(words.left)).toBeInTheDocument();
+    service.allowance = { plan: 'free', ...usedUp };
+    await user.click(await screen.findByRole('radio', { name: words.own }));
+    expect(screen.getByText((text) => text.startsWith(words.notYet))).toBeInTheDocument();
+    expect(await button(words.from)).toBeInTheDocument();
+    expect(await button(words.more)).toBeInTheDocument();
+    go('#/household');
+    await user.click(await link(words.open));
+    expect(await screen.findByText(words.usedUp)).toBeInTheDocument();
+    expect(screen.getByText(words.paid)).toBeInTheDocument();
+  });
+
   it('words what an owner and what a member sees', async () => {
     localStorage.setItem(languageKey, language);
     const { app, home } = await open('Ana');

@@ -6,7 +6,7 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
-import type { RecognitionAdmin, RecognitionChoice, RecognitionMode, RecognitionSettings } from '../inventory/client';
+import type { RecognitionAdmin, PhotoMode, RecognitionChoice, RecognitionSettings } from '../inventory/client';
 import type { Problem } from '../inventory/failures';
 import { ProblemAlert } from '../inventory/ProblemAlert';
 import { quantityText } from '../screens/amount';
@@ -33,8 +33,20 @@ function valueOf(choice: RecognitionChoice | null): string {
   return choice === null ? off : JSON.stringify([choice.engine, choice.model]);
 }
 
+/**
+ * What a model means for whoever pays, by the family in its name; nothing for others. Prices of 2026-12-23, carts as in the
+ * first trial (Checkme.API docs/analysis/platform-direction.md).
+ */
+const meaningOf = [
+  ['haiku', 'recognition.model.cheaper'],
+  ['sonnet', 'recognition.model.carts'],
+  ['opus', 'recognition.model.dearest'],
+] as const;
+
+const findMeaning = (model: string) => meaningOf.find(([family]) => model.toLowerCase().includes(family))?.[1];
+
 /** What the user has changed and not saved yet; the rest shows the settings as they are. */
-type Draft = Partial<Record<RecognitionMode, string>> & { readonly photoLimit?: string; readonly costLimit?: string };
+type Draft = Partial<Record<PhotoMode, string>> & { readonly photoLimit?: string; readonly costLimit?: string };
 
 interface ChoicesFormProps {
   readonly settings: RecognitionSettings;
@@ -43,10 +55,12 @@ interface ChoicesFormProps {
   readonly admin: RecognitionAdmin;
   /** Reads the settings again; true when that worked. */
   readonly onSaved: () => Promise<boolean>;
+  /** Worded for the owner of a household, with what the models mean. */
+  readonly ofHousehold: boolean;
 }
 
 /** Engine and model for each kind of photo, and the monthly limits. RecognitionService takes them all at once. */
-export function ChoicesForm({ settings, currency, admin, onSaved }: ChoicesFormProps) {
+export function ChoicesForm({ settings, currency, admin, onSaved, ofHousehold }: ChoicesFormProps) {
   const texts = useTexts();
   const { t } = texts;
   const titleId = useId();
@@ -61,10 +75,19 @@ export function ChoicesForm({ settings, currency, admin, onSaved }: ChoicesFormP
   const offers = new Map(
     settings.engines.flatMap(({ name, models }) => models.map((model) => [valueOf({ engine: name, model }), { engine: name, model }])),
   );
-  const chosen = (mode: RecognitionMode): string => {
+  const chosen = (mode: PhotoMode): string => {
     const value = draft[mode] ?? valueOf(settings.modes[mode]);
     return offers.has(value) ? value : off;
   };
+  const nameOf = ({ engine, model }: RecognitionChoice): string => {
+    if (!ofHousehold) {
+      return `${engine}: ${model}`;
+    }
+    const meaning = findMeaning(model);
+    const name = settings.engines.length === 1 ? model : `${engine}: ${model}`;
+    return meaning === undefined ? name : `${name} (${t(meaning)})`;
+  };
+  const meanings = new Set([...offers.values()].map(({ model }) => findMeaning(model)).filter((x) => x !== undefined));
   const limitText = (limit: number | null): string => quantityText({ quantity: limit ?? undefined }, texts);
 
   const change = (part: Draft): void => {
@@ -85,10 +108,11 @@ export function ChoicesForm({ settings, currency, admin, onSaved }: ChoicesFormP
     if (monthlyPhotoLimit === undefined || monthlyCostLimit === undefined) {
       return;
     }
-    const choice = (mode: RecognitionMode): RecognitionChoice | null => offers.get(chosen(mode)) ?? null;
+    const choice = (mode: PhotoMode): RecognitionChoice | null => offers.get(chosen(mode)) ?? null;
     setBusy(true);
     const result = await admin.saveChoices({
-      modes: { item: choice('item'), receipt: choice('receipt'), cart: choice('cart') },
+      // `shelf` is not shown here, so it goes back as it came: left out it would be switched off.
+      modes: { ...settings.modes, item: choice('item'), receipt: choice('receipt'), cart: choice('cart') },
       monthlyPhotoLimit,
       monthlyCostLimit,
     });
@@ -106,8 +130,14 @@ export function ChoicesForm({ settings, currency, admin, onSaved }: ChoicesFormP
   return (
     <Stack component="form" noValidate spacing={2} onSubmit={(e) => void submit(e)} aria-labelledby={titleId}>
       <Typography id={titleId} variant="h6" component="h2">
-        {t('recognition.settings.choices')}
+        {t(ofHousehold ? 'recognition.household.choices' : 'recognition.settings.choices')}
       </Typography>
+      {ofHousehold && (
+        <Typography variant="body2" color="textSecondary">
+          {t('recognition.model.about')}
+          {meanings.size > 1 && ` ${t('recognition.model.compare')}`}
+        </Typography>
+      )}
       {photoModes.map((mode) => (
         <TextField
           key={mode}
@@ -120,9 +150,9 @@ export function ChoicesForm({ settings, currency, admin, onSaved }: ChoicesFormP
           slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
         >
           <option value={off}>{t('recognition.settings.off')}</option>
-          {[...offers].map(([value, { engine, model }]) => (
+          {[...offers].map(([value, choice]) => (
             <option key={value} value={value}>
-              {`${engine}: ${model}`}
+              {nameOf(choice)}
             </option>
           ))}
         </TextField>

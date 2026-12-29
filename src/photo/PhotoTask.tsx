@@ -36,6 +36,8 @@ export function PhotoTask({ listId, openId, account, inventory, inventoryApi, on
   const titleId = useId();
   const who = useAccountIfAny(account);
   const [recognition, setRecognition] = useState<InventoryApi | null>(null);
+  /** The owner wants to go on with a key of their own, because no included photos are left. */
+  const [wantsOwnKey, setWantsOwnKey] = useState(false);
   /** What the household step has to do; null: nothing (more), undefined: not known yet. */
   const [missing, setMissing] = useState<MissingHousehold | null | undefined>(undefined);
   const [isConnecting, setIsConnecting] = useState(false);
@@ -73,7 +75,11 @@ export function PhotoTask({ listId, openId, account, inventory, inventoryApi, on
   );
 
   if (recognition !== null) {
-    return <PhotoDialog inventory={recognition} onClose={onClose} />;
+    const enterKey = (): void => {
+      setWantsOwnKey(true);
+      setRecognition(null);
+    };
+    return <PhotoDialog inventory={recognition} onOwnKey={withAccounts && household?.role === 'owner' ? enterKey : undefined} onClose={onClose} />;
   }
   if (who !== null && who.invitation !== null) {
     return null; // it comes first: the household one joins may be the one the list goes into
@@ -104,6 +110,7 @@ export function PhotoTask({ listId, openId, account, inventory, inventoryApi, on
         key={household?.id ?? 'device'}
         inventory={inventory}
         ofHousehold={account === undefined || household === null ? null : { account, household }}
+        wantsOwnKey={wantsOwnKey}
         onReady={ready}
         onConnection={withAccounts ? undefined : () => setIsConnecting(true)}
         onClose={onClose}

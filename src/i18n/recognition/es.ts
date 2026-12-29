@@ -18,6 +18,8 @@ export const texts = {
   'recognition.setup.listName': 'Lista de la compra',
   'recognition.setup.key': 'Solo falta una cosa: una clave para {engine}, el servicio que reconoce las fotos.',
   'recognition.setup.key.save': 'Guardar y comprobar',
+  'recognition.setup.ownKey': 'Usar mi propia clave',
+  'recognition.setup.included': 'Usar lo incluido',
   'recognition.setup.check':
     'El reconocimiento de fotos aún no funciona. Comprueba que haya una clave, que los tickets y los carritos estén activados y que no se haya alcanzado ningún límite de este mes.',
   'recognition.setup.ask': 'Pregunta a {names}.',
@@ -61,6 +63,8 @@ export const texts = {
 
   'recognition.failure.limitReached':
     'Se ha alcanzado el límite mensual del reconocimiento de fotos. Volverá a funcionar el mes que viene, o con un límite más alto en los ajustes del reconocimiento.',
+  'recognition.failure.totalReached':
+    'Este servidor ya ha reconocido todas las fotos que incluye para este mes. Seguirá el mes que viene, o enseguida con una clave propia del hogar.',
   'recognition.failure.noEngine':
     'El reconocimiento no está configurado para este tipo de foto. Se puede cambiar en los ajustes del reconocimiento.',
   'recognition.failure.noKey': 'El reconocimiento de fotos no tiene clave API. Se introduce en los ajustes del reconocimiento.',
@@ -188,10 +192,49 @@ export const texts = {
   'recognition.settings.failure.timeout': 'RecognitionService no ha respondido a tiempo. Inténtalo de nuevo.',
   'recognition.settings.failure.stale': 'Puede que lo que ves aquí ya no esté actualizado.',
 
+  'recognition.included.left': {
+    one: 'Queda {count} de las {photos} fotos incluidas este mes.',
+    other: 'Quedan {count} de las {photos} fotos incluidas este mes.',
+  },
+  'recognition.included.usedUp': 'Se han agotado las fotos incluidas de este mes. El mes que viene habrá nuevas.',
+  'recognition.included.paid': 'Un plan de pago tiene más fotos.',
+  'recognition.included.unavailable': 'El reconocimiento de fotos no se puede usar en este momento. Inténtalo más tarde.',
+  'recognition.included.ownKey': 'Con una clave propia puedes seguir enseguida.',
+  'recognition.included.askOwner': 'Un propietario del hogar puede introducir una clave propia y seguir enseguida.',
+  'recognition.own.left': {
+    one: 'Queda {count} foto este mes hasta el límite que has fijado.',
+    other: 'Quedan {count} fotos este mes hasta el límite que has fijado.',
+  },
+  'recognition.own.noKey': 'El reconocimiento de fotos aún no funciona: necesita una clave.',
+  'recognition.own.allOff': 'El reconocimiento está desactivado para todos los tipos de foto. Puedes cambiarlo en «Más».',
+  'recognition.key.which': 'Cómo se reconocen las fotos',
+  'recognition.key.included': 'Incluido',
+  'recognition.key.included.help': 'No hay que configurar nada. Tu plan determina cuántas fotos hay cada mes.',
+  'recognition.key.own': 'Mi propia clave',
+  'recognition.key.own.help':
+    'Introduces una clave de un proveedor, por ejemplo Anthropic. El proveedor te cobra cada foto y no hay más límite que el tuyo.',
+  'recognition.key.notYet':
+    'Por ahora las fotos se reconocen con lo incluido. Tu clave lo sustituirá en cuanto la introduzcas y se compruebe aquí.',
+  'recognition.key.from': '¿De dónde sale una clave?',
+  'recognition.key.claude.account': 'Para Claude, crea una cuenta en Claude Console, la web del proveedor Anthropic.',
+  'recognition.key.claude.open': 'Abrir Claude Console',
+  'recognition.key.claude.credit': 'Añade allí algo de saldo. Con él se pagan las fotos.',
+  'recognition.key.claude.create': 'Crea allí una clave API, cópiala e introdúcela aquí.',
+  'recognition.key.other':
+    'Las claves de otro servicio están en la web de su proveedor: crea allí una cuenta y una clave API, y cópiala. Quien administra este servidor puede decirte qué proveedor es.',
+  'recognition.more': 'Más: modelos y límites',
+  'recognition.model.about': 'El modelo es el programa que mira la foto. No hace falta que cambies nada aquí.',
+  'recognition.model.compare':
+    'Uno más barato basta para la mayoría de los tickets y productos sueltos. Si en las fotos de un carrito lleno faltan cosas, elige uno mejor con los carritos.',
+  'recognition.model.cheaper': 'más barato',
+  'recognition.model.carts': 'mejor con los carritos',
+  'recognition.model.dearest': 'el más caro',
+  'recognition.household.choices': 'Modelo para cada tipo de foto',
+  'recognition.household.notNeeded': 'Sin clave. Este servicio funciona sin ella.',
   'recognition.household.about':
     'Todos en el hogar hacen fotos con esta clave. Los miembros ven si el reconocimiento funciona, pero no la clave ni el coste.',
   'recognition.household.keyHelp': 'Se envía a este servidor y no se guarda en este navegador. Nadie podrá volver a leerla aquí.',
-  'recognition.household.noEngines': 'Este servidor no ofrece ningún motor. Solo puede añadirlo quien administra el servidor.',
+  'recognition.household.noEngines': 'Este servidor no tiene ningún servicio que reconozca fotos. Solo puede añadirlo quien administra el servidor.',
   'recognition.household.works':
     'El reconocimiento de fotos está listo. Las listas de este hogar tienen para ello el botón «Escanear ticket o carrito».',
   'recognition.household.off':
@@ -206,8 +249,8 @@ export const texts = {
   'recognition.household.failure.broken':
     'El reconocimiento de fotos tiene un problema en este servidor. Inténtalo más tarde. Si continúa, avisa a quien administra el servidor.',
   'recognition.household.failure.timeout': 'El reconocimiento de fotos no ha respondido a tiempo. Inténtalo de nuevo.',
-  'recognition.household.failure.notFound': 'Este motor ya no está. Actualiza la pantalla.',
+  'recognition.household.failure.notFound': 'Este servicio ya no está. Actualiza la pantalla.',
   'recognition.household.failure.badRequest':
-    'No se ha aceptado. Puede que los motores o los modelos hayan cambiado: actualiza la pantalla e inténtalo de nuevo.',
+    'No se ha aceptado. Puede que los servicios o los modelos hayan cambiado: actualiza la pantalla e inténtalo de nuevo.',
   'recognition.household.failure.tooLarge': 'Lo que has escrito es demasiado largo. Comprueba que has copiado solo la clave.',
 } as const satisfies Translation<typeof english>;

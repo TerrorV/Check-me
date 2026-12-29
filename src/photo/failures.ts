@@ -26,6 +26,7 @@ const photoCodes: Readonly<Record<string, Wording & { readonly again: boolean }>
   unsupported_type: { text: 'recognition.failure.unreadable', again: false },
   rate_limited: { text: 'recognition.failure.tooMany', again: true },
   limit_reached: { text: 'recognition.failure.limitReached', again: false },
+  total_reached: { text: 'recognition.failure.totalReached', again: false },
   no_engine: { text: 'recognition.failure.noEngine', again: false },
   no_key: { text: 'recognition.failure.noKey', again: false },
   key_refused: { text: 'recognition.failure.keyRefused', again: false },

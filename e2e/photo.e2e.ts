@@ -6,7 +6,8 @@ import { plainJpeg } from './cameraPhoto.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-111: someone who has never used the app taps the photo button of their empty list and is led to a confirmed receipt:
-// signing in, a household and the key come one after the other, and nobody has to find a menu. With the real gateway,
+// signing in and a household come one after the other, and nobody has to find a menu. CM-113: a key is not needed for the
+// photos the plan includes, two a month here; when they are used up, the owner goes on with a key. With the real gateway,
 // InventoryService and RecognitionService, whose fake engine sees the same three products on every receipt; at 360 px in
 // every language. CHECKME_E2E_SHOTS=<folder> keeps a picture of every step.
 
@@ -25,6 +26,10 @@ const languages = {
     key: 'One thing is missing: a key for fake, the service that reads the photos.',
     keyField: 'New API key',
     saveKey: 'Save and check',
+    usedUp: 'The included photos of this month are used up. There are new ones next month.',
+    paid: 'A paid plan has more photos.',
+    ownKey: 'Use my own key',
+    close: 'Cancel',
     receipt: 'Receipt',
     device: 'Photo from this device',
     check: 'Is this right?',
@@ -39,6 +44,10 @@ const languages = {
     key: 'Липсва само едно: ключ за fake, услугата, която разпознава снимките.',
     keyField: 'Нов API ключ',
     saveKey: 'Запази и провери',
+    usedUp: 'Снимките, включени в плана за този месец, свършиха. От следващия месец ще има нови.',
+    paid: 'В платения план има повече снимки.',
+    ownKey: 'Използвай мой ключ',
+    close: 'Отказ',
     receipt: 'Касов бон',
     device: 'Снимка от това устройство',
     check: 'Така ли е?',
@@ -53,6 +62,10 @@ const languages = {
     key: 'Solo falta una cosa: una clave para fake, el servicio que reconoce las fotos.',
     keyField: 'Nueva clave API',
     saveKey: 'Guardar y comprobar',
+    usedUp: 'Se han agotado las fotos incluidas de este mes. El mes que viene habrá nuevas.',
+    paid: 'Un plan de pago tiene más fotos.',
+    ownKey: 'Usar mi propia clave',
+    close: 'Cancelar',
     receipt: 'Ticket',
     device: 'Foto de este dispositivo',
     check: '¿Es correcto?',
@@ -96,22 +109,16 @@ for (const [language, t] of Object.entries(languages)) {
     taps += 1;
     await button(page, t.next).click();
 
-    await expect(dialog.getByText(t.key)).toBeVisible();
-    await dialog.getByLabel(t.keyField).fill(newKey);
-    await fits('4-key');
-    taps += 1;
-    await button(page, t.saveKey).click();
-
     await expect(button(page, t.receipt)).toHaveAttribute('aria-pressed', 'true');
     await expect(page).toHaveURL(new RegExp(`${hash}$`));
-    await fits('5-photo');
+    await fits('4-photo');
     taps += 1; // the button that asks for the picture
     const picture = await plainJpeg(page, 'white', 900, 1600);
     await page.getByLabel(t.device).setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: picture });
 
     const sheet = page.getByRole('dialog', { name: t.check });
     await expect(sheet.getByRole('checkbox', { name: /^Sample/ })).toHaveCount(3);
-    await fits('6-receipt');
+    await fits('5-receipt');
     taps += 1;
     await sheet.getByRole('button', { name: t.confirm }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -119,19 +126,34 @@ for (const [language, t] of Object.entries(languages)) {
       await expect(page.getByRole('checkbox', { name })).toBeChecked();
     }
     await expect(page).toHaveURL(new RegExp(`${hash}$`));
-    await fits('7-done');
-    expect(taps).toBe(7);
+    await fits('6-done');
+    expect(taps).toBe(6);
 
     // The list is the household's now, and only its members open it.
     const { parties } = (await call(context, 'GET', '/accounts/v1/me')) as { parties: { id: string; name: string }[] };
     expect(parties.map((party) => party.name)).toEqual(['Home']);
     const documents = (await call(context, 'GET', `/accounts/v1/parties/${parties[0].id}/documents`)) as { id: string; access: string }[];
     expect(documents).toContainEqual(expect.objectContaining({ id: hash.slice('#/l/'.length), access: 'members' }));
-    expect(await storage(page)).not.toContain(newKey);
 
-    // Once it is set up, nothing comes in between.
+    // Once it is set up, nothing comes in between, until the included photos are used up.
     await button(page, t.open).click();
-    await expect(page.getByLabel(t.device)).toBeAttached();
+    await page.getByLabel(t.device).setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: picture });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: t.close }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await button(page, t.open).click();
+    await expect(dialog.getByText(t.usedUp)).toBeVisible();
+    await expect(dialog.getByText(t.paid)).toBeVisible();
+    await fits('7-used-up');
+    await button(page, t.ownKey).click();
+    await expect(dialog.getByText(t.key)).toBeVisible();
+    await dialog.getByLabel(t.keyField).fill(newKey);
+    await fits('8-key');
+    await button(page, t.saveKey).click();
+    await expect(button(page, t.receipt)).toHaveAttribute('aria-pressed', 'true');
+    await page.getByLabel(t.device).setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: picture });
+    await expect(sheet.getByRole('checkbox', { name: /^Sample/ })).toHaveCount(3);
+    expect(await storage(page)).not.toContain(newKey);
     await context.close();
   });
 }
@@ -146,6 +168,7 @@ async function openPhotoDialog(browser: Browser, ...names: string[]): Promise<Pa
   const home = await createHousehold(page, 'Home');
   await call(page.context(), 'PUT', `/parties/${home}/inventory/api/recognition/settings`, {
     modes: { receipt: { engine: 'provider', model: 'words' } },
+    usesKey: 'own',
   });
   await openLists(page);
   await button(page, 'New list').click();
@@ -160,6 +183,28 @@ async function openPhotoDialog(browser: Browser, ...names: string[]): Promise<Pa
   await expect(page.getByLabel('Photo from this device')).toBeAttached();
   return page;
 }
+
+test('the settings say how many included photos are left, and change to a key of one\'s own and back', async ({ browser }) => {
+  const page = await openPage(browser);
+  await signIn(page, person('Pavel'));
+  await createHousehold(page, 'Home');
+  await page.goto('/#/inventory/recognition');
+  await expect(page.getByText('2 of 2 included photos are left this month.')).toBeVisible();
+  await page.getByRole('radio', { name: 'My own key' }).click();
+  const card = page.getByRole('region', { name: 'fake', exact: true });
+  await card.getByRole('button', { name: 'Enter key' }).click();
+  await card.getByLabel('New API key').fill(newKey);
+  await button(page, 'Save and check').click();
+  await expect(card.getByText('It works: fake answered.')).toBeVisible();
+  await expect(page.getByText(/^Photos are still read with what is included/)).toHaveCount(0);
+  await expect(page.getByText(/included photos are left/)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'My own key' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Included' }).click();
+  await expect(page.getByText('2 of 2 included photos are left this month.')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await page.context().close();
+});
 
 /** What a photo of a receipt makes of such a list. */
 async function photograph(browser: Browser, ...names: string[]): Promise<{ page: Page; sheet: Locator }> {

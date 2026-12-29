@@ -89,7 +89,7 @@ function AdminKeySettings({ api }: { readonly api: InventoryApi }) {
     );
   }
 
-  return <SettingsView {...opened} problem={problem} busy={busy} onRefresh={() => read(opened.admin)} ofHousehold={false} />;
+  return <SettingsView {...opened} problem={problem} busy={busy} onRefresh={() => read(opened.admin)} />;
 }
 
 interface RecognitionSettingsScreenProps {
@@ -101,7 +101,7 @@ interface RecognitionSettingsScreenProps {
 /**
  * Settings and usage of photo recognition (PLAN.md D19): the engines and their keys, the engine for each kind of photo, the
  * monthly limits. Without accounts they are those of the installation, behind its admin key. With accounts each household has
- * its own: its owners manage them, its members see whether photo recognition works.
+ * its own, or uses what the installation includes (D25): its owners manage that, its members see whether it works.
  */
 export function RecognitionSettingsScreen({ api, role }: RecognitionSettingsScreenProps) {
   return role === undefined ? <AdminKeySettings api={api} /> : role === 'owner' ? <OwnerSettings api={api} /> : <MemberStatus api={api} />;

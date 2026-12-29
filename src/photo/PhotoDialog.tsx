@@ -16,7 +16,7 @@ import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import PhotoLibraryRounded from '@mui/icons-material/PhotoLibraryRounded';
 import { readAwaitedPicture, writeAwaitedPicture } from '../account/deviceStorage';
 import { useTexts } from '../i18n/context';
-import type { InventoryApi, RecognitionMode } from '../inventory/client';
+import type { InventoryApi, PhotoMode } from '../inventory/client';
 import type { Problem } from '../inventory/failures';
 import { ProblemAlert } from '../inventory/ProblemAlert';
 import { useBackCloses } from '../navigation/useBackCloses';
@@ -26,6 +26,7 @@ import { useListStore, useOpenList } from '../store/StoreContext';
 import { ConfirmPhoto } from './ConfirmPhoto';
 import { describePhotoFailure } from './failures';
 import { photoModes } from './modes';
+import { describeNoneLeft } from './status';
 import { applyLines, toLines, type PhotoLine, type ReadyLine } from './photoLines';
 import { preparePhoto } from './preparePhoto';
 
@@ -33,7 +34,8 @@ import { preparePhoto } from './preparePhoto';
 const maxCandidates = 500;
 
 type Step =
-  | { readonly kind: 'choose'; readonly error?: Problem; readonly again?: boolean }
+  /** `noneLeft`: no included photos are left, and only a key of the household's own helps. */
+  | { readonly kind: 'choose'; readonly error?: Problem; readonly again?: boolean; readonly noneLeft?: boolean }
   | { readonly kind: 'busy'; readonly doing: 'recognition.shrinking' | 'recognition.looking' }
   /** The confirmed lines are being written; the dialog stays until they are saved on this device. */
   | { readonly kind: 'applying' }
@@ -42,11 +44,13 @@ type Step =
 
 interface PhotoDialogProps {
   readonly inventory: InventoryApi;
+  /** Leads to where the owner of a household enters a key of their own; undefined for anyone else. */
+  readonly onOwnKey?: () => void;
   readonly onClose: () => void;
 }
 
 /** Ticks off and adds what a photo shows (PLAN.md D14), after the user has confirmed every line. */
-export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
+export function PhotoDialog({ inventory, onOwnKey, onClose }: PhotoDialogProps) {
   const store = useListStore();
   const texts = useTexts();
   const { t } = texts;
@@ -54,7 +58,7 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
   const items = list?.items ?? [];
   /** What a reload has cut off: the photo that was being taken, or its recognition. */
   const [lost] = useState(() => photoModes.find((x) => x === readAwaitedPicture()?.mode));
-  const [mode, setMode] = useState<RecognitionMode>(lost ?? 'receipt');
+  const [mode, setMode] = useState<PhotoMode>(lost ?? 'receipt');
   const [step, setStep] = useState<Step>(() =>
     lost === undefined ? { kind: 'choose' } : { kind: 'choose', error: { text: t('recognition.lost') } },
   );
@@ -87,7 +91,17 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
     if (!result.ok) {
       const { problem, again } = describePhotoFailure(result, texts);
       photo.current = again ? toSend : null;
-      setStep({ kind: 'choose', error: problem, again });
+      // The limit may be the household's own, or that of what is included.
+      const state = result.code === 'limit_reached' ? await inventory.getCapabilities() : null;
+      if (signal.aborted) {
+        return;
+      }
+      const allowance = state?.ok === true ? state.value.allowance : null;
+      const words = allowance === null ? null : describeNoneLeft(allowance, onOwnKey !== undefined, texts, true);
+      setStep({
+        ...{ kind: 'choose', again, noneLeft: words !== null || result.code === 'total_reached' },
+        error: words === null ? problem : { text: words.join(' ') },
+      });
       return;
     }
     photo.current = null;
@@ -177,7 +191,7 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
                     color="primary"
                     aria-label={t('recognition.shows')}
                     value={mode}
-                    onChange={(_, value: RecognitionMode | null) => {
+                    onChange={(_, value: PhotoMode | null) => {
                       if (value !== null) {
                         setMode(value);
                       }
@@ -206,7 +220,12 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
                       {t('inventory.tryAgain')}
                     </Button>
                   )}
-                  <Button variant="contained" startIcon={<PhotoCameraRounded />} onClick={() => openInput(cameraInput)}>
+                  {step.kind === 'choose' && step.noneLeft === true && onOwnKey !== undefined && (
+                    <Button variant="contained" onClick={() => close(onOwnKey)}>
+                      {t('recognition.setup.ownKey')}
+                    </Button>
+                  )}
+                  <Button variant={step.kind === 'choose' && step.noneLeft === true ? 'outlined' : 'contained'} startIcon={<PhotoCameraRounded />} onClick={() => openInput(cameraInput)}>
                     {t('recognition.take')}
                   </Button>
                   <Button variant="outlined" startIcon={<PhotoLibraryRounded />} onClick={() => openInput(fileInput)}>
