@@ -444,6 +444,26 @@ describe('a product ticked off by its barcode is not counted again by the photo 
     expect(lines(await sheet()).filter((line) => line.startsWith('x'))).toEqual([]);
   });
 
+  describe('but the numbers on a receipt say nothing about that', () => {
+    const jam = recognized('jam', { barcode: milkCode });
+    it.each([
+      ['an item still to get', ['bread'], [recognized('bread', { barcode: milkCode }), recognized('jam')], ['x bread', 'x jam']],
+      ['a product that is not on the list', [], [jam], ['x jam']],
+      ['the product itself, by its name', [], [recognized('Milk', { barcode: eggsCode }), jam], ['- milk', 'x jam']],
+    ])('%s', async (_, others, items, expected) => {
+      const api = seeing();
+      vi.spyOn(api, 'recognize').mockResolvedValue({ ok: true, value: { kind: 'receipt', items, answers: null } });
+      const { store, user } = await openScan([milk(), ...others.map((name) => item(name))], api);
+      await scanMilk();
+      await user.click(await shutter());
+      expect(lines(await sheet())).toEqual(expected);
+      const bought = expected.filter((line) => line.startsWith('x')).map((line) => line.slice(2));
+      await user.click(await button(`Confirm (${bought.length})`));
+      await closed();
+      expect(summary(store)).toEqual([`milk done ${milkCode}`, ...bought.map((name) => `${name} done`)]);
+    });
+  });
+
   it('but is after "Undo"', async () => {
     const api = seeing(recognized('milk'));
     const { user } = await openScan([milk()], api);

@@ -121,7 +121,8 @@ interface Counted {
 
 /** The products of the photo that were counted already, by barcode, by name or as the photo was answered. */
 function countedBefore(
-  { items: found, answers }: Recognition,
+  found: readonly RecognizedItem[],
+  answers: Recognition['answers'],
   asked: readonly string[],
   keys: readonly (string | null)[],
   items: readonly Item[],
@@ -189,7 +190,7 @@ export function toLines(
   const found = kind === 'receipt' ? recognition.items.map((one) => ({ ...one, barcode: null })) : recognition.items;
   const outstanding = items.filter((item) => item.state === 'outstanding');
   const { products, keys } = distinct(found, outstanding);
-  const counted = countedBefore(recognition, asked, keys, items, ticked);
+  const counted = countedBefore(found, answers, asked, keys, items, ticked);
 
   /** What each item is in the photo, by its ID. */
   const matches = new Map<string, { readonly products: Set<string>; yes: boolean; sure: boolean }>();
