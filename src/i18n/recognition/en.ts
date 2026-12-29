@@ -70,6 +70,10 @@ export const texts = {
   'recognition.failure.notAllowed': 'Photo recognition does not allow this request. It may be another version than the server needs.',
 
   'recognition.check': 'Is this right?',
+  'recognition.ask': 'Please answer',
+  'recognition.question': 'Is “{seen}” your “{name}”?',
+  'recognition.yes': 'Yes',
+  'recognition.no': 'No',
   'recognition.tick': 'Tick these',
   'recognition.add': 'Add as bought',
   'recognition.confirm': 'Confirm ({count})',

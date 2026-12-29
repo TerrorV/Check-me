@@ -4,7 +4,8 @@
 # Playwright tests in e2e/ (two browser contexts on one list; an offline add arrives once; scanning with a fake camera).
 # A second origin is Checkme.Gateway with accounts and test sign-in in front of the same API (CM-097) and of
 # InventoryService with a database for each household (CM-100), which has photos recognised by RecognitionService with its
-# fake engine: that looks at no photo and calls nobody (CM-111).
+# fake engine: that looks at no photo and calls nobody (CM-111). A second engine of it asks e2e/fakeProvider.ts, which says
+# what the first cannot: that a product is an item of the list with another name (CM-110).
 # Everything runs on 127.0.0.1 and in a temporary directory; nothing talks to production.
 #
 # Environment (all optional):
@@ -44,7 +45,7 @@ cleanup() {
   done
   wait 2>/dev/null || true
   if [[ $status -ne 0 ]]; then
-    for log in "$work"/api.log "$work"/recognition.log "$work"/inventory.log "$work"/gateway.log "$work"/preview.log; do
+    for log in "$work"/api.log "$work"/provider.log "$work"/recognition.log "$work"/inventory.log "$work"/gateway.log "$work"/preview.log; do
       [[ -f "$log" ]] && { echo "---- $log (last 60 lines)" >&2; tail -n 60 "$log" >&2; }
     done
   fi
@@ -120,11 +121,13 @@ web_port="$(free_port)"
 accounts_port="$(free_port)"
 inventory_port="$(free_port)"
 recognition_port="$(free_port)"
+provider_port="$(free_port)"
 api_url="http://127.0.0.1:$api_port"
 web_url="http://127.0.0.1:$web_port"
 accounts_url="http://127.0.0.1:$accounts_port"
 inventory_url="http://127.0.0.1:$inventory_port"
 recognition_url="http://127.0.0.1:$recognition_port"
+provider_url="http://127.0.0.1:$provider_port"
 
 echo "==> start api on $api_url (database $work/checkme.db)"
 (
@@ -149,6 +152,11 @@ curl -fsS -o /dev/null -X POST "$web_url/api/v2/lists" -H 'content-type: applica
 
 recognition_key=""
 if [[ -n "$recognition_dir" ]]; then
+  echo "==> start the fake provider on $provider_url"
+  node e2e/fakeProvider.ts "$provider_port" >"$work/provider.log" 2>&1 &
+  pids+=($!)
+  wait_for "$provider_url/" provider "${pids[-1]}"
+
   echo "==> start recognition on $recognition_url"
   recognition_key="e2e-key-of-the-recognition-service"
   mkdir -p "$work/recognition"
@@ -162,6 +170,9 @@ if [[ -n "$recognition_dir" ]]; then
     Access__ServiceKeys__inventory="$recognition_key" \
     Access__PartyManagers__0=inventory \
     Recognition__Engines__fake__NeedsKey=true \
+    Recognition__Engines__provider__Kind=openai-compatible \
+    Recognition__Engines__provider__BaseUrl="$provider_url/v1" \
+    Recognition__Engines__provider__Models__0=words \
     exec dotnet "$work/recognition-bin/RecognitionService.dll"
   ) >"$work/recognition.log" 2>&1 &
   pids+=($!)

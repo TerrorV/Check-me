@@ -609,9 +609,12 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** @enum {string} */
+        CandidateAnswer: "yes" | "no" | "unsure";
         Capabilities: {
             productLookup?: boolean;
             recognition?: boolean;
+            recognitionAllowance?: components["schemas"]["RecognitionAllowance"];
         };
         ConsumptionConfirmationResponse: {
             proposal?: components["schemas"]["ConsumptionProposal"];
@@ -875,6 +878,14 @@ export interface components {
             quantity?: number;
             unit?: string | null;
         };
+        RecognitionAllowance: {
+            plan: string | null;
+            unlimited: boolean;
+            /** Format: int32 */
+            photos?: number | null;
+            /** Format: int32 */
+            left?: number | null;
+        };
         RecognitionCallerUsage: {
             caller: string | null;
             /** Format: int64 */
@@ -887,6 +898,13 @@ export interface components {
             estimatedCost?: number | null;
             /** Format: int64 */
             photosWithoutCost: number;
+        };
+        RecognitionCandidate: {
+            /** Format: int32 */
+            index: number;
+            answer: components["schemas"]["CandidateAnswer"];
+            /** Format: int32 */
+            item?: number | null;
         };
         RecognitionEngine: {
             name: string | null;
@@ -908,6 +926,11 @@ export interface components {
             ok: boolean;
             code?: string | null;
         };
+        RecognitionIncludedUsage: {
+            /** Format: int64 */
+            photos: number;
+            allowance?: components["schemas"]["RecognitionAllowance"];
+        };
         RecognitionItem: {
             name?: string | null;
             /** Format: decimal */
@@ -919,6 +942,8 @@ export interface components {
             /** Format: int64 */
             matchedItemId?: number | null;
         };
+        /** @enum {string} */
+        RecognitionKeyChoice: "included" | "own";
         /** @enum {string} */
         RecognitionKeySource: "settings" | "configuration";
         /** @enum {string} */
@@ -946,8 +971,36 @@ export interface components {
             receipt?: components["schemas"]["RecognitionModeEngine"];
             cart?: components["schemas"]["RecognitionModeEngine"];
         };
+        RecognitionPartiesUsage: {
+            /** Format: int64 */
+            photos: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: decimal */
+            estimatedCost: number;
+            /** Format: int64 */
+            photosWithoutCost: number;
+            byParty: components["schemas"]["RecognitionPartyUsage"][] | null;
+        };
+        RecognitionPartyUsage: {
+            /** Format: uuid */
+            party?: string | null;
+            /** Format: int64 */
+            photos: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: decimal */
+            estimatedCost?: number | null;
+            /** Format: int64 */
+            photosWithoutCost: number;
+        };
         RecognitionResult: {
             items?: components["schemas"]["RecognitionItem"][] | null;
+            candidates?: components["schemas"]["RecognitionCandidate"][] | null;
         };
         RecognitionSettings: {
             engines: components["schemas"]["RecognitionEngine"][] | null;
@@ -956,6 +1009,7 @@ export interface components {
             monthlyPhotoLimit?: number | null;
             /** Format: decimal */
             monthlyCostLimit?: number | null;
+            usesKey?: components["schemas"]["RecognitionKeyChoice"] | null;
         };
         RecognitionSettingsUpdate: {
             modes: components["schemas"]["RecognitionModes"];
@@ -963,6 +1017,7 @@ export interface components {
             monthlyPhotoLimit?: number | null;
             /** Format: decimal */
             monthlyCostLimit?: number | null;
+            usesKey?: components["schemas"]["RecognitionKeyChoice"] | null;
         };
         RecognitionUsage: {
             month: string | null;
@@ -979,6 +1034,8 @@ export interface components {
             currency: string | null;
             byCaller: components["schemas"]["RecognitionCallerUsage"][] | null;
             byModel: components["schemas"]["RecognitionModelUsage"][] | null;
+            included?: components["schemas"]["RecognitionIncludedUsage"];
+            forParties?: components["schemas"]["RecognitionPartiesUsage"];
         };
         RecordMovementRequest: {
             /** Format: decimal */

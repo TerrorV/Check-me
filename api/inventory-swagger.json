@@ -4974,6 +4974,14 @@
         },
         "additionalProperties": { }
       },
+      "CandidateAnswer": {
+        "enum": [
+          "yes",
+          "no",
+          "unsure"
+        ],
+        "type": "string"
+      },
       "Capabilities": {
         "type": "object",
         "properties": {
@@ -4982,6 +4990,9 @@
           },
           "recognition": {
             "type": "boolean"
+          },
+          "recognitionAllowance": {
+            "$ref": "#/components/schemas/RecognitionAllowance"
           }
         },
         "additionalProperties": false
@@ -5797,6 +5808,33 @@
         },
         "additionalProperties": false
       },
+      "RecognitionAllowance": {
+        "required": [
+          "plan",
+          "unlimited"
+        ],
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "nullable": true
+          },
+          "unlimited": {
+            "type": "boolean"
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "left": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "RecognitionCallerUsage": {
         "required": [
           "caller",
@@ -5831,6 +5869,28 @@
           "photosWithoutCost": {
             "type": "integer",
             "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecognitionCandidate": {
+        "required": [
+          "answer",
+          "index"
+        ],
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/CandidateAnswer"
+          },
+          "item": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -5919,6 +5979,22 @@
         },
         "additionalProperties": false
       },
+      "RecognitionIncludedUsage": {
+        "required": [
+          "photos"
+        ],
+        "type": "object",
+        "properties": {
+          "photos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "allowance": {
+            "$ref": "#/components/schemas/RecognitionAllowance"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecognitionItem": {
         "type": "object",
         "properties": {
@@ -5950,6 +6026,13 @@
           }
         },
         "additionalProperties": false
+      },
+      "RecognitionKeyChoice": {
+        "enum": [
+          "included",
+          "own"
+        ],
+        "type": "string"
       },
       "RecognitionKeySource": {
         "enum": [
@@ -6042,6 +6125,85 @@
         },
         "additionalProperties": false
       },
+      "RecognitionPartiesUsage": {
+        "required": [
+          "byParty",
+          "estimatedCost",
+          "inputTokens",
+          "outputTokens",
+          "photos",
+          "photosWithoutCost"
+        ],
+        "type": "object",
+        "properties": {
+          "photos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedCost": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "photosWithoutCost": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "byParty": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecognitionPartyUsage"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecognitionPartyUsage": {
+        "required": [
+          "inputTokens",
+          "outputTokens",
+          "photos",
+          "photosWithoutCost"
+        ],
+        "type": "object",
+        "properties": {
+          "party": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedCost": {
+            "type": "number",
+            "format": "decimal",
+            "nullable": true
+          },
+          "photosWithoutCost": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecognitionResult": {
         "type": "object",
         "properties": {
@@ -6049,6 +6211,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RecognitionItem"
+            },
+            "nullable": true
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecognitionCandidate"
             },
             "nullable": true
           }
@@ -6081,6 +6250,14 @@
             "type": "number",
             "format": "decimal",
             "nullable": true
+          },
+          "usesKey": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecognitionKeyChoice"
+              }
+            ],
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6105,6 +6282,14 @@
             "minimum": 0,
             "type": "number",
             "format": "decimal",
+            "nullable": true
+          },
+          "usesKey": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecognitionKeyChoice"
+              }
+            ],
             "nullable": true
           }
         },
@@ -6165,6 +6350,12 @@
               "$ref": "#/components/schemas/RecognitionModelUsage"
             },
             "nullable": true
+          },
+          "included": {
+            "$ref": "#/components/schemas/RecognitionIncludedUsage"
+          },
+          "forParties": {
+            "$ref": "#/components/schemas/RecognitionPartiesUsage"
           }
         },
         "additionalProperties": false

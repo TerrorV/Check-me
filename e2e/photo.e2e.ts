@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
-import { atProvider, button, call, origin, person, storage } from './accountPages.ts';
+import { atProvider, button, call, createHousehold, openLists, openPage, origin, person, signIn, storage } from './accountPages.ts';
 import { plainJpeg } from './cameraPhoto.ts';
 import { textProblems } from './textProblems.ts';
 
@@ -135,3 +135,58 @@ for (const [language, t] of Object.entries(languages)) {
     await context.close();
   });
 }
+
+// CM-110: the list and the photo have different names for one product. The answers come through the whole chain: a
+// provider (fakeProvider.ts), RecognitionService, InventoryService and the gateway.
+/** A household's list with these items, and what a photo of a receipt makes of it. */
+async function photograph(browser: Browser, ...names: string[]): Promise<{ page: Page; sheet: Locator }> {
+  const page = await openPage(browser);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(page, person('Olga'));
+  const home = await createHousehold(page, 'Home');
+  await call(page.context(), 'PUT', `/parties/${home}/inventory/api/recognition/settings`, {
+    modes: { receipt: { engine: 'provider', model: 'words' } },
+  });
+  await openLists(page);
+  await button(page, 'New list').click();
+  await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Groceries');
+  await button(page, 'Create').click();
+  for (const name of names) {
+    await page.getByLabel('Add or search').fill(name);
+    await page.getByLabel('Add or search').press('Enter');
+    await expect(page.getByRole('checkbox', { name })).not.toBeChecked();
+  }
+  await button(page, 'Scan a receipt or cart').click();
+  const picture = await plainJpeg(page, 'white', 900, 1600);
+  await page.getByLabel('Photo from this device').setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: picture });
+  const sheet = page.getByRole('dialog', { name: 'Is this right?' });
+  await expect(sheet).toBeVisible();
+  return { page, sheet };
+}
+
+test('a photo ticks off what the list calls by another name, with one tap', async ({ browser }) => {
+  const { page, sheet } = await photograph(browser, 'памперси', 'хляб');
+  await expect(sheet.getByRole('list', { name: 'Tick these' }).getByRole('listitem')).toHaveText([
+    'памперси · 1 pcsIn the photo: Pampers гащи · 1 pcs',
+  ]);
+  await sheet.getByRole('button', { name: 'Confirm (2)' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  for (const name of ['памперси', 'Zewa Deluxe']) {
+    await expect(page.getByRole('checkbox', { name })).toBeChecked();
+  }
+  await expect(page.getByRole('checkbox', { name: 'хляб' })).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Pampers' })).toHaveCount(0);
+  await page.context().close();
+});
+
+test('a photo asks when it is not sure, and the answer ticks the item', async ({ browser }) => {
+  const { page, sheet } = await photograph(browser, 'тоалетна хартия');
+  const question = sheet.getByRole('group', { name: 'Is “Zewa Deluxe” your “тоалетна хартия”?' });
+  await expect(sheet.getByRole('checkbox')).toHaveCount(1); // Pampers, to add
+  await question.getByRole('button', { name: 'Yes' }).click();
+  await sheet.getByRole('button', { name: 'Confirm (2)' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'тоалетна хартия' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Zewa' })).toHaveCount(0);
+  await page.context().close();
+});

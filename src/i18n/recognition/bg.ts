@@ -75,6 +75,10 @@ export const texts = {
   'recognition.failure.notAllowed': 'Разпознаването на снимки не позволява тази заявка. Може би версията му не е подходяща за сървъра.',
 
   'recognition.check': 'Така ли е?',
+  'recognition.ask': 'За уточняване',
+  'recognition.question': 'Дали „{seen}“ е „{name}“ от списъка?',
+  'recognition.yes': 'Да',
+  'recognition.no': 'Не',
   'recognition.tick': 'За отмятане',
   'recognition.add': 'За добавяне като купени',
   'recognition.confirm': 'Потвърди ({count})',

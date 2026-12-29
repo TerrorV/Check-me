@@ -196,7 +196,9 @@ async function fakeInventory(page: Page, { products: [bread, milk, eggs], places
               items: [
                 seen(milk, { quantity: 1234.5, unit: 'pcs', barcode: '4006381333931', confidence: 0.2 }),
                 seen(bread, { quantity: 1.5, unit: 'kg', barcode: '96385074', confidence: 0.2 }),
+                seen(`${milk} 1234567890`, { quantity: 1234.5, unit: 'pcs', barcode: '5449000000996' }),
               ],
+              candidates: [{ index: 0, answer: 'unsure', item: 2 }],
             },
           }));
       return;
@@ -284,6 +286,10 @@ for (const [language, words] of Object.entries(languages)) {
     test(`the photo dialog fits a 360 px screen in ${language}`, async ({ page }) => {
       test.skip(!features.recognition, 'this brand has photo recognition switched off');
       await open(page, '');
+      const field = page.getByRole('search').getByRole('textbox');
+      await field.fill(words.products[2]);
+      await field.press('Enter');
+      await expect(page.getByRole('checkbox', { name: words.products[2] })).toBeVisible();
       await button(page, words.photo).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
@@ -296,7 +302,8 @@ for (const [language, words] of Object.entries(languages)) {
       await expect(dialog.getByRole('alert')).toBeVisible();
       await fits(page, 'photo-failed');
       await button(page, words.tryAgain).click();
-      await button(page, words.edit + words.products[1]).click();
+      await expect(dialog.locator('[data-question]')).toHaveCount(1);
+      await dialog.getByRole('button', { name: words.edit + words.products[1] }).click();
       await fits(page, 'photo-confirm');
     });
 

@@ -134,6 +134,22 @@ export interface RecognizedItem {
   readonly confidence: number;
 }
 
+/** Whether a photo shows what one of the names sent along asks for (INV-097); `unsure`: a person has to decide. */
+export interface CandidateAnswer {
+  /** The name's position among those sent. */
+  readonly index: number;
+  readonly answer: Schemas['CandidateAnswer'];
+  /** The position in `Recognition.items` of the product meant; null for a no. */
+  readonly item: number | null;
+}
+
+/** What a photo seems to show. */
+export interface Recognition {
+  readonly items: readonly RecognizedItem[];
+  /** One for each name sent along; null when the server is too old to answer for them. */
+  readonly answers: readonly CandidateAnswer[] | null;
+}
+
 /** What is known of an engine's key; the key itself is never answered. */
 export interface RecognitionEngineKey {
   /** Null for a key that is too short to show any of it. */
@@ -301,7 +317,7 @@ export interface InventoryApi {
   /** 404 when nobody knows the barcode, 503 when the product database does not answer. */
   getProduct(barcode: string): Promise<InventoryResult<Product>>;
   /**
-   * What a photo (JPEG, PNG or WebP) shows; nothing is changed or stored. `candidates`: names to prefer, at most 500.
+   * What a photo (JPEG, PNG or WebP) shows; nothing is changed or stored. `candidates`: names to answer for, at most 500.
    * 413 photo too large, 415 not such a file, 429 too many requests or the month's limit, 501 not set up, 502 the engine
    * failed, 504 it took too long; `code` says more. The engine may need a minute; an aborted call answers status 0.
    */
@@ -310,7 +326,7 @@ export interface InventoryApi {
     mode: RecognitionMode,
     candidates: readonly string[],
     signal?: AbortSignal,
-  ): Promise<InventoryResult<RecognizedItem[]>>;
+  ): Promise<InventoryResult<Recognition>>;
   /**
    * Settings and usage of photo recognition. The admin key goes along with each call and is kept nowhere else; null for a
    * household, whose owners need none.
@@ -669,7 +685,10 @@ export function createInventoryApi(
             bodySerializer: () => recognitionForm(photo, mode, candidates),
             signal,
           }),
-        (result) => (result.items ?? []).map(toRecognizedItem),
+        (result) => ({
+          items: (result.items ?? []).map(toRecognizedItem),
+          answers: result.candidates?.map(({ index, answer, item }) => ({ index, answer, item: item ?? null })) ?? null,
+        }),
       ),
     recognitionAdmin: (adminKey) => {
       if (!__FEATURE_RECOGNITION__) {

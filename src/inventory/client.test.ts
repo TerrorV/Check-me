@@ -91,7 +91,10 @@ describe('InventoryService client', () => {
     expect(result).toEqual({ ok: true, value: { itemId: 42 } });
   });
 
-  it('sends a photo as a form with one field per candidate and reads what it shows', async () => {
+  it.each([
+    ['answers for them', false],
+    ['has no answers, being older', true],
+  ])('sends a photo as a form with one field per candidate and reads what it shows from a server that %s', async (_, old) => {
     let form: unknown;
     const post = vi.spyOn(globalThis, 'Request').mockImplementation(function (url: RequestInfo | URL, init?: RequestInit) {
       form = init?.body;
@@ -103,6 +106,7 @@ describe('InventoryService client', () => {
           { name: 'Milk', quantity: 1.5, unit: 'l', barcode: '4006381333931', confidence: 0.9, matchedItemId: 3 },
           { name: 'Bread', quantity: null, unit: 'loaf', barcode: null, confidence: 0.4 },
         ],
+        ...(old ? {} : { candidates: [{ index: 0, answer: 'unsure', item: 1 }, { index: 1, answer: 'no' }] }),
       }),
     );
 
@@ -120,10 +124,13 @@ describe('InventoryService client', () => {
     expect((sent.get('image') as File).type).toBe('image/jpeg');
     expect(result).toEqual({
       ok: true,
-      value: [
-        { name: 'Milk', quantity: 1.5, unit: 'l', barcode: '4006381333931', confidence: 0.9 },
-        { name: 'Bread', quantity: null, unit: null, barcode: null, confidence: 0.4 },
-      ],
+      value: {
+        items: [
+          { name: 'Milk', quantity: 1.5, unit: 'l', barcode: '4006381333931', confidence: 0.9 },
+          { name: 'Bread', quantity: null, unit: null, barcode: null, confidence: 0.4 },
+        ],
+        answers: old ? null : [{ index: 0, answer: 'unsure', item: 1 }, { index: 1, answer: 'no', item: null }],
+      },
     });
   });
 

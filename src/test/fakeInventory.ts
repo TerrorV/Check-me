@@ -6,6 +6,7 @@
 // push stays queued, dismiss only before the push, a closed suggestion refuses both) that the screens rely on.
 import type {
   AssignIntakeRequest,
+  CandidateAnswer,
   Capabilities,
   ConsumptionLine,
   ConsumptionProposal,
@@ -19,6 +20,7 @@ import type {
   ProposalLine,
   RecognitionAdmin,
   RecognitionMode,
+  Recognition,
   RecognizedItem,
   Recipe,
   ReorderSettings,
@@ -45,6 +47,9 @@ const factors: Record<Unit, number> = { pcs: 1, g: 1, kg: 1000, ml: 1, l: 1000 }
 export function toBase(quantity: number, unit: Unit, baseUnit: Unit): number {
   return Math.round(((quantity * factors[unit]) / factors[baseUnit]) * 1000) / 1000;
 }
+
+/** By name on the list: the answer, and the position of the product meant. */
+export type Answers = Readonly<Record<string, readonly ['yes' | 'unsure', number]>>;
 
 /** A product in a photo for tests: certain, without amount or barcode. */
 export function recognized(name: string, extra: Partial<RecognizedItem> = {}): RecognizedItem {
@@ -121,6 +126,8 @@ export class FakeInventoryApi implements InventoryApi {
   readonly recognition: FakeRecognitionService | undefined;
   /** What every photo shows. */
   inPhoto: readonly RecognizedItem[];
+  /** What every photo answers for these names, with the position in `inPhoto`; others get a no. Null: a server without answers. */
+  answers: Answers | null = null;
   /** Every recognize call, answered or not. */
   readonly recognitions: { photo: Blob; mode: RecognitionMode; candidates: readonly string[]; signal?: AbortSignal }[] = [];
   locations: StockLocation[];
@@ -274,9 +281,19 @@ export class FakeInventoryApi implements InventoryApi {
     mode: RecognitionMode,
     candidates: readonly string[],
     signal?: AbortSignal,
-  ): Promise<InventoryResult<RecognizedItem[]>> {
+  ): Promise<InventoryResult<Recognition>> {
     this.recognitions.push({ photo, mode, candidates, signal });
-    return this.injected('recognize') ?? { ok: true, value: [...this.inPhoto] };
+    return this.injected('recognize') ?? { ok: true, value: { items: [...this.inPhoto], answers: this.answersFor(candidates) } };
+  }
+
+  private answersFor(candidates: readonly string[]): CandidateAnswer[] | null {
+    const { answers } = this;
+    return answers === null
+      ? null
+      : candidates.map((name, index) => {
+          const [answer, item] = answers[name] ?? ['no', null];
+          return { index, answer, item };
+        });
   }
 
   async getLocations(): Promise<InventoryResult<StockLocation[]>> {

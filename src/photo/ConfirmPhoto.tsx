@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -7,26 +8,79 @@ import DialogContent from '@mui/material/DialogContent';
 import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
-import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import CheckBoxOutlineBlankRounded from '@mui/icons-material/CheckBoxOutlineBlankRounded';
 import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded';
-import EditRounded from '@mui/icons-material/EditRounded';
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import { useTexts } from '../i18n/context';
 import type { Texts } from '../i18n/messages';
 import { AmountFields } from '../screens/AmountFields';
 import { formatAmount, parseAmount } from '../screens/amount';
 import { sameName } from '../store/applyOp';
 import { maxNameLength, type Item } from '../store/types';
-import { canApply, checkLines, doneItemNamed, startAmount, sureEnough, type LineErrors, type PhotoLine, type ReadyLine } from './photoLines';
+import { answerLine, canApply, checkLines, doneItemNamed, startAmount, type LineErrors, type PhotoLine, type ReadyLine } from './photoLines';
 
 /** "Milk · 2 l", as the photo shows it. */
 function seenText({ seen }: PhotoLine, texts: Texts): string {
   const amount = seen.quantity === null ? null : formatAmount({ quantity: seen.quantity, unit: seen.unit ?? undefined }, texts);
   return amount === null ? seen.name : `${seen.name} · ${amount}`;
+}
+
+function Notes({ id, notes }: { readonly id: string; readonly notes: readonly string[] }) {
+  return (
+    <Box id={id} component="span">
+      {notes.map((note) => (
+        <Box key={note} component="span" sx={{ display: 'block' }}>
+          {note}
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+interface QuestionProps {
+  readonly line: PhotoLine;
+  readonly items: readonly Item[];
+  readonly onAnswer: (yes: boolean) => void;
+}
+
+/** "Is “Pampers гащи” your “памперси”?" */
+function Question({ line, items, onAnswer }: QuestionProps) {
+  const texts = useTexts();
+  const { t } = texts;
+  const id = useId();
+  const target = items.find((item) => item.id === line.itemId);
+  const possible = canApply(line, items);
+  const seen = seenText(line, texts);
+  const notes = [
+    ...(seen === line.seen.name ? [] : [t('recognition.seen', { seen })]),
+    ...(line.barcode === null ? [] : [t('inventory.barcode', { barcode: line.barcode })]),
+    ...(possible ? [] : [t(target === undefined ? 'recognition.notOnList' : 'recognition.tickedMeanwhile')]),
+  ];
+  return (
+    <Box
+      component="li"
+      sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: 1, px: { xs: 1, sm: 2 }, py: 0.5 }}
+    >
+      <ListItemText
+        primary={t('recognition.question', { seen: line.seen.name, name: target?.name ?? line.name })}
+        secondary={<Notes id={`${id}-notes`} notes={notes} />}
+        sx={{ flex: '1 1 200px' }}
+        slotProps={{ primary: { id, sx: { overflowWrap: 'anywhere' } } }}
+      />
+      <Stack direction="row" spacing={1} role="group" aria-labelledby={id} aria-describedby={`${id}-notes`} data-question>
+        <Button variant="outlined" disabled={!possible} onClick={() => onAnswer(true)}>
+          {t('recognition.yes')}
+        </Button>
+        <Button variant="outlined" onClick={() => onAnswer(false)}>
+          {t('recognition.no')}
+        </Button>
+      </Stack>
+    </Box>
+  );
 }
 
 interface LineProps {
@@ -41,6 +95,7 @@ interface LineProps {
 function Line({ line, items, editing, errors, onChange, onEdit }: LineProps) {
   const texts = useTexts();
   const { t } = texts;
+  const notesId = useId();
   const target = items.find((item) => item.id === line.itemId);
   const possible = canApply(line, items);
   const name = target?.name ?? line.name;
@@ -50,7 +105,7 @@ function Line({ line, items, editing, errors, onChange, onEdit }: LineProps) {
   const notes = [
     ...(sameName(shown, seenText(line, texts)) ? [] : [t('recognition.seen', { seen: seenText(line, texts) })]),
     ...(line.barcode === null ? [] : [t('inventory.barcode', { barcode: line.barcode })]),
-    ...(line.seen.confidence < sureEnough ? [t('recognition.unsure')] : []),
+    ...(line.unsure ? [t('recognition.unsure')] : []),
     ...(possible ? [] : [t(target === undefined ? 'recognition.notOnList' : 'recognition.tickedMeanwhile')]),
     ...(line.itemId === null && doneItemNamed(line.name, items) !== undefined
       ? [t('recognition.alreadyDone')]
@@ -62,31 +117,34 @@ function Line({ line, items, editing, errors, onChange, onEdit }: LineProps) {
   const outstanding = items.filter((item) => item.state === 'outstanding');
 
   return (
-    <Box component="li">
+    <Box component="li" data-line={line.key}>
       <Box sx={{ display: 'flex', alignItems: 'center' }}>
-        <ListItemButton
+        <IconButton
           role="checkbox"
           aria-checked={checked}
           aria-label={shown}
+          aria-describedby={notesId}
           disabled={!possible}
           onClick={() => onChange({ selected: !line.selected })}
+          sx={{ p: 1.5 }}
         >
-          <ListItemIcon sx={{ minWidth: 40 }}>{checked ? <CheckBoxRounded color="primary" /> : <CheckBoxOutlineBlankRounded />}</ListItemIcon>
+          {checked ? <CheckBoxRounded color="primary" /> : <CheckBoxOutlineBlankRounded />}
+        </IconButton>
+        {/* The name is what is tapped when it is the wrong one. */}
+        <ListItemButton
+          aria-label={t('list.edit', { name: shown })}
+          aria-expanded={possible && editing}
+          disabled={!possible}
+          onClick={onEdit}
+          sx={{ pl: 0.5, pr: 1 }}
+        >
           <ListItemText
             primary={shown}
-            secondary={notes.map((note) => (
-              <Box key={note} component="span" sx={{ display: 'block' }}>
-                {note}
-              </Box>
-            ))}
+            secondary={<Notes id={notesId} notes={notes} />}
             slotProps={{ primary: { sx: { overflowWrap: 'anywhere' } } }}
           />
+          {possible && <ExpandMoreRounded color="action" sx={{ transform: editing ? 'rotate(180deg)' : 'none' }} />}
         </ListItemButton>
-        {possible && (
-          <IconButton aria-label={t('list.edit', { name })} aria-expanded={editing} onClick={onEdit}>
-            <EditRounded />
-          </IconButton>
-        )}
       </Box>
       {possible && editing && (
         <Stack role="group" aria-label={t('recognition.change', { name })} spacing={1.5} sx={{ pl: { xs: 2, sm: 7 }, pr: 2, py: 1 }}>
@@ -98,7 +156,7 @@ function Line({ line, items, editing, errors, onChange, onEdit }: LineProps) {
             value={line.itemId ?? ''}
             onChange={(e) => {
               const item = outstanding.find((x) => x.id === e.target.value);
-              onChange({ itemId: item?.id ?? null, ...startAmount(line.seen, item, texts) });
+              onChange({ itemId: item?.id ?? null, unsure: false, ...startAmount(line.seen, item, texts) });
             }}
             error={line.itemId !== null && nameError !== undefined}
             helperText={line.itemId === null ? undefined : nameError}
@@ -158,9 +216,11 @@ interface ConfirmPhotoProps {
 
 const noErrors: ReadonlyMap<number, LineErrors> = new Map();
 
-/** What the photo shows, in two groups; the user corrects and unticks lines, and only then is anything applied. */
+/** What the photo shows, questions first; the user answers, corrects and unticks lines, and only then is anything applied. */
 export function ConfirmPhoto({ initialLines, items, onConfirm, onCancel }: ConfirmPhotoProps) {
-  const { t } = useTexts();
+  const texts = useTexts();
+  const { t } = texts;
+  const sheet = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState(initialLines);
   const [editing, setEditing] = useState<ReadonlySet<number>>(new Set());
   const [errors, setErrors] = useState(noErrors);
@@ -169,6 +229,18 @@ export function ConfirmPhoto({ initialLines, items, onConfirm, onCancel }: Confi
   const change = (key: number, changes: Partial<PhotoLine>): void => {
     setLines((now) => now.map((line) => (line.key === key ? { ...line, ...changes } : line)));
     setErrors(noErrors);
+  };
+
+  const answer = (key: number, yes: boolean): void => {
+    flushSync(() => {
+      setLines((now) => answerLine(now, key, yes, items, texts));
+      setErrors(noErrors);
+    });
+    // The buttons are gone: on to the next question, or to what the answer made of this one.
+    const next = ['[data-question] button:enabled', `[data-line="${key}"] [role="checkbox"]`, '[role="checkbox"]']
+      .map((selector) => sheet.current?.querySelector<HTMLElement>(selector))
+      .find((found) => found !== null && found !== undefined);
+    next?.focus({ preventScroll: true });
   };
 
   const toggleEditing = (key: number): void => {
@@ -192,17 +264,21 @@ export function ConfirmPhoto({ initialLines, items, onConfirm, onCancel }: Confi
           {title}
         </Typography>
         <List disablePadding aria-labelledby={id}>
-          {members.map((line) => (
-            <Line
-              key={line.key}
-              line={line}
-              items={items}
-              editing={editing.has(line.key)}
-              errors={errors.get(line.key) ?? {}}
-              onChange={(changes) => change(line.key, changes)}
-              onEdit={() => toggleEditing(line.key)}
-            />
-          ))}
+          {members.map((line) =>
+            line.asks ? (
+              <Question key={line.key} line={line} items={items} onAnswer={(yes) => answer(line.key, yes)} />
+            ) : (
+              <Line
+                key={line.key}
+                line={line}
+                items={items}
+                editing={editing.has(line.key)}
+                errors={errors.get(line.key) ?? {}}
+                onChange={(changes) => change(line.key, changes)}
+                onEdit={() => toggleEditing(line.key)}
+              />
+            ),
+          )}
         </List>
       </Box>
     );
@@ -210,9 +286,10 @@ export function ConfirmPhoto({ initialLines, items, onConfirm, onCancel }: Confi
   return (
     <>
       <DialogContent sx={{ px: { xs: 1, sm: 3 } }}>
-        <Stack spacing={2}>
-          {group('photo-tick', t('recognition.tick'), lines.filter((line) => line.itemId !== null))}
-          {group('photo-add', t('recognition.add'), lines.filter((line) => line.itemId === null))}
+        <Stack ref={sheet} spacing={2}>
+          {group('photo-ask', t('recognition.ask'), lines.filter((line) => line.asks))}
+          {group('photo-tick', t('recognition.tick'), lines.filter((line) => !line.asks && line.itemId !== null))}
+          {group('photo-add', t('recognition.add'), lines.filter((line) => !line.asks && line.itemId === null))}
         </Stack>
       </DialogContent>
       <DialogActions>

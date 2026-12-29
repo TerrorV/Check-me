@@ -76,6 +76,10 @@ export const texts = {
     'El reconocimiento de fotos no permite esta petición. Puede que su versión no sea la que necesita el servidor.',
 
   'recognition.check': '¿Es correcto?',
+  'recognition.ask': 'Para aclarar',
+  'recognition.question': '¿«{seen}» corresponde a «{name}» de la lista?',
+  'recognition.yes': 'Sí',
+  'recognition.no': 'No',
   'recognition.tick': 'Para tachar',
   'recognition.add': 'Para añadir como comprados',
   'recognition.confirm': 'Confirmar ({count})',

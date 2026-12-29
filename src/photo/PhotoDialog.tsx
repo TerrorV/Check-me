@@ -67,8 +67,8 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
 
   const recognize = async (toSend: Blob): Promise<void> => {
     const signal = start('recognition.looking');
-    const candidates = (store.getList()?.items ?? []).filter((item) => item.state === 'outstanding').map((item) => item.name);
-    const result = await inventory.recognize(toSend, mode, candidates.slice(0, maxCandidates), signal);
+    const asked = (store.getList()?.items ?? []).filter((item) => item.state === 'outstanding').slice(0, maxCandidates);
+    const result = await inventory.recognize(toSend, mode, asked.map((item) => item.name), signal);
     if (signal.aborted) {
       return;
     }
@@ -79,7 +79,7 @@ export function PhotoDialog({ inventory, onClose }: PhotoDialogProps) {
       return;
     }
     photo.current = null;
-    const lines = toLines(result.value, store.getList()?.items ?? [], texts);
+    const lines = toLines(result.value, asked.map((item) => item.id), store.getList()?.items ?? [], texts);
     setStep(lines.length === 0 ? { kind: 'empty' } : { kind: 'confirm', lines });
   };
 

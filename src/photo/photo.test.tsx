@@ -3,12 +3,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
-import type { InventoryResult, RecognizedItem } from '../inventory/client';
+import type { InventoryResult, Recognition, RecognizedItem } from '../inventory/client';
 import { inventorySettingsKey } from '../inventory/settings';
 import { recallBarcode, rememberBarcode } from '../scan/knownBarcodes';
 import { MemoryListStore } from '../store/MemoryListStore';
 import type { Item } from '../store/types';
-import { FakeInventoryApi, recognized } from '../test/fakeInventory';
+import { FakeInventoryApi, recognized, type Answers } from '../test/fakeInventory';
 import { preparePhoto } from './preparePhoto';
 
 vi.mock('./preparePhoto', () => ({ preparePhoto: vi.fn() }));
@@ -33,6 +33,13 @@ function item(name: string, extra: Partial<Item> = {}): Item {
 
 /** An InventoryService with an engine that sees these products in every photo. */
 const seeing = (...inPhoto: RecognizedItem[]) => new FakeInventoryApi({ capabilities: { recognition: true }, inPhoto });
+
+/** The same, and a server that says for each name on the list whether it is in the photo (INV-097). */
+function answering(answers: Answers, ...inPhoto: RecognizedItem[]): FakeInventoryApi {
+  const api = seeing(...inPhoto);
+  api.answers = answers;
+  return api;
+}
 
 /** Every write to the list, in order. */
 function recordWrites(store: MemoryListStore): string[] {
@@ -84,10 +91,20 @@ const lines = (dialog: HTMLElement, name: string) =>
     .getAllByRole('checkbox')
     .map((line) => `${line.getAttribute('aria-checked') === 'true' ? 'x' : '-'} ${line.getAttribute('aria-label')}`);
 const line = (dialog: HTMLElement, name: string) => within(dialog).getByRole('checkbox', { name });
+/** The name of a line, which opens its fields when tapped; an amount may follow it. */
+const nameOf = (dialog: HTMLElement, name: string) =>
+  within(dialog).getByRole('button', { name: (label) => label === `Edit ${name}` || label.startsWith(`Edit ${name} · `) });
 const edit = async (user: User, dialog: HTMLElement, name: string) => {
-  await user.click(within(dialog).getByRole('button', { name: `Edit ${name}` }));
+  await user.click(nameOf(dialog, name));
   return within(dialog).getByRole('group', { name: `Change ${name}` });
 };
+const question = (dialog: HTMLElement, text: string) => within(dialog).getByRole('group', { name: text });
+const questions = (dialog: HTMLElement) =>
+  within(dialog)
+    .queryAllByRole('button', { name: 'Yes' })
+    .map((yes) => yes.closest('li')?.querySelector('p, span')?.textContent);
+const reply = (user: User, dialog: HTMLElement, text: string, button: 'Yes' | 'No') =>
+  user.click(within(question(dialog, text)).getByRole('button', { name: button }));
 const confirm = (user: User) => user.click(screen.getByRole('button', { name: /^Confirm/ }));
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
@@ -225,8 +242,8 @@ describe('matching', () => {
     const { store, user, writes } = await openDialog([item('milk', { quantity: 2, unit: 'l', barcode: eggsCode })], api);
     await choose(user);
     const dialog = await sheet();
-    expect(line(dialog, 'milk · 2 l')).toHaveTextContent('In the photo: milk · 1 l');
-    expect(line(dialog, 'milk · 2 l')).toHaveTextContent(`Barcode ${milkCode}`);
+    expect(line(dialog, 'milk · 2 l')).toHaveAccessibleDescription(expect.stringContaining('In the photo: milk · 1 l'));
+    expect(line(dialog, 'milk · 2 l')).toHaveAccessibleDescription(expect.stringContaining(`Barcode ${milkCode}`));
     await confirm(user);
     await closed();
     expect(summary(store)).toEqual([`milk done 2 l ${eggsCode}`]);
@@ -240,13 +257,177 @@ describe('matching', () => {
     await choose(user);
     const dialog = await sheet();
     expect(lines(dialog, 'Tick these')).toEqual(['- milk']);
-    expect(line(dialog, 'milk')).toHaveTextContent('Not sure about this one.');
+    expect(line(dialog, 'milk')).toHaveAccessibleDescription(expect.stringContaining('Not sure about this one.'));
     expect(lines(dialog, 'Add as bought')).toEqual(['- Bread', 'x jam']);
-    expect(line(dialog, 'Bread')).toHaveTextContent('Already ticked off.');
+    expect(line(dialog, 'Bread')).toHaveAccessibleDescription(expect.stringContaining('Already ticked off.'));
     await confirm(user);
     await closed();
     expect(summary(store)).toEqual(['milk outstanding', 'bread done', 'jam done']);
     expect(writes).toEqual(['add', 'setState']);
+  });
+});
+
+describe('matching by the answer for each item', () => {
+  const pampers = recognized('Pampers гащи', { quantity: 2, unit: 'pcs', barcode: milkCode });
+  const asking = 'Is “Pampers гащи” your “памперси”?';
+  const lone = [`памперси done 2 pcs ${milkCode}`, 'bread outstanding'];
+
+  async function openSheet(listItems: Item[], api: FakeInventoryApi) {
+    const opened = await openDialog(listItems, api);
+    await choose(opened.user);
+    return { ...opened, dialog: await sheet() };
+  }
+
+  it('ticks a yes, and shows both names', async () => {
+    const { store, user, dialog } = await openSheet([item('памперси'), item('bread')], answering({ памперси: ['yes', 0] }, pampers));
+    expect(lines(dialog, 'Tick these')).toEqual(['x памперси · 2 pcs']);
+    expect(nameOf(dialog, 'памперси')).toHaveTextContent('In the photo: Pampers гащи · 2 pcs');
+    expect(group(dialog, 'Add as bought')).toBeNull();
+    expect(questions(dialog)).toEqual([]);
+    await confirm(user);
+    await closed();
+    expect(summary(store)).toEqual(lone);
+  });
+
+  it('ticks a yes also when the engine guesses which product it is, and says so', async () => {
+    const { dialog } = await openSheet([item('памперси')], answering({ памперси: ['yes', 0] }, { ...pampers, confidence: 0.3 }));
+    expect(lines(dialog, 'Tick these')).toEqual(['x памперси · 2 pcs']);
+    expect(nameOf(dialog, 'памперси')).toHaveTextContent('Not sure about this one.');
+  });
+
+  it('asks about an unsure, and leaves both alone until it is answered', async () => {
+    const api = answering({ памперси: ['unsure', 0], bread: ['yes', 1] }, pampers, recognized('Rye'));
+    const { store, user, dialog } = await openSheet([item('памперси'), item('bread')], api);
+    expect(questions(dialog)).toEqual([asking]);
+    expect(question(dialog, asking)).toHaveAccessibleDescription(`In the photo: Pampers гащи · 2 pcs Barcode ${milkCode}`);
+    expect(lines(dialog, 'Tick these')).toEqual(['x bread']);
+    expect(group(dialog, 'Add as bought')).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm (1)' }));
+    await closed();
+    expect(summary(store)).toEqual(['памперси outstanding', 'bread done']);
+  });
+
+  it('ticks the item after "Yes"', async () => {
+    const { store, user, dialog, writes } = await openSheet([item('памперси'), item('bread')], answering({ памперси: ['unsure', 0] }, pampers));
+    expect(within(dialog).getByRole('button', { name: 'Confirm (0)' })).toBeDisabled();
+    await reply(user, dialog, asking, 'Yes');
+    expect(questions(dialog)).toEqual([]);
+    expect(lines(dialog, 'Tick these')).toEqual(['x памперси · 2 pcs']);
+    expect(line(dialog, 'памперси · 2 pcs')).toHaveFocus();
+    expect(writes).toEqual([]);
+    await confirm(user);
+    await closed();
+    expect(summary(store)).toEqual(lone);
+  });
+
+  it('adds the product after "No"', async () => {
+    const { store, user, dialog } = await openSheet([item('памперси'), item('bread')], answering({ памперси: ['unsure', 0] }, pampers));
+    await reply(user, dialog, asking, 'No');
+    expect(questions(dialog)).toEqual([]);
+    expect(group(dialog, 'Tick these')).toBeNull();
+    expect(lines(dialog, 'Add as bought')).toEqual(['x Pampers гащи · 2 pcs']);
+    await confirm(user);
+    await closed();
+    expect(summary(store)).toEqual(['памперси outstanding', 'bread outstanding', `Pampers гащи done 2 pcs ${milkCode}`]);
+  });
+
+  it('asks about each item one product may be, and counts the product once', async () => {
+    const api = answering({ памперси: ['unsure', 0], пелени: ['unsure', 0], гащи: ['unsure', 0] }, pampers);
+    const { store, user, dialog } = await openSheet([item('памперси'), item('пелени'), item('гащи')], api);
+    expect(questions(dialog)).toHaveLength(3);
+    await reply(user, dialog, asking, 'No');
+    expect(group(dialog, 'Add as bought')).toBeNull(); // it may still be one of the others
+    expect(within(question(dialog, 'Is “Pampers гащи” your “пелени”?')).getByRole('button', { name: 'Yes' })).toHaveFocus();
+    await reply(user, dialog, 'Is “Pampers гащи” your “пелени”?', 'Yes');
+    await reply(user, dialog, 'Is “Pampers гащи” your “гащи”?', 'Yes');
+    expect(lines(dialog, 'Tick these')).toEqual(['x пелени · 2 pcs', 'x гащи']);
+    await confirm(user);
+    await closed();
+    expect(summary(store)).toEqual(['памперси outstanding', `пелени done 2 pcs ${milkCode}`, 'гащи done']);
+  });
+
+  it('ticks every item one product is, and counts the product once', async () => {
+    const api = answering({ памперси: ['yes', 0], пелени: ['yes', 0] }, pampers);
+    const { store, user, dialog } = await openSheet([item('памперси'), item('пелени')], api);
+    expect(lines(dialog, 'Tick these')).toEqual(['x памперси · 2 pcs', 'x пелени']);
+    await confirm(user);
+    await closed();
+    expect(summary(store)).toEqual([`памперси done 2 pcs ${milkCode}`, 'пелени done']);
+  });
+
+  it('goes by the barcode on the item before any answer', async () => {
+    const api = answering({ bread: ['yes', 0], jam: ['unsure', 0] }, recognized('Rye loaf', { barcode: milkCode }));
+    const { dialog } = await openSheet([item('bread'), item('jam'), item('rye', { barcode: milkCode })], api);
+    expect(lines(dialog, 'Tick these')).toEqual(['x rye']);
+    expect(group(dialog, 'Add as bought')).toBeNull();
+    expect(questions(dialog)).toEqual([]);
+  });
+
+  it('makes one line of two products for one item', async () => {
+    const api = answering(
+      { памперси: ['yes', 1] },
+      recognized('Pampers 4', { quantity: 1, unit: 'pcs', barcode: milkCode }),
+      recognized('Pampers гащи', { quantity: 2, unit: 'pcs' }),
+      recognized('памперси', { quantity: 3, unit: 'pcs' }),
+    );
+    const { store, user, dialog } = await openSheet([item('памперси', { barcode: milkCode })], api);
+    expect(lines(dialog, 'Tick these')).toEqual(['x памперси · 6 pcs']);
+    expect(nameOf(dialog, 'памперси')).toHaveTextContent('In the photo: Pampers 4, Pampers гащи, памперси · 6 pcs');
+    expect(group(dialog, 'Add as bought')).toBeNull();
+    await confirm(user);
+    await closed();
+    expect(summary(store)).toEqual([`памперси done 6 pcs ${milkCode}`]);
+  });
+
+  it('counts the same product seen twice for the item that one of them answers', async () => {
+    const api = answering({ памперси: ['yes', 0] }, recognized('Pampers', { quantity: 1, unit: 'pcs' }), recognized('pampers ', { quantity: 2, unit: 'pcs' }));
+    const { dialog } = await openSheet([item('памперси')], api);
+    expect(lines(dialog, 'Tick these')).toEqual(['x памперси · 3 pcs']);
+    expect(group(dialog, 'Add as bought')).toBeNull();
+  });
+
+  it('adds a product that no item asks for, and only proposes the item with its name', async () => {
+    const { dialog } = await openSheet([item('milk'), item('bread')], answering({}, recognized('Milk'), recognized('Jam')));
+    expect(lines(dialog, 'Tick these')).toEqual(['- milk']);
+    expect(line(dialog, 'milk')).toHaveAccessibleDescription('Not sure about this one.');
+    expect(lines(dialog, 'Add as bought')).toEqual(['x Jam']);
+  });
+
+  it('goes by name for an item that came onto the list while the photo was looked at', async () => {
+    const api = answering({ памперси: ['yes', 0] }, pampers, recognized('Jam'));
+    const recognize = api.recognize.bind(api);
+    const { store, user } = await openDialog([item('памперси')], api);
+    vi.spyOn(api, 'recognize').mockImplementation(async (...args) => {
+      const result = await recognize(...args);
+      await store.add('jam');
+      return result;
+    });
+    await choose(user);
+    expect(lines(await sheet(), 'Tick these')).toEqual(['x памперси · 2 pcs', 'x jam']);
+  });
+
+  it('adds nothing twice when the item was ticked off meanwhile', async () => {
+    const diapers = item('памперси');
+    const { store, dialog, user } = await openSheet([diapers, item('bread')], answering({ памперси: ['unsure', 0], bread: ['yes', 1] }, pampers, recognized('Rye')));
+    await act(async () => void (await store.setState(diapers.id, 'done')));
+    expect(question(dialog, asking)).toHaveAccessibleDescription(expect.stringContaining('Ticked off meanwhile.'));
+    expect(within(question(dialog, asking)).getByRole('button', { name: 'Yes' })).toBeDisabled();
+    await confirm(user);
+    await closed();
+    expect(summary(store)).toEqual(['памперси done', 'bread done']);
+  });
+
+  it('changes a wrong match with a tap on its name', async () => {
+    const { store, user, dialog } = await openSheet([item('памперси'), item('мокри кърпи')], answering({ памперси: ['yes', 0] }, pampers));
+    const name = within(dialog).getByText('памперси · 2 pcs');
+    expect(within(dialog).queryByRole('combobox', { name: 'Item' })).not.toBeInTheDocument();
+    await user.click(name);
+    expect(line(dialog, 'памперси · 2 pcs')).toHaveAttribute('aria-checked', 'true'); // the tap did not untick it
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Item' }), 'мокри кърпи');
+    expect(lines(dialog, 'Tick these')).toEqual(['x мокри кърпи · 2 pcs']);
+    await confirm(user);
+    await closed();
+    expect(summary(store)).toEqual(['памперси outstanding', `мокри кърпи done 2 pcs ${milkCode}`]);
   });
 });
 
@@ -279,7 +460,7 @@ describe('correcting a line', () => {
     await user.selectOptions(within(await edit(user, dialog, 'milk')).getByRole('combobox', { name: 'Item' }), 'Add as bought');
     const name = within(dialog).getByRole('textbox', { name: 'Name' });
     await user.type(name, ' for the cat');
-    await user.click(within(dialog).getByRole('button', { name: 'Edit milk for the cat' }));
+    await user.click(nameOf(dialog, 'milk for the cat'));
     await user.selectOptions(within(await edit(user, dialog, 'Soured cream')).getByRole('combobox', { name: 'Item' }), 'smetana');
     expect(lines(dialog, 'Tick these')).toEqual(['x smetana · 2']);
     expect(lines(dialog, 'Add as bought')).toEqual(['x milk for the cat · 1 l']);
@@ -340,7 +521,7 @@ describe('nothing is applied', () => {
     const dialog = await sheet();
     await act(async () => void (await store.setState(milk.id, 'done')));
     writes.length = 0;
-    expect(line(dialog, 'milk · 9')).toHaveTextContent('Ticked off meanwhile.');
+    expect(line(dialog, 'milk · 9')).toHaveAccessibleDescription(expect.stringContaining('Ticked off meanwhile.'));
     await user.click(within(dialog).getByRole('button', { name: 'Confirm (1)' }));
     await closed();
     expect(summary(store)).toEqual(['milk done', 'bread done']);
@@ -349,7 +530,7 @@ describe('nothing is applied', () => {
 
   it('when the dialog is closed during the recognition, which is aborted', async () => {
     const api = seeing();
-    let answer: (result: InventoryResult<RecognizedItem[]>) => void = () => undefined;
+    let answer: (result: InventoryResult<Recognition>) => void = () => undefined;
     const recognize = vi.spyOn(api, 'recognize').mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const { user, writes } = await openDialog([item('milk')], api);
     await choose(user);
@@ -357,7 +538,7 @@ describe('nothing is applied', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await closed();
     expect(recognize.mock.calls[0][3]?.aborted).toBe(true);
-    await act(async () => answer({ ok: true, value: [recognized('milk')] }));
+    await act(async () => answer({ ok: true, value: { items: [recognized('milk')], answers: null } }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(writes).toEqual([]);
   });

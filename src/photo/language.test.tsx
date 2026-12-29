@@ -34,8 +34,12 @@ const words = {
     title: 'Така ли е?',
     tick: 'За отмятане',
     add: 'За добавяне като купени',
+    ask: 'За уточняване',
+    question: 'Дали „Pampers гащи“ е „памперси“ от списъка?',
+    yes: 'Да',
+    no: 'Не',
     milk: 'мляко · 1,5 л',
-    notes: `Баркод: ${code}Не е сигурно, че е този продукт.`,
+    notes: `Баркод: ${code} Не е сигурно, че е този продукт.`,
     done: 'сол',
     alreadyDone: 'Вече е сред отметнатите. Отметни го тук само ако е купен отново.',
     edit: 'Редактирай ',
@@ -71,8 +75,12 @@ const words = {
     title: '¿Es correcto?',
     tick: 'Para tachar',
     add: 'Para añadir como comprados',
+    ask: 'Para aclarar',
+    question: '¿«Pampers гащи» corresponde a «памперси» de la lista?',
+    yes: 'Sí',
+    no: 'No',
     milk: 'мляко · 1,5 l',
-    notes: `Código de barras: ${code}No es seguro que sea este producto.`,
+    notes: `Código de barras: ${code} No es seguro que sea este producto.`,
     done: 'сол',
     alreadyDone: 'Ya está entre los tachados. Márcalo aquí solo si lo has comprado otra vez.',
     edit: 'Editar ',
@@ -141,8 +149,8 @@ describe.each(['bg', 'es'] as const)('in %s', (language) => {
     const sheet = await screen.findByRole('dialog', { name: w.title });
     expect(within(within(sheet).getByRole('list', { name: w.tick })).getByRole('checkbox', { name: w.milk })).toBeChecked();
     const added = within(sheet).getByRole('list', { name: w.add });
-    expect(within(added).getByRole('checkbox', { name: 'кафе' })).toHaveTextContent(w.notes);
-    expect(within(added).getByRole('checkbox', { name: w.done })).toHaveTextContent(w.alreadyDone);
+    expect(within(added).getByRole('checkbox', { name: 'кафе' })).toHaveAccessibleDescription(w.notes);
+    expect(within(added).getByRole('checkbox', { name: w.done })).toHaveAccessibleDescription(w.alreadyDone);
 
     await user.click(within(added).getByRole('checkbox', { name: 'кафе' }));
     await user.click(within(sheet).getByRole('button', { name: `${w.edit}кафе` }));
@@ -155,6 +163,19 @@ describe.each(['bg', 'es'] as const)('in %s', (language) => {
       ['сол', 'done', undefined],
       ['кафе', 'done', 0.25],
     ]);
+  });
+
+  it.each(['yes', 'no'] as const)('asks whether a product is the item, and takes a %s', async (reply) => {
+    const api = seeing(['Pampers гащи']);
+    api.answers = { памперси: ['unsure', 0] };
+    const { user, choose } = await open([item(1, 'памперси')], api);
+    await choose();
+    const sheet = await screen.findByRole('dialog', { name: w.title });
+    const question = within(within(sheet).getByRole('list', { name: w.ask })).getByRole('group', { name: w.question });
+    await user.click(within(question).getByRole('button', { name: w[reply] }));
+    expect(within(sheet).queryByRole('list', { name: w.ask })).not.toBeInTheDocument();
+    const [list, name] = reply === 'yes' ? [w.tick, 'памперси'] : [w.add, 'Pampers гащи'];
+    expect(within(within(sheet).getByRole('list', { name: list })).getByRole('checkbox', { name })).toBeChecked();
   });
 
   it('points out a missing name and an item that is ticked twice', async () => {
