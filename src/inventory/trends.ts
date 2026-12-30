@@ -149,23 +149,41 @@ export function boughtMostOften(weeks: readonly BasketWeek[], count: number): Bo
 /** What changed most from the last but one finished period to the last one. */
 export type Change<T> = { readonly kind: 'more' | 'less'; readonly of: T; readonly now: number; readonly then: number } | { readonly kind: 'same' | 'none' };
 
-/** @param lines In one unit. Their last amount is of the current period, which cannot be compared yet. */
-export function mainChange<T extends { readonly amounts: Amounts }>(lines: readonly T[]): Change<T> {
-  const changes = lines.map((of) => ({ of, now: of.amounts.at(-2) ?? 0, then: of.amounts.at(-3) ?? 0 }));
-  const [first] = [...changes].sort((a, b) => Math.abs(b.now - b.then) - Math.abs(a.now - a.then));
-  if (first !== undefined && first.now !== first.then) {
-    return { kind: first.now > first.then ? 'more' : 'less', ...first };
+/**
+ * `same` and `none` are about every line: they are sentences about the whole chart.
+ *
+ * @param groups All lines of the chart, those that can be compared with each other together. The first group in which something
+ *   changed has the main change. The last amount of a line is of the current period, which cannot be compared yet.
+ */
+export function mainChange<T extends { readonly amounts: Amounts; readonly unit?: string }>(...groups: readonly (readonly T[])[]): Change<T> {
+  const changes = groups.map((lines) => lines.map((of) => ({ of, now: of.amounts.at(-2) ?? 0, then: of.amounts.at(-3) ?? 0 })));
+  const size = ({ of, now, then }: (typeof changes)[number][number]): number => Math.abs(now - then) * inSmaller(of.unit ?? '').factor;
+  for (const group of changes) {
+    const [first] = group.filter(({ now, then }) => now !== then).sort((a, b) => size(b) - size(a));
+    if (first !== undefined) {
+      return { kind: first.now > first.then ? 'more' : 'less', ...first };
+    }
   }
-  return { kind: changes.some(({ now }) => now > 0) ? 'same' : 'none' };
+  return { kind: changes.flat().some(({ now }) => now > 0) ? 'same' : 'none' };
 }
 
-/** Those that can be compared with the first one. */
-export function inUnitOfFirst<T extends { readonly unit: string }>(lines: readonly T[]): T[] {
-  return lines.filter(({ unit }) => unit === lines[0].unit);
+/** Pieces, weights and volumes apart, in the order in which the lines have them. */
+export function byMeasure<T extends { readonly unit: string }>(lines: readonly T[]): T[][] {
+  const measures = new Map<string, T[]>();
+  for (const line of lines) {
+    const { unit } = inSmaller(line.unit);
+    measures.set(unit, [...(measures.get(unit) ?? []), line]);
+  }
+  return [...measures.values()];
 }
 
 const larger: Readonly<Record<string, string>> = { g: 'kg', ml: 'l' };
 const smaller: Readonly<Record<string, string>> = { kg: 'g', l: 'ml' };
+
+/** The unit in which this one is compared with others, and how many of it one is: 1000 g for kg. */
+function inSmaller(unit: string): { readonly unit: string; readonly factor: number } {
+  return unit in smaller ? { unit: smaller[unit], factor: 1000 } : { unit, factor: 1 };
+}
 
 /** Two digits are enough for "about", in the unit in which one would say it: 1483 g is 1.5 kg. */
 export function roughly(quantity: number, unit: string): { readonly quantity: number; readonly unit: string } {

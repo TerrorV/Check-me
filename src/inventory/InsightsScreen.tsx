@@ -18,7 +18,7 @@ import { OftenTable } from './OftenTable';
 import { ProblemAlert } from './ProblemAlert';
 import { formatQuantity } from './stockFormat';
 import { ChartKey, TrendChart, type ChartRow } from './TrendChart';
-import { boughtMostOften, dayOf, groupLines, inUnitOfFirst, mainChange, minPeriods, readTrends, startOfSpan, sum, weeksFrom, weeksSince, type Trends } from './trends';
+import { boughtMostOften, byMeasure, dayOf, groupLines, mainChange, minPeriods, readTrends, startOfSpan, sum, weeksFrom, weeksSince, type Trends } from './trends';
 
 const periodLengths: readonly PeriodLength[] = ['week', 'month'];
 const spans = [3, 6, 12] as const;
@@ -279,7 +279,8 @@ function FoodGroups({ weeks, chart }: { readonly weeks: readonly BasketWeek[]; r
   }
   const nameOf = (group: (typeof lines)[number]['group']): string =>
     texts.t(group === 'unsorted' ? 'inventory.basket.unsorted' : `inventory.basket.group.${group}`);
-  const change = mainChange(sorted);
+  // What is not sorted yet says less: it has the sentence only when no group changed.
+  const change = mainChange(sorted, lines.filter(({ group }) => group === 'unsorted'));
   return (
     <Section
       id="insights-food"
@@ -288,7 +289,7 @@ function FoodGroups({ weeks, chart }: { readonly weeks: readonly BasketWeek[]; r
         sorted.length === 0
           ? t('insights.food.unsorted')
           : 'of' in change
-            ? t(`insights.food.${change.kind}`, { ...lastTwo(by, t), name: nameOf(change.of.group), now: change.now, then: change.then })
+            ? t(`insights.food.${change.of.group === 'unsorted' ? 'unsorted.' : ''}${change.kind}`, { ...lastTwo(by, t), name: nameOf(change.of.group), now: change.now, then: change.then })
             : describeNoChange(change.kind, by, t)
       }
       how={t(`insights.food.how.${by}`)}
@@ -322,7 +323,7 @@ function Sales({ sold, chart }: { readonly sold: Trends['sold']; readonly chart:
   const t = useInsightsTexts();
   const [isAll, setIsAll] = useState(false);
   const { by } = chart;
-  const change = mainChange(inUnitOfFirst(sold));
+  const change = mainChange(...byMeasure(sold));
   const shown = isAll ? sold : sold.slice(0, rowsAtFirst);
   return (
     <Section
@@ -356,12 +357,11 @@ function Batches({ batches, chart }: { readonly batches: Trends['batches']; read
   const t = useInsightsTexts();
   const [isAll, setIsAll] = useState(false);
   const { by } = chart;
-  const change = mainChange(
-    inUnitOfFirst(batches).flatMap(({ name, unit, good, failed }) => [
-      { name, unit, part: 'good' as const, amounts: good },
-      { name, unit, part: 'failed' as const, amounts: failed },
-    ]),
-  );
+  const parts = batches.flatMap(({ name, unit, good, failed }) => [
+    { name, unit, part: 'good' as const, amounts: good },
+    { name, unit, part: 'failed' as const, amounts: failed },
+  ]);
+  const change = mainChange(...byMeasure(parts));
   const shown = isAll ? batches : batches.slice(0, rowsAtFirst);
   return (
     <Section

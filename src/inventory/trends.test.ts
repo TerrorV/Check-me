@@ -1,7 +1,7 @@
 // The calendar, the lines and the main change behind "Insights" (CM-127).
 import { describe, expect, it } from 'vitest';
 import type { BasketWeek } from './client';
-import { boughtMostOften, dayOf, groupLines, inUnitOfFirst, mainChange, periodAfter, readHistory, readTrends, roughly, startOfSpan, weeksFrom, weeksSince } from './trends';
+import { boughtMostOften, byMeasure, dayOf, groupLines, mainChange, periodAfter, readHistory, readTrends, roughly, startOfSpan, weeksFrom, weeksSince } from './trends';
 
 describe('the calendar', () => {
   it('starts a span with the whole period that the day was in', () => {
@@ -91,9 +91,20 @@ describe('the main change', () => {
     expect(mainChange([])).toEqual({ kind: 'none' });
   });
 
-  it('only among what is counted in the same unit', () => {
-    const lines = [{ unit: 'pcs', id: 1 }, { unit: 'g', id: 2 }, { unit: 'pcs', id: 3 }];
-    expect(inUnitOfFirst(lines).map((x) => x.id)).toEqual([1, 3]);
+  it('does not compare pieces, weights and volumes with each other, but grams with kilograms', () => {
+    const units = ['pcs', 'g', 'l', 'pcs', 'kg', 'ml', 'box'];
+    expect(byMeasure(units.map((unit) => ({ unit }))).map((lines) => lines.map((x) => x.unit))).toEqual([['pcs', 'pcs'], ['g', 'kg'], ['l', 'ml'], ['box']]);
+    const beans = { unit: 'g', amounts: [100, 110, 0] };
+    const bread = { unit: 'kg', amounts: [1, 30, 0] };
+    expect(mainChange([beans, bread])).toEqual({ kind: 'more', of: bread, now: 30, then: 1 });
+  });
+
+  it('takes the next group when nothing changed in the first one; "same" and "none" are about all of them', () => {
+    const [none, same, less] = [{ amounts: [3, 0, 0, 5] }, { amounts: [0, 2, 2, 0] }, { amounts: [0, 2, 1, 0] }];
+    expect(mainChange([none], [less])).toEqual({ kind: 'less', of: less, now: 1, then: 2 });
+    expect(mainChange([same], [less])).toEqual({ kind: 'less', of: less, now: 1, then: 2 });
+    expect(mainChange([none], [same])).toEqual({ kind: 'same' });
+    expect(mainChange([none], [none])).toEqual({ kind: 'none' });
   });
 });
 

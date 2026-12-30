@@ -44,6 +44,8 @@ export const texts = {
   'insights.food.how.week': 'Cada producto cuenta una vez por semana.',
   'insights.food.how.month': 'Cada producto cuenta una vez por semana, y una semana cuenta en el mes en que empieza.',
   'insights.food.unsorted': 'Los productos aún no están clasificados en grupos.',
+  'insights.food.unsorted.more': 'Más productos sin clasificar {last} que {before}: {now} en vez de {then}.',
+  'insights.food.unsorted.less': 'Menos productos sin clasificar {last} que {before}: {now} en vez de {then}.',
 
   'insights.often': 'Lo que más se compra',
   'insights.often.first': 'Lo más frecuente: {name}, en {count} de {all} semanas.',

@@ -35,6 +35,13 @@ const words = {
     sold: ['Sold per week', 'More “Latte” sold last week than the week before: 40 pcs instead of 25 pcs.'],
     batches: ['Batches per week: good and failed', 'More “Muffin” failed last week than the week before: 9 pcs instead of 1 pcs.'],
     batch: ['Week from Dec 21, 2026: Muffin 20 pcs, 9 pcs failed', 'Muffin: good', 'Muffin: failed'],
+    otherUnit: {
+      soldNone: 'More “Bread” sold last week than the week before: 9 kg instead of 0 kg.',
+      soldSame: 'More “Bread” sold last week than the week before: 30 kg instead of 1 kg.',
+      batches: 'More “Dough” made last week than the week before: 9 kg instead of 0 kg.',
+      failed: 'More “Dough” failed last week than the week before: 4 kg instead of 0 kg.',
+      unsorted: ['More products not sorted yet last week than the week before: 3 instead of 0.', 'Fewer products not sorted yet last week than the week before: 1 instead of 3.'],
+    },
     stock: ['Flour: stock at the end of each week', 'Less in stock now than at the end of last week: 1.2 kg instead of 3 kg.', 'Now: 1.2 kg'],
     ...{ use: 'Used or sold: about 1.5 kg a week.', useLater: 'How much is used in a week can be said after four weeks.', noStock: 'Nothing is recorded for this item yet.' },
     gone: 'Flour is no longer in InventoryService.',
@@ -60,6 +67,13 @@ const words = {
     sold: ['Продадено по седмици', 'Продадено повече от „Latte“ миналата седмица, отколкото предишната седмица: 40 бр. вместо 25 бр.'],
     batches: ['Партиди по седмици: успешни и неуспешни', 'Повече неуспешни от „Muffin“ миналата седмица, отколкото предишната седмица: 9 бр. вместо 1 бр.'],
     batch: ['Седмица от 21.12.2026 г.: Muffin 20 бр., неуспешни: 9 бр.', 'Muffin: успешни', 'Muffin: неуспешни'],
+    otherUnit: {
+      soldNone: 'Продадено повече от „Bread“ миналата седмица, отколкото предишната седмица: 9 кг вместо 0 кг.',
+      soldSame: 'Продадено повече от „Bread“ миналата седмица, отколкото предишната седмица: 30 кг вместо 1 кг.',
+      batches: 'Направено повече от „Dough“ миналата седмица, отколкото предишната седмица: 9 кг вместо 0 кг.',
+      failed: 'Повече неуспешни от „Dough“ миналата седмица, отколкото предишната седмица: 4 кг вместо 0 кг.',
+      unsorted: ['Повече продукти без група миналата седмица, отколкото предишната седмица: 3 вместо 0.', 'По-малко продукти без група миналата седмица, отколкото предишната седмица: 1 вместо 3.'],
+    },
     stock: ['Flour: запас в края на всяка седмица', 'Сега има по-малко, отколкото в края на миналата седмица: 1,2 кг вместо 3 кг.', 'Сега: 1,2 кг'],
     ...{ use: 'Използвано или продадено: около 1,5 кг на седмица.', useLater: 'Колко се използва на седмица, може да се каже след четири седмици.', noStock: 'За този продукт още нищо не е записано.' },
     gone: 'Продуктът „Flour“ вече не е в InventoryService.',
@@ -85,6 +99,13 @@ const words = {
     sold: ['Vendido por semana', 'Se ha vendido más «Latte» la semana pasada que la semana anterior: 40 uds. en vez de 25 uds.'],
     batches: ['Tandas por semana: buenas y fallidas', 'Ha salido mal más «Muffin» la semana pasada que la semana anterior: 9 uds. en vez de 1 ud.'],
     batch: ['Semana del 21 dic 2026: Muffin 20 uds., 9 uds. han salido mal', 'Muffin: ha salido bien', 'Muffin: ha salido mal'],
+    otherUnit: {
+      soldNone: 'Se ha vendido más «Bread» la semana pasada que la semana anterior: 9 kg en vez de 0 kg.',
+      soldSame: 'Se ha vendido más «Bread» la semana pasada que la semana anterior: 30 kg en vez de 1 kg.',
+      batches: 'Se ha hecho más «Dough» la semana pasada que la semana anterior: 9 kg en vez de 0 kg.',
+      failed: 'Ha salido mal más «Dough» la semana pasada que la semana anterior: 4 kg en vez de 0 kg.',
+      unsorted: ['Más productos sin clasificar la semana pasada que la semana anterior: 3 en vez de 0.', 'Menos productos sin clasificar la semana pasada que la semana anterior: 1 en vez de 3.'],
+    },
     stock: ['Flour: existencias al final de cada semana', 'Ahora hay menos que al final de la semana pasada: 1,2 kg en vez de 3 kg.', 'Ahora: 1,2 kg'],
     ...{ use: 'Gastado o vendido: unos 1,5 kg por semana.', useLater: 'Cuánto se gasta por semana se podrá decir después de cuatro semanas.', noStock: 'Aún no hay nada registrado de este producto.' },
     gone: 'El producto «Flour» ya no está en InventoryService.',
@@ -271,6 +292,48 @@ describe.each(languages)('“Insights” in %s', (language) => {
     expect((await chart(w.sold[0])).querySelectorAll('svg')).toHaveLength(6);
     await user.click(await button(w.showAll));
     expect((await chart(w.sold[0])).querySelectorAll('svg')).toHaveLength(8);
+  });
+
+  describe('when nothing changed in the first unit, or in the sorted groups', () => {
+    const purchases = [1, 2, 3, 4, 5, 0];
+    /** The sentence under the heading of a chart. */
+    const sentenceOf = async (title: string) => plain((await screen.findByRole('heading', { level: 2, name: title })).nextElementSibling?.textContent);
+    const latte = (...sold: number[]) => ({ itemId: 1, name: 'Latte', unit: 'pcs', sold });
+    const bread = (...sold: number[]) => ({ itemId: 2, name: 'Bread', unit: 'kg', sold });
+    const muffin = (...made: number[]) => ({ itemId: 3, name: 'Muffin', unit: 'pcs', made });
+    const dough = (made: number[], failed: number[]) => ({ itemId: 4, name: 'Dough', unit: 'kg', made, failed });
+    const openWith = (recorded: Partial<Recorded>, bought = new FakeBasket([])) =>
+      open(new FakeInventoryApi({ trends: new FakeTrends({ week: { starts: startsUntilNow('week', 6), purchases, ...recorded } }), basket: bought }));
+
+    it.each([
+      ['there was none of the first', [latte(5, 5, 5, 0, 0, 0), bread(0, 0, 0, 0, 9, 0)], w.otherUnit.soldNone],
+      ['the first stayed the same', [latte(5, 5, 5, 5, 5, 0), bread(0, 0, 0, 1, 30, 0)], w.otherUnit.soldSame],
+      ['nothing changed at all', [latte(5, 5, 5, 0, 0, 0), bread(0, 0, 0, 9, 9, 0)], w.same],
+      ['there was nothing at all', [latte(5, 5, 5, 0, 0, 0), bread(0, 0, 9, 0, 0, 9)], w.none],
+    ])('sold: %s', async (_, products, said) => {
+      openWith({ products });
+      expect(await sentenceOf(w.sold[0])).toBe(said);
+    });
+
+    it.each([
+      ['more of another was made', [muffin(5, 5, 5, 0, 0, 0), dough([0, 0, 0, 0, 9, 0], [0, 0, 0, 0, 4, 0])], w.otherUnit.batches],
+      ['more of another failed', [muffin(5, 5, 5, 5, 5, 0), dough([0, 0, 0, 9, 9, 0], [0, 0, 0, 0, 4, 0])], w.otherUnit.failed],
+      ['nothing changed at all', [muffin(5, 5, 5, 0, 0, 0), dough([0, 0, 0, 0, 0, 0], [0, 0, 0, 4, 4, 0])], w.same],
+      ['there was nothing at all', [muffin(5, 5, 5, 0, 0, 0), dough([0, 0, 9, 0, 0, 0], [0, 0, 4, 0, 0, 0])], w.none],
+    ])('batches: %s', async (_, items, said) => {
+      openWith({ items });
+      expect(await sentenceOf(w.batches[0])).toBe(said);
+    });
+
+    it.each([
+      ['more of what is not sorted yet', [['Pears'], ['Pears'], [], ['X1', 'X2', 'X3'], []], w.otherUnit.unsorted[0]],
+      ['less of what is not sorted yet', [['Pears'], ['Pears', 'X1', 'X2', 'X3'], ['Pears', 'X1'], []], w.otherUnit.unsorted[1]],
+      ['nothing changed at all', [['Pears'], ['X1'], ['X2'], []], w.same],
+      ['there was nothing at all', [['Pears'], ['X1'], [], [], []], w.none],
+    ])('food groups: %s', async (_, weeks, said) => {
+      openWith({}, new FakeBasket(weeks, groups));
+      expect(await sentenceOf(w.food[0])).toBe(said);
+    });
   });
 
   it('shows the stock of an item over time and about how much of it is used in a week', async () => {

@@ -44,6 +44,8 @@ export const texts = {
   'insights.food.how.week': 'Всеки продукт се брои веднъж на седмица.',
   'insights.food.how.month': 'Всеки продукт се брои веднъж на седмица, а седмицата се брои към месеца, в който започва.',
   'insights.food.unsorted': 'Продуктите още не са разпределени по групи.',
+  'insights.food.unsorted.more': 'Повече продукти без група {last}, отколкото {before}: {now} вместо {then}.',
+  'insights.food.unsorted.less': 'По-малко продукти без група {last}, отколкото {before}: {now} вместо {then}.',
 
   'insights.often': 'Най-често купувано',
   'insights.often.first': 'Най-често: {name}, в {count} от {all} седмици.',

@@ -542,7 +542,7 @@ for (const [language, words] of Object.entries(languages)) {
       await fits(page, 'basket-sorted');
     });
 
-    test(`"Insights" fits a 360 px screen in ${language}, light and dark`, async ({ page }) => {
+    test(`"Insights" fits a 360 px screen in ${language}, light and, where the brand has it, dark`, async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 3600 });
       const main = page.getByRole('main');
       const [bread, milk, eggs] = words.products;
@@ -596,6 +596,7 @@ for (const [language, words] of Object.entries(languages)) {
         await expect(main.getByRole('slider')).toHaveCount(5);
         await fits(page, `insights-${name}`);
       }
+      // Dark only with a brand that has dark colours (BRAND=domako); the default one stays light.
       await page.emulateMedia({ colorScheme: 'dark' });
       await button(page, words.year).click();
       await expect(main.getByRole('slider')).toHaveCount(5);
