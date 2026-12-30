@@ -35,7 +35,7 @@ export function scaled(quantity: number, made: number, makes: number): number {
 }
 
 /** In the item's base unit; null when that cannot be said. */
-export function inBaseUnit({ quantity, unit }: ConsumptionLine, item: StockItem): number | null {
+export function inBaseUnit({ quantity, unit }: ConsumptionLine, item: Pick<StockItem, 'baseUnit' | 'conversions'>): number | null {
   const convert = (from: string, to: string): number | null => {
     if (!isUnit(from) || !isUnit(to) || measures[from][0] !== measures[to][0]) {
       return null;

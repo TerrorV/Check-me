@@ -17,6 +17,15 @@ export function soldLately(sales: readonly Sale[], now: number): Readonly<Record
   return counts;
 }
 
+/** The same counts after one more sale, or, with -1, after one was undone. */
+export function countedWith(sold: Readonly<Record<string, number>>, { items }: Sale, times: 1 | -1): Readonly<Record<string, number>> {
+  const counts = { ...sold };
+  for (const { itemId, quantity, unit } of items) {
+    counts[itemId] = Math.max(0, (counts[itemId] ?? 0) + (times * quantity) / stepOf(unit));
+  }
+  return counts;
+}
+
 /** Something that only goes into other things is not for sale: flour, but not bread, which has a recipe of its own, nor water that was sold. */
 export function isForSale(item: StockItem, recipes: readonly Recipe[], sold: Readonly<Record<string, number>>): boolean {
   return item.madeBy !== null || item.sellingPrice !== undefined || (sold[item.id] ?? 0) > 0 || !recipes.some(({ lines }) => lines.some(({ itemId }) => itemId === item.id));

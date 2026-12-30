@@ -12,10 +12,10 @@ import Typography from '@mui/material/Typography';
 import AddRounded from '@mui/icons-material/AddRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import RemoveRounded from '@mui/icons-material/RemoveRounded';
-import type { ConsumptionLine, StockItem } from '../../inventory/client';
+import type { StockItem } from '../../inventory/client';
 import { describeFailure } from '../../inventory/failures';
 import { ProblemAlert } from '../../inventory/ProblemAlert';
-import { describeAmounts, itemName } from '../../inventory/recordFormat';
+import { describeAmounts } from '../../inventory/recordFormat';
 import { RecordNotice } from '../../inventory/RecordNotice';
 import { stepOf } from '../../inventory/saleUnit';
 import { ShortageList } from '../../inventory/ShortageList';
@@ -24,7 +24,7 @@ import { readCount } from '../../inventory/typedQuantity';
 import { useTexts } from '../../i18n/context';
 import type { Unit } from '../../store/types';
 import { useBusinessTexts } from '../texts';
-import { lineOf, type Counter, type CounterState, type HeldSale, type LastSale, type Pick } from './Counter';
+import { lineOf, nameOf, soldLines, type Counter, type CounterState, type HeldSale, type LastSale, type Pick } from './Counter';
 import { describeSold } from './describeSold';
 import { centsText, priceOf } from './price';
 import { visuallyHidden } from './visuallyHidden';
@@ -46,17 +46,14 @@ export function OrderPanel({ counter, state, seesPrices, isChecked, onChecked }:
   const soldButton = useRef<HTMLButtonElement>(null);
   const { order, held, last, late } = state;
   const items = state.stock?.items ?? [];
-  const lines = order.flatMap((pick): ConsumptionLine[] => {
-    const line = lineOf(pick);
-    return line === null || line.quantity === 0 ? [] : [line];
-  });
+  const lines = soldLines(order, items);
   const isWrong = order.some((pick) => lineOf(pick) === null);
   const itemOf = ({ itemId }: { readonly itemId: number }): StockItem | undefined => items.find(({ id }) => id === itemId);
   const priced = lines.map((line) => {
     const item = itemOf(line);
     return { line, cents: item === undefined ? null : priceOf(line, item) };
   });
-  const unpriced = priced.filter(({ cents }) => cents === null).map(({ line }) => itemName(line.itemId, items, texts));
+  const unpriced = priced.filter(({ cents }) => cents === null).map(({ line }) => line.name);
 
   const sell = (): void => {
     const canSell = !isWrong && lines.length > 0;
@@ -103,7 +100,7 @@ export function OrderPanel({ counter, state, seesPrices, isChecked, onChecked }:
       </Box>
       <Stack spacing={1} sx={{ px: 2, pb: 1, overflowY: 'auto', minHeight: 0, flex: '1 1 auto' }}>
         {held.map((sale) => (
-          <Held key={sale.id} sale={sale} counter={counter} items={items} />
+          <Held key={sale.id} sale={sale} counter={counter} items={items} onBack={() => onChecked(!counter.putBack(sale))} />
         ))}
         {late.length > 0 && (
           <Alert severity="warning" onClose={() => counter.dismissLate()} sx={{ overflowWrap: 'anywhere' }}>
@@ -118,7 +115,7 @@ export function OrderPanel({ counter, state, seesPrices, isChecked, onChecked }:
                 key={pick.itemId}
                 pick={pick}
                 item={itemOf(pick)}
-                name={itemName(pick.itemId, items, texts)}
+                name={nameOf(pick, items)}
                 price={seesPrices ? (priced.find(({ line }) => line.itemId === pick.itemId)?.cents ?? null) : null}
                 isChecked={isChecked}
                 onStep={(direction) => {
@@ -137,7 +134,7 @@ export function OrderPanel({ counter, state, seesPrices, isChecked, onChecked }:
       <Box sx={{ px: 2, pb: 2, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
         {/* What a tap did, for whoever does not see it. */}
         <Box aria-live="polite" sx={visuallyHidden}>
-          {describeAmounts(lines, items, texts)}
+          {describeSold(lines, texts)}
         </Box>
         {seesPrices && lines.length > 0 && (
           <>
@@ -169,10 +166,11 @@ interface HeldProps {
   readonly sale: HeldSale;
   readonly counter: Counter;
   readonly items: readonly StockItem[];
+  readonly onBack: () => void;
 }
 
 /** One that was not recorded: what is missing or wrong, and what to do about it. */
-function Held({ sale, counter, items }: HeldProps) {
+function Held({ sale, counter, items, onBack }: HeldProps) {
   const texts = useTexts();
   const { t } = useBusinessTexts();
   const { t: say } = texts;
@@ -182,7 +180,7 @@ function Held({ sale, counter, items }: HeldProps) {
   }, []);
   const what = sale.items.length === 0 ? null : <Typography variant="body2">{t('business.sell.held', { items: describeSold(sale.items, texts) })}</Typography>;
   const back = (
-    <Button color="inherit" sx={{ mt: 1, mr: 1 }} onClick={() => counter.putBack(sale)}>
+    <Button color="inherit" sx={{ mt: 1, mr: 1 }} onClick={onBack}>
       {t(sale.items.length === 0 ? 'common.close' : 'business.sell.back')}
     </Button>
   );
@@ -291,11 +289,11 @@ function OrderLine({ pick, item, name, price, isChecked, onStep, onEdit, onGone 
   const problem = isChecked && typeof count === 'string' ? t(count) : undefined;
   const problemId = `order-${pick.itemId}-problem`;
   const units = item?.allowedUnits ?? [];
-  // On a phone only some lines are in sight: the one just tapped is.
+  // On a phone only some lines are in sight: the one just tapped is, and one with something wrong in it.
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     row.current?.scrollIntoView?.({ block: 'nearest' }); // newer browsers return a promise, which must not become the clean-up
-  }, [pick.quantity]);
+  }, [pick.quantity, problem]);
   return (
     <Box component="li" ref={row} sx={{ py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
       <Box role="group" aria-label={name} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.5 }}>

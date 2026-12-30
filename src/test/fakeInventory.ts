@@ -410,7 +410,7 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     const item = this.items.find((x) => x.id === this.barcodes[barcode]);
     return (
       this.injected('getItemByBarcode') ??
-      (item === undefined ? { ok: false, status: 404, title: 'Barcode not found.' } : { ok: true, value: item })
+      (item === undefined ? { ok: false, status: 404, title: 'Barcode not found.' } : { ok: true, value: { ...item, madeBy: this.makerOf(item.id) } })
     );
   }
 

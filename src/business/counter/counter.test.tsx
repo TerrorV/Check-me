@@ -174,6 +174,60 @@ describe('Sell', () => {
     expect(within(order()).getAllByRole('textbox').map((x) => (x as HTMLInputElement).value)).toEqual(['4', '1']);
   });
 
+  it.each([
+    ['in the same unit', 'g', '200', '500', '6.00 EUR'],
+    ['in another unit', 'kg', '1', '1300', '15.60 EUR'],
+  ])('adds what comes back to what was picked of it meanwhile, %s', async (_, unit, typed, sum, price) => {
+    api.items = api.items.map((item) => (item.id === 9 ? { ...item, amount: 200 } : item));
+    await open('Ana', '#/sell');
+    await tap('Olives', 'Olives', 'Olives');
+    await sold();
+    const held = await screen.findByRole('group', { name: 'Olives 300 g' });
+    await tap('Olives');
+    const field = () => screen.getByRole('textbox', { name: 'Olives: Quantity' });
+    await user.click(within(screen.getByRole('group', { name: 'Olives: Unit' })).getByRole('button', { name: unit }));
+    await user.clear(field());
+    await user.type(field(), typed);
+    await user.click(within(held).getByRole('button', { name: 'Back to the order' }));
+    expect(field()).toHaveValue(sum);
+    expect(within(screen.getByRole('group', { name: 'Olives: Unit' })).getByRole('button', { name: 'g' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByRole('group', { name: 'Olives' })).getByText(price)).toBeInTheDocument();
+    expect(held).not.toBeInTheDocument();
+  });
+
+  it('adds up pieces and weight where the product says what a piece weighs', async () => {
+    api.items = api.items.map((item) => (item.id === 9 ? { ...item, amount: 50, allowedUnits: ['g', 'kg', 'pcs'], conversions: [{ unit: 'pcs', unitAmount: 1, baseAmount: 60 }] } : item));
+    await open('Ana', '#/sell');
+    await tap('Olives');
+    await sold();
+    const held = await screen.findByRole('group', { name: 'Olives 100 g' });
+    await tap('Olives');
+    const field = () => screen.getByRole('textbox', { name: 'Olives: Quantity' });
+    await user.click(within(screen.getByRole('group', { name: 'Olives: Unit' })).getByRole('button', { name: 'pcs' }));
+    await user.clear(field());
+    await user.type(field(), '2');
+    await user.click(within(held).getByRole('button', { name: 'Back to the order' }));
+    expect(field()).toHaveValue('220');
+  });
+
+  it('leaves what cannot be added up where it is, and says what is wrong with the typed amount', async () => {
+    await open('Vera', '#/sell');
+    await tap('Bread', 'Bread', 'Bread', 'Bread');
+    await sold();
+    const held = await screen.findByRole('group', { name: 'Bread 4 pcs' });
+    await tap('Bread');
+    const field = () => screen.getByRole('textbox', { name: 'Bread: Quantity' });
+    await user.type(field(), 'x');
+    await user.click(within(held).getByRole('button', { name: 'Back to the order' }));
+    expect(field()).toHaveValue('1x');
+    expect(field()).toHaveAccessibleDescription('Use a number with up to 3 decimals.');
+    await user.clear(field());
+    await user.type(field(), '2');
+    await user.click(within(held).getByRole('button', { name: 'Back to the order' }));
+    expect(field()).toHaveValue('6');
+    expect(field()).not.toHaveAccessibleDescription();
+  });
+
   it('says when something is gone, and keeps the rest', async () => {
     await open('Vera', '#/sell');
     await tap('Bread', 'Roll');
@@ -204,6 +258,68 @@ describe('Sell', () => {
     await user.type(search, 'zzz');
     expect(await screen.findByText('Nothing here has the name “zzz”.')).toBeInTheDocument();
     expect(within(order()).getAllByRole('group').map((x) => x.getAttribute('aria-label'))).toEqual(['Coffee', 'Roll', 'Bread']);
+  });
+
+  it('knows a product by its barcode that was added after the products were read', async () => {
+    await open('Ana', '#/sell');
+    const search = await screen.findByRole('searchbox', { name: 'Search or barcode' });
+    await products();
+    api.items = [...api.items, stockItem(10, 'New cake', { amount: 5, sellingPrice: 3, barcodes: ['5449000000996'] })];
+    api.barcodes = { ...api.barcodes, '5449000000996': 10 };
+    api.failNext.set('getItems', { ok: false, status: 503 }); // what the server said of it is enough
+    await user.type(search, '5449000000996{Enter}');
+    expect(await screen.findByText('Added: New cake')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'New cake' })).getByText('3.00 EUR')).toBeInTheDocument();
+    expect(order()).toHaveTextContent(/Total3\.00\sEUR/);
+    expect(order()).not.toHaveTextContent('Without a price');
+    expect(await label('New cake')).toBe('New cake, 4 left, 3.00 EUR, 1 in the order');
+    online(false);
+    await sold();
+    expect(await screen.findByText('This sale waits on this device and is sent by itself: New cake 1 pcs.')).toBeInTheDocument();
+  });
+
+  it('shows staff no price of a product found by its barcode, and reads the recipes it came with', async () => {
+    await open('Vera', '#/sell');
+    const search = await screen.findByRole('searchbox', { name: 'Search or barcode' });
+    await products();
+    api.items = [...api.items, stockItem(10, 'Mocha', { sellingPrice: 3 })];
+    api.recipes = [...api.recipes, { id: 4, name: 'Mocha', servings: 1, product: { itemId: 10, quantity: 1, unit: 'pcs', mode: 'toOrder' }, lines: [line(41, 7, 30, 'g')] }];
+    api.barcodes = { ...api.barcodes, '5449000000996': 10 };
+    await user.type(search, '5449000000996{Enter}');
+    await waitFor(async () => expect(await label('Mocha')).toBe('Mocha, Enough for 2, 1 in the order'));
+    expect(document.body.textContent).not.toContain('EUR');
+    expect(JSON.stringify({ ...localStorage })).not.toContain('sellingPrice');
+  });
+
+  it('keeps the name of what is in the order when it goes from the stock', async () => {
+    await open('Ana', '#/sell');
+    await tap('Bread');
+    api.items = api.items.filter(({ id }) => id !== 2);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(() => expect(within(order()).getByText('Without a price: Bread')).toBeInTheDocument());
+    expect(screen.getByRole('group', { name: 'Bread' })).toBeInTheDocument();
+    await sold();
+    expect(await within(order()).findByText(/Bread/)).toBeInTheDocument();
+    expect(order()).not.toHaveTextContent('Item 2');
+  });
+
+  it('counts what was sold just now for the order of the tiles from the next time on, and not what was undone', async () => {
+    await open('Vera', '#/sell');
+    expect(await names()).toEqual(['Bread', 'Roll', 'Coffee', 'Latte', 'Olives']);
+    api.failNext.set('getSales', { ok: false, status: 503 }); // the next look has only what this device counted
+    await tap('Latte', 'Latte');
+    await sold();
+    await screen.findByText(/^Sold: Latte 2 pcs\./);
+    expect(await names()).toEqual(['Bread', 'Roll', 'Coffee', 'Latte', 'Olives']); // nothing moves under a finger
+    await goTo('Make');
+    await goTo('Sell');
+    expect(await names()).toEqual(['Bread', 'Roll', 'Latte', 'Coffee', 'Olives']);
+    api.failNext.set('getSales', { ok: false, status: 503 });
+    await user.click(within(order()).getByRole('button', { name: 'Undo' }));
+    await screen.findByText(/^The sale was undone: Latte 2 pcs\./);
+    await goTo('Make');
+    await goTo('Sell');
+    expect(await names()).toEqual(['Bread', 'Roll', 'Coffee', 'Latte', 'Olives']);
   });
 
   it('scans several barcodes in a row, with the number to type where there is no camera', async () => {

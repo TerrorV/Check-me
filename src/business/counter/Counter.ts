@@ -11,11 +11,13 @@ import type { Unit } from '../../store/types';
 import type { SaleOutcome, SalesOutbox } from './SalesOutbox';
 import type { SoldLine, WaitingSale } from './salesDb';
 import { readStock, readTileOrder, withoutPrices, writeStock, writeTileOrder, type KnownStock } from './deviceStock';
-import { soldLately } from './tiles';
+import { countedWith, soldLately } from './tiles';
 
 /** How much of one product is in the order, as typed. */
 export interface Pick {
   readonly itemId: number;
+  /** As it was when it was picked: the products may be read again without it. */
+  readonly name: string;
   readonly quantity: string;
   readonly unit: Unit;
 }
@@ -72,6 +74,29 @@ export interface CounterOptions {
 export function lineOf({ itemId, quantity, unit }: Pick): ConsumptionLine | null {
   const count = readCount(quantity);
   return typeof count === 'number' ? { itemId, unit, quantity: count } : null;
+}
+
+/** What is sold with this order, under the names of now: nothing of which there is none, or of which the quantity is no number. */
+export function soldLines(order: readonly Pick[], items: readonly StockItem[]): SoldLine[] {
+  return order.flatMap((pick) => {
+    const line = lineOf(pick);
+    return line === null || line.quantity === 0 ? [] : [{ ...line, name: nameOf(pick, items) }];
+  });
+}
+
+export const nameOf = (pick: Pick, items: readonly StockItem[]): string => items.find(({ id }) => id === pick.itemId)?.name ?? pick.name;
+
+/** Both amounts as one: in their unit, else in the base unit of the item. Null when that cannot be said. */
+function together(line: SoldLine, pick: Pick, item: StockItem | undefined): Pick | null {
+  const typed = lineOf(pick);
+  if (typed === null) {
+    return null;
+  }
+  const unit = typed.quantity === 0 || typed.unit === line.unit ? line.unit : (item?.baseUnit ?? line.unit);
+  const measure = { baseUnit: unit as Unit, conversions: item?.conversions };
+  const amounts = [line, typed].map((x) => (x.quantity === 0 || x.unit === unit ? x.quantity : inBaseUnit(x, measure)));
+  const sum = amounts.reduce((a, b) => (a === null || b === null ? null : a + b), 0);
+  return sum === null ? null : { itemId: line.itemId, name: line.name, unit: unit as Unit, quantity: String(round3(sum)) };
 }
 
 export class Counter {
@@ -149,7 +174,7 @@ export class Counter {
     const pick = this.state.order.find(({ itemId }) => itemId === item.id);
     if (pick === undefined) {
       const unit = usualUnit(item);
-      this.publish({ order: [...this.state.order, { itemId: item.id, quantity: String(stepOf(unit)), unit }] });
+      this.publish({ order: [...this.state.order, { itemId: item.id, name: item.name, quantity: String(stepOf(unit)), unit }] });
     } else {
       this.step(pick, 1);
     }
@@ -169,7 +194,7 @@ export class Counter {
     this.publish({ order: [] });
   }
 
-  /** The product with this barcode: as it was read, else as the server says. Null: there is none. */
+  /** The product with this barcode: as it was read, else as the server says, and then it is one of the products. Null: there is none. */
   async findByBarcode(barcode: string): Promise<StockItem | null | InventoryFailure> {
     const items = this.state.stock?.items ?? [];
     const known = items.find(({ barcodes = [] }) => barcodes.some((x) => sameBarcode(x, barcode)));
@@ -180,17 +205,14 @@ export class Counter {
     if (!result.ok) {
       return result.status === 404 && result.code === undefined ? null : result;
     }
-    return items.find(({ id }) => id === result.value.id) ?? result.value;
+    this.learn(result.value);
+    return result.value;
   }
 
   /** What is in the order was sold. The next order can begin at once. */
   async sell(): Promise<void> {
     const { order, stock } = this.state;
-    const items = order.flatMap((pick) => {
-      const line = lineOf(pick);
-      const name = stock?.items.find(({ id }) => id === pick.itemId)?.name ?? '';
-      return line === null || line.quantity === 0 ? [] : [{ ...line, name }];
-    });
+    const items = soldLines(order, stock?.items ?? []);
     if (items.length > 0) {
       this.publish({ order: [] });
       await this.record(items, false);
@@ -203,15 +225,25 @@ export class Counter {
     await this.record(items, true);
   }
 
-  /** Puts it back into the order, to be changed. */
-  putBack({ id, items }: HeldSale): void {
+  /**
+   * Puts it back into the order, to be changed, and adds it to what is there by now. False, and nothing has changed, when the
+   * two cannot be added up, as with a typed amount that is no number: neither is thrown away.
+   */
+  putBack({ id, items }: HeldSale): boolean {
+    const { order, stock } = this.state;
+    const mine: Pick[] = [];
+    for (const line of items) {
+      const { itemId, name, quantity, unit } = line;
+      const now = order.find((pick) => pick.itemId === itemId);
+      const pick = now === undefined ? { itemId, name, unit: unit as Unit, quantity: String(quantity) } : together(line, now, stock?.items.find((x) => x.id === itemId));
+      if (pick === null) {
+        return false;
+      }
+      mine.push(pick);
+    }
     this.release(id);
-    const { order } = this.state;
-    const mine = items.map(({ itemId, quantity, unit }): Pick => {
-      const now = order.find((pick) => pick.itemId === itemId && pick.unit === unit);
-      return { itemId, unit: unit as Unit, quantity: String(round3(quantity + (now === undefined ? 0 : (lineOf(now)?.quantity ?? 0)))) };
-    });
     this.publish({ order: [...mine, ...order.filter((pick) => !mine.some(({ itemId }) => itemId === pick.itemId))] });
+    return true;
   }
 
   async undoLast(): Promise<void> {
@@ -232,6 +264,7 @@ export class Counter {
       this.version += 1;
       if (result.ok) {
         this.setLast(last.id, { state: 'undone' });
+        this.count(sale, -1);
       } else if (this.state.last?.id === last.id) {
         this.publish({ undoFailure: result });
       }
@@ -329,6 +362,7 @@ export class Counter {
         return taken === 0 ? item : { ...item, amount: round3(item.amount - taken) };
       });
       this.keep({ ...stock, items });
+      this.count(sale, 1);
     }
     if (last?.id === entry.id) {
       this.setLast(entry.id, { state: 'sent', sale });
@@ -395,6 +429,25 @@ export class Counter {
     if (isFirst) {
       this.publish({ sold }); // else from the next time on: see `CounterState.sold`
     }
+  }
+
+  /** For the next time the page opens: see `CounterState.sold`. */
+  private count(sale: Sale, times: 1 | -1): void {
+    const { stock } = this.state;
+    if (stock !== null && stock.sold !== null) {
+      this.keep({ ...stock, sold: countedWith(stock.sold, sale, times) });
+    }
+  }
+
+  /** The server told of one product: it is there at once, and all are read again, as others may have changed with it. */
+  private learn(item: StockItem): void {
+    const { stock } = this.state;
+    if (stock !== null) {
+      const isKnown = stock.items.some(({ id }) => id === item.id);
+      this.keep({ ...stock, items: isKnown ? stock.items.map((x) => (x.id === item.id ? item : x)) : [...stock.items, item] });
+    }
+    this.version += 1;
+    void this.refresh();
   }
 
   private keep(stock: KnownStock): void {

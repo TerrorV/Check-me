@@ -232,6 +232,54 @@ test('ten sales in a row by tapping, two of them without a connection, and a bat
   await isFine(page, 'last');
 });
 
+test('a product added on another device is scanned with its price, and what comes back is added to the next order', async ({ browser }) => {
+  const page = await openCounter(browser, person('Ana'));
+  const context = page.context();
+  const { inventory } = await openBakery(page);
+  const { id: olives } = (await call(context, 'POST', `${inventory}/Items`, { name: 'Olives', amount: 200, baseUnit: 'g', sellingPrice: 12 })) as { id: number };
+  await page.reload();
+  await goTo(page, 'Sell');
+  await expect(tile(page, 'Olives')).toBeVisible();
+
+  const { id: cake } = (await call(context, 'POST', `${inventory}/Items`, { name: 'New cake', amount: 5, sellingPrice: 3 })) as { id: number };
+  await call(context, 'PUT', `${inventory}/Items/${cake}/barcodes/96385074`);
+  await expect(tile(page, 'New cake')).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Search or barcode' }).fill('96385074');
+  await page.keyboard.press('Enter');
+  await expect(order(page).getByRole('group', { name: 'New cake' })).toBeVisible();
+  await expect(order(page)).toContainText(/Total3\.00\sEUR/);
+  await expect(order(page)).not.toContainText('Without a price');
+  await expect(tile(page, 'New cake')).toHaveAccessibleName(/^New cake 4 left 3\.00\sEUR/);
+  await isFine(page, 'new-product');
+  await button(page, 'Sold').tap();
+  await expect(order(page).getByRole('status')).toContainText('Sold: New cake 1 pcs.');
+
+  for (let i = 0; i < 3; i++) {
+    await tile(page, 'Olives').tap();
+  }
+  await button(page, 'Sold').tap();
+  const back = button(page, 'Back to the order');
+  await expect(back).toBeVisible();
+  await tile(page, 'Olives').tap();
+  await order(page).getByRole('group', { name: 'Olives: Unit' }).getByRole('button', { name: 'kg' }).tap();
+  const field = order(page).getByRole('textbox', { name: 'Olives: Quantity' });
+  await field.fill('1x');
+  await back.tap();
+  await expect(field).toHaveAccessibleDescription('Use a number with up to 3 decimals.');
+  await isFine(page, 'cannot-go-back');
+  await field.fill('1');
+  await back.tap();
+  await expect(back).toHaveCount(0);
+  await expect(field).toHaveValue('1300');
+  await expect(order(page)).toContainText(/Total15\.60\sEUR/);
+  await isFine(page, 'back');
+  await button(page, 'Sold').tap();
+  await button(page, 'Record it anyway').tap();
+  await expect(order(page).getByRole('status')).toContainText(/Sold: Olives 1,300\sg\./);
+  const [last] = ((await call(context, 'GET', `${inventory}/sales`)) as SaleList[]).sort((a, b) => b.id - a.id);
+  expect(last.items).toMatchObject([{ itemId: olives, quantity: 1300 }]);
+});
+
 test('staff sell and make without seeing a price', async ({ browser }) => {
   const owner = await openCounter(browser, person('Ana'));
   const { id, inventory } = await openBakery(owner);
