@@ -118,26 +118,11 @@ export const texts = {
   'add.matches': 'Отметнати продукти, които съвпадат',
   'add.putBack': 'Върни в списъка',
 
-  'amount.quantity': 'Количество',
-  'amount.unit': 'Мерна единица',
-  'amount.decimals': 'Въведи число с най-много 3 знака след запетаята.',
-  'amount.tooSmall': 'Въведи число, по-голямо от 0.',
-
-  'unit.pcs': { one: 'бр.', other: 'бр.' },
-  'unit.g': 'г',
-  'unit.kg': 'кг',
-  'unit.ml': 'мл',
-  'unit.l': 'л',
-
   'edit.title': 'Редактиране на продукт',
   'edit.nameTaken': '„{name}“ вече е в списъка.',
   'edit.nameRefused': 'Това име не може да се използва.',
   'edit.remove': 'Премахни',
-  'edit.save': 'Запази',
-  'edit.unsaved': 'Да се запазят ли промените?',
   'edit.unsaved.text': 'Името или количеството е променено, но още не е запазено.',
-  'edit.unsaved.back': 'Обратно',
-  'edit.unsaved.discard': 'Не запазвай',
 
   'picture.heading': 'Снимка',
   'picture.show': 'Покажи снимката на {name}',

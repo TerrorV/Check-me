@@ -52,6 +52,22 @@ export const texts = {
   'join.invalid': 'Esta invitación no es válida. Puede haber caducado, haberse retirado o haberse agotado. Pide una nueva.',
   'join.notHere': 'Aquí no hay cuentas, así que la invitación no se puede usar.',
 
+  'amount.quantity': 'Cantidad',
+  'amount.unit': 'Unidad',
+  'amount.decimals': 'Escribe un número con 3 decimales como máximo.',
+  'amount.tooSmall': 'Escribe un número mayor que 0.',
+
+  'unit.pcs': { one: 'ud.', other: 'uds.' },
+  'unit.g': 'g',
+  'unit.kg': 'kg',
+  'unit.ml': 'ml',
+  'unit.l': 'l',
+
+  'edit.save': 'Guardar',
+  'edit.unsaved': '¿Guardar los cambios?',
+  'edit.unsaved.back': 'Seguir editando',
+  'edit.unsaved.discard': 'No guardar',
+
   'update.ready': 'Hay una versión nueva de {name}.',
   'update.later': 'Más tarde',
   'update.reload': 'Recargar',

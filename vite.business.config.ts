@@ -28,6 +28,17 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,svg}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: false, // see vite.config.ts
+        // The barcode reader for browsers without one, kept from the first scan on, as in vite.config.ts. In a cache of its own:
+        // each app has its file.
+        runtimeCaching: brand.features.scan
+          ? [
+              {
+                urlPattern: /\/business\/assets\/zxing_reader-[^/]+\.wasm$/,
+                handler: 'CacheFirst',
+                options: { cacheName: 'business-barcode-reader', expiration: { maxEntries: 1 } },
+              },
+            ]
+          : [],
       },
     }),
   ],

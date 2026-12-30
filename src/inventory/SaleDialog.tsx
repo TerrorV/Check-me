@@ -22,6 +22,7 @@ import { describeFailure, type Problem } from './failures';
 import { ProblemAlert } from './ProblemAlert';
 import { RecordDialog } from './RecordDialog';
 import { describeAmounts } from './recordFormat';
+import { stepOf, usualUnit } from './saleUnit';
 import { round3, shortagesOf, takenBy, type Shortage } from './shortage';
 import { ShortageList } from './ShortageList';
 import { formatQuantity, unitText } from './stockFormat';
@@ -35,16 +36,9 @@ interface Pick {
 }
 type Picks = ReadonlyMap<number, Pick>;
 
-/** What one tap on plus or minus is: nobody sells flour by the gram. */
-const step = (unit: Unit): number => (unit === 'g' || unit === 'ml' ? 100 : 1);
-
-function usualUnit({ defaultConsumptionUnit, baseUnit, allowedUnits }: StockItem): Unit {
-  return [defaultConsumptionUnit, baseUnit].find((unit) => unit !== null && allowedUnits.includes(unit)) ?? allowedUnits[0];
-}
-
 function firstPick(item: StockItem): Pick {
   const unit = usualUnit(item);
-  return { quantity: String(step(unit)), unit };
+  return { quantity: String(stepOf(unit)), unit };
 }
 
 interface SaleDialogProps {
@@ -253,7 +247,7 @@ function SaleRow({ item, pick, isChecked, onEdit }: SaleRowProps) {
       onEdit(firstPick(item));
       return;
     }
-    const next = round3((typeof count === 'number' ? count : 0) + direction * step(pick.unit));
+    const next = round3((typeof count === 'number' ? count : 0) + direction * stepOf(pick.unit));
     if (next > 0) {
       onEdit({ ...pick, quantity: quantityText({ quantity: next }, texts) });
     } else {

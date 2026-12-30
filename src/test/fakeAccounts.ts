@@ -1,7 +1,7 @@
 // In-memory gateway with accounts (docs/accounts-v1.md in Checkme.API) in front of FakeCheckmeServer: test sign-in,
 // sessions, households with their lists, stores and stock, and who may open those.
 import type { Household, HouseholdDocument, Me, Party, PartyKind, Role } from '../account/api';
-import type { DiscardRequest, FoodGroup, InventoryResult, MovementRequest, ReceiptRequest, RecognitionChoices, StockAnswer, StockMovement } from '../inventory/client';
+import type { Batch, BatchRequest, DiscardRequest, FoodGroup, InventoryResult, MovementRequest, ReceiptRequest, RecognitionChoices, Sale, SaleRequest, StockAnswer, StockItem, StockMovement } from '../inventory/client';
 import type { FakeBasket } from './fakeBasket';
 import type { FakeInventoryApi } from './fakeInventory';
 import type { FakeRecognitionService } from './fakeRecognition';
@@ -97,6 +97,8 @@ export class FakeGateway {
   readonly receipts = new Map<string, FakeInventoryApi>();
   /** The stock with best-before dates and the estimates of each household; without one its service is from before INV-113. */
   readonly dated = new Map<string, FakeInventoryApi>();
+  /** What a business has in stock, makes and sells: its members see all of it, staff no prices (INV-116). */
+  readonly counters = new Map<string, FakeInventoryApi>();
   /** API keys and admin keys that came from the browser; there must be none. */
   readonly keysSent: string[] = [];
   /** Open invitations by token. */
@@ -264,6 +266,10 @@ export class FakeGateway {
     const role = this.parties.get(partyId)?.members.get(by);
     if (role === undefined) {
       return problem(404, 'not_found');
+    }
+    const counter = this.counters.get(partyId);
+    if (counter !== undefined) {
+      return answerCounter(counter, request, call, role === 'staff');
     }
     if (role === 'staff') {
       return problem(403, 'owner_or_member_only');
@@ -651,6 +657,48 @@ export class FakeGateway {
   private party(id: string): unknown {
     const { name, kind, members } = this.parties.get(id) as FakeParty;
     return { id, name, kind, plan: 'free', members: [...members].map(([accountId, role]) => ({ accountId, displayName: this.nameOf(accountId), role })) };
+  }
+}
+
+/** What the portal for businesses asks for, as InventoryService sends it: to staff without prices and costs. */
+async function answerCounter(api: FakeInventoryApi, request: Request, call: string, isStaff: boolean): Promise<Response> {
+  const send = <T>(result: InventoryResult<T>, toJson: (value: T) => unknown = (value) => value): Response =>
+    result.ok ? json(200, toJson(result.value)) : result.status === 0 ? Response.error() : json(result.status, { ...result, ok: undefined });
+  const toItem = ({ barcodes = [], sellingPrice, ...item }: StockItem): unknown => ({
+    ...item,
+    barcodes: barcodes.map((code) => ({ code })),
+    ...(!isStaff && { sellingPrice }),
+  });
+  const toSale = ({ items, missing, ...sale }: Sale): unknown => ({
+    ...sale,
+    items: items.map(({ name, ...item }) => ({ ...item, itemName: name })),
+    missing: missing.map(({ unit, ...line }) => ({ ...line, baseUnit: unit })),
+  });
+  const toBatch = ({ cost, ...batch }: Batch): unknown => ({ ...batch, ...(!isStaff && { cost }) });
+  const key = request.headers.get('Idempotency-Key') ?? '';
+  const [, id = '', rest] = /^[A-Za-z]+\/([^/]+)(?:\/(.+))?$/.exec(call) ?? [];
+  if (request.method === 'POST') {
+    if (rest === 'undo') {
+      return call.startsWith('sales/') ? send(await api.undoSale(Number(id)), toSale) : send(await api.undoBatch(Number(id)), toBatch);
+    }
+    const body: unknown = await request.json();
+    return call === 'sales'
+      ? send(await api.createSale(body as SaleRequest, key), toSale)
+      : call === 'batches'
+        ? send(await api.createBatch(body as BatchRequest, key), toBatch)
+        : send(await api.recordMovement(Number(id), body as MovementRequest, key));
+  }
+  switch (call) {
+    case 'Items':
+      return send(await api.getItems(), (items) => items.map(toItem));
+    case 'recipes':
+      return send(await api.getRecipes(), (recipes) => recipes.map(({ otherCost, ...recipe }) => ({ ...recipe, ...(!isStaff && { otherCost }) })));
+    case 'sales':
+      return send(await api.getSales(), (sales) => sales.map(toSale));
+    case 'batches':
+      return send(await api.getBatches(), (batches) => batches.map(toBatch));
+    default:
+      return id === 'by-barcode' ? send(await api.getItemByBarcode(rest), toItem) : rest === 'movements' ? send(await api.getMovements(Number(id))) : new Response(null, { status: 404 });
   }
 }
 

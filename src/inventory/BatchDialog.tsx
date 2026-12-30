@@ -46,6 +46,10 @@ function draftOf({ id, product }: StockRecipe, decimalSign: string): Draft {
 /** The same for as long as nobody saves the recipe: that gives its lines new IDs. */
 const madeOf = ({ lines, product }: StockRecipe): string => JSON.stringify([lines, product]);
 
+const toRecipes = (): void => {
+  window.location.hash = inventoryHash('recipes');
+};
+
 type Load =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly failure: InventoryFailure }
@@ -57,10 +61,14 @@ interface BatchDialogProps {
   readonly item?: StockItem;
   readonly onRecorded: (batch: Batch) => void;
   readonly onClose: () => void;
+  /** To where recipes are changed, when there is none to choose; null where the user cannot go there. The page of this app when left out. */
+  readonly openRecipes?: (() => void) | null;
+  /** What to say below the number, such as what is missing for so many. `items`: the stock as it was read here. */
+  readonly noteFor?: (recipe: Recipe, made: number, items: readonly StockItem[]) => string | null;
 }
 
 /** What was made ahead for stock: how many, and what that used up (InventoryService PLAN D20). */
-export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps) {
+export function BatchDialog({ api, item, onRecorded, onClose, openRecipes = toRecipes, noteFor }: BatchDialogProps) {
   const texts = useTexts();
   const { t, decimalSign } = texts;
   const id = useId();
@@ -211,6 +219,7 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
   };
 
   const missing = stillMissing(shortages, items);
+  const note = recipe === undefined || made === 0 ? null : (noteFor?.(recipe, made, items) ?? null);
   const unit = recipe === undefined ? '' : unitText(recipe.product.unit, 2, texts);
 
   return (
@@ -256,11 +265,13 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
         {load.kind === 'ready' && recipe === undefined && (
           <Stack spacing={2}>
             <Typography>{t('inventory.batch.none', { mode: t('inventory.recipes.mode.forStock') })}</Typography>
-            <Box>
-              <Button variant="outlined" onClick={() => recording.closeFor(() => (window.location.hash = inventoryHash('recipes')))}>
-                {t('inventory.recipes.open')}
-              </Button>
-            </Box>
+            {openRecipes !== null && (
+              <Box>
+                <Button variant="outlined" onClick={() => recording.closeFor(openRecipes)}>
+                  {t('inventory.recipes.open')}
+                </Button>
+              </Box>
+            )}
           </Stack>
         )}
         {draft !== null && recipe !== undefined && (
@@ -292,7 +303,7 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
               value={draft.good}
               onChange={(e) => edit({ good: e.target.value })}
               error={isChecked && goodProblem !== undefined}
-              helperText={isChecked ? goodProblem : undefined}
+              helperText={(isChecked ? goodProblem : undefined) ?? note}
               slotProps={{ htmlInput: { inputMode: 'decimal', maxLength: 13 } }}
             />
             {draft.failed === null ? (

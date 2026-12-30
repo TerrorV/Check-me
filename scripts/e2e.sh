@@ -226,6 +226,7 @@ echo "==> start gateway with accounts on $accounts_url"
   Accounts__PublicOrigin="$accounts_url" \
   Accounts__AllowInsecureHttp=true \
   Accounts__TestSignIn=true \
+  Accounts__StaffInventory=true \
   Accounts__DefaultPlan=free \
   Accounts__RateLimit__PermitLimit=100000 \
   exec dotnet "$work/gateway-bin/Checkme.Gateway.dll"

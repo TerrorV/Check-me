@@ -536,6 +536,8 @@ export interface StockItem {
    * the oldest first. Absent from an InventoryService that does not keep dates apart (before INV-113).
    */
   readonly portions?: readonly StockPortion[];
+  /** What is linked to it; absent for none. */
+  readonly barcodes?: readonly string[];
 }
 
 /** An item's reorder settings as the user edits them; suggest and auto need a threshold. */
@@ -783,6 +785,7 @@ function toConversion({ unit, unitAmount, baseAmount }: Schemas['ItemUnitConvers
 export function toStockItem(item: Schemas['Item']): StockItem {
   const baseUnit = isUnit(item.baseUnit) ? item.baseUnit : 'pcs';
   const allowed = knownUnits(item.allowedUnits);
+  const barcodes = (item.barcodes ?? []).flatMap(({ code }) => code ?? []);
   return {
     id: item.id ?? 0,
     name: item.name ?? '',
@@ -801,6 +804,7 @@ export function toStockItem(item: Schemas['Item']): StockItem {
         : { recipeId: item.madeBy.recipeId ?? 0, recipeName: item.madeBy.recipeName ?? '', mode: item.madeBy.mode ?? 'forStock' },
     ...(item.sellingPrice != null && { sellingPrice: item.sellingPrice }),
     ...(item.portions != null && { portions: item.portions.map(({ expiresAt, amount }) => ({ expiresAt: expiresAt ?? null, amount: amount ?? 0 })) }),
+    ...(barcodes.length > 0 && { barcodes }),
   };
 }
 

@@ -1,24 +1,17 @@
 import { useState } from 'react';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
-import CloseRounded from '@mui/icons-material/CloseRounded';
 import { useTexts } from '../i18n/context';
 import { BatchDialog } from './BatchDialog';
 import type { InventoryApi, StockItem } from './client';
 import type { Problem } from './failures';
-import { lazyPart } from './lazyPart';
-import { OptionalPart } from './OptionalPart';
 import { ProblemAlert } from './ProblemAlert';
-import { describeRecord, describeStock, describeUndoFailure, describeWhat, type StockRecord } from './recordFormat';
+import { describeUndoFailure, type StockRecord } from './recordFormat';
+import { RecordNotice } from './RecordNotice';
 import { inventoryHash } from './route';
 import { SaleDialog } from './SaleDialog';
 import { undoRecord } from './undoRecord';
-
-// Not part of the start: it brings the texts of "Insights".
-const BatchCost = lazyPart(() => import('./BatchCost').then((module) => module.BatchCost));
 
 interface SellAndMakeProps {
   readonly api: InventoryApi;
@@ -61,7 +54,6 @@ export function SellAndMake({ api, items, item, onChanged }: SellAndMakeProps) {
     }
   };
 
-  const undoneKey = { sale: 'inventory.sale.undone', batch: 'inventory.batch.undone' } as const;
   return (
     <Stack spacing={1}>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
@@ -78,40 +70,16 @@ export function SellAndMake({ api, items, item, onChanged }: SellAndMakeProps) {
         </Button>
       </Box>
       {last !== null && (
-        <Alert
-          severity="success"
-          role="status"
-          sx={{ flexWrap: 'wrap', overflowWrap: 'anywhere', '& .MuiAlert-message': { flex: '1 1 10rem', minWidth: 0 } }}
-          action={
-            <>
-              {!last.isUndone && (
-                <Button color="inherit" size="small" disabled={busy} onClick={() => void undo(last.record)}>
-                  {t('inventory.undo')}
-                </Button>
-              )}
-              <IconButton
-                color="inherit"
-                size="small"
-                aria-label={t('common.close')}
-                onClick={() => {
-                  setLast(null);
-                  setProblem(null);
-                }}
-              >
-                <CloseRounded fontSize="small" />
-              </IconButton>
-            </>
-          }
-        >
-          {last.isUndone
-            ? t(undoneKey[last.record.kind], { items: describeWhat(last.record, items, texts) })
-            : [describeRecord(last.record, items, texts), ...describeStock(last.record, items, texts)].join(' ')}
-          {!last.isUndone && last.record.kind === 'batch' && last.record.batch.cost !== undefined && (
-            <OptionalPart>
-              <BatchCost batch={last.record.batch} />
-            </OptionalPart>
-          )}
-        </Alert>
+        <RecordNotice
+          {...last}
+          items={items}
+          busy={busy}
+          onUndo={() => void undo(last.record)}
+          onClose={() => {
+            setLast(null);
+            setProblem(null);
+          }}
+        />
       )}
       {problem !== null && <ProblemAlert problem={problem} />}
       {open === 'sale' && <SaleDialog api={api} items={items} item={item} onRecorded={(sale) => recorded({ kind: 'sale', sale })} onClose={close} />}

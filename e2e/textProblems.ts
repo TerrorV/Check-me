@@ -12,7 +12,7 @@ export function textProblems(page: Page): Promise<string[]> {
       const parent = walker.currentNode.parentElement;
       // The legend is MUI's invisible copy of the label, which makes the gap in the border. A closed <details> has boxes too.
       // What is there for screen readers only, such as the table of a chart, is in a box of a pixel.
-      const isForReaders = parent?.closest('table')?.parentElement?.clientWidth === 1;
+      const isForReaders = parent?.clientWidth === 1 || parent?.closest('table')?.parentElement?.clientWidth === 1;
       if (parent === null || isForReaders || !/[\p{L}\d]/u.test(text) || parent.closest('legend') !== null || !parent.checkVisibility()) {
         continue;
       }
@@ -25,6 +25,8 @@ export function textProblems(page: Page): Promise<string[]> {
     const bar = root === document.body ? document.querySelector('nav') : null;
     /** The bar at the top stays there, and a page that is scrolled goes behind it. */
     const head = root === document.body && window.scrollY > 0 ? document.querySelector('header') : null;
+    /** What stays at the bottom, above that bar, while the page goes behind it: the order at the counter (CM-136). */
+    const panels = [...root.querySelectorAll('section')].filter((x) => getComputedStyle(x).position === 'sticky');
     /** The part of a text's box that is not scrolled out of sight. */
     const inSight = (box: DOMRect, parent: Element): { left: number; right: number; top: number; bottom: number } => {
       let { top, bottom } = box;
@@ -33,6 +35,12 @@ export function textProblems(page: Page): Promise<string[]> {
       }
       if (bar !== null && !bar.contains(parent) && bar.clientWidth === document.documentElement.clientWidth) {
         bottom = Math.min(bottom, bar.getBoundingClientRect().top);
+      }
+      for (const panel of panels) {
+        const over = panel.getBoundingClientRect();
+        if (!panel.contains(parent) && box.left < over.right && box.right > over.left) {
+          bottom = Math.min(bottom, over.top);
+        }
       }
       for (let around: Element | null = parent; around !== null; around = around.parentElement) {
         if (['auto', 'scroll'].includes(getComputedStyle(around).overflowY)) {

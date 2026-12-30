@@ -8,6 +8,7 @@ import { openPicturesDb, type PictureRecord } from '../store/picturesDb';
 import { withOutbox, type KnownList } from '../store/SyncedListStore';
 import { openStoresDb } from '../stores/storesDb';
 import {
+  countSales,
   listsDatabase,
   local,
   picturesDatabase,
@@ -163,6 +164,9 @@ export async function countUnsent(accountId: string): Promise<number> {
     const db = await openReceiptsDb(ownedName(receiptsDatabase, accountId));
     count += (await db.all()).length;
     db.close();
+  }
+  if (__FEATURE_INVENTORY__) {
+    count += await countSales(accountId); // of the portal for businesses, which goes with this account too
   }
   return count;
 }

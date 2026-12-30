@@ -197,7 +197,7 @@ for (const code of ['en', 'bg', 'es']) {
       for (const [i, place] of ['today', 'sell', 'make', 'stock', 'money', 'team'].entries()) {
         await links.nth(i).click();
         await expect(links.nth(i)).toHaveAttribute('aria-current', 'page');
-        await expect(place === 'team' ? page.getByRole('listitem').first() : page.getByRole('main').getByRole('link')).toBeVisible();
+        await expect(place === 'team' ? page.getByRole('listitem').first() : page.getByRole('main').getByRole('link').first()).toBeVisible();
         await fits(place);
       }
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

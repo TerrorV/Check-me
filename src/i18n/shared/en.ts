@@ -50,6 +50,23 @@ export const texts = {
   'join.invalid': 'This invitation is not valid. It may have expired, been withdrawn or been used up. Ask for a new one.',
   'join.notHere': 'There are no accounts here, so the invitation cannot be used.',
 
+  'amount.quantity': 'Quantity',
+  'amount.unit': 'Unit',
+  'amount.decimals': 'Use a number with up to 3 decimals.',
+  'amount.tooSmall': 'Use a number above 0.',
+
+  // Only words on screen: what is stored and sent stays pcs, g, kg, ml or l.
+  'unit.pcs': { one: 'pcs', other: 'pcs' },
+  'unit.g': 'g',
+  'unit.kg': 'kg',
+  'unit.ml': 'ml',
+  'unit.l': 'l',
+
+  'edit.save': 'Save',
+  'edit.unsaved': 'Save the changes?',
+  'edit.unsaved.back': 'Keep editing',
+  'edit.unsaved.discard': 'Do not save',
+
   'update.ready': 'A new version of {name} is ready.',
   'update.later': 'Later',
   'update.reload': 'Reload',

@@ -52,6 +52,22 @@ export const texts = {
   'join.invalid': 'Тази покана не е валидна. Може да е изтекла, оттеглена или изчерпана. Поискай нова.',
   'join.notHere': 'Тук няма профили, затова поканата не може да се използва.',
 
+  'amount.quantity': 'Количество',
+  'amount.unit': 'Мерна единица',
+  'amount.decimals': 'Въведи число с най-много 3 знака след запетаята.',
+  'amount.tooSmall': 'Въведи число, по-голямо от 0.',
+
+  'unit.pcs': { one: 'бр.', other: 'бр.' },
+  'unit.g': 'г',
+  'unit.kg': 'кг',
+  'unit.ml': 'мл',
+  'unit.l': 'л',
+
+  'edit.save': 'Запази',
+  'edit.unsaved': 'Да се запазят ли промените?',
+  'edit.unsaved.back': 'Обратно',
+  'edit.unsaved.discard': 'Не запазвай',
+
   'update.ready': 'Има нова версия на {name}.',
   'update.later': 'По-късно',
   'update.reload': 'Презареди',

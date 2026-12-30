@@ -23,6 +23,10 @@ export const listsDatabase = 'checkme';
 export const picturesDatabase = 'checkme-pictures';
 export const storesDatabase = 'checkme-stores';
 export const receiptsDatabase = 'checkme-receipts';
+/** Of the portal for businesses: sales that the server does not have yet (src/business/counter/salesDb.ts). */
+export const salesDatabase = 'checkme-sales';
+/** Its one table. */
+export const salesTable = 'sales';
 
 export function readJson(storage: () => Storage, key: string): unknown {
   try {
@@ -129,20 +133,15 @@ function settled<T>(request: IDBRequest<T>): Promise<T> {
 }
 
 /** The database if there is one: opening one that is not there would make it. */
-async function openIfThere(name: string): Promise<IDBDatabase | null> {
+export async function openIfThere(name: string): Promise<IDBDatabase | null> {
   const request = indexedDB.open(name);
   request.onupgradeneeded = () => request.transaction?.abort();
   return settled(request).catch(() => null);
 }
 
-/**
- * What the app for the household keeps of an account on this device and has not sent: changes of lists and stores, and
- * receipts. For the portal for businesses, which has none of the code that reads them (`countUnsent` in deviceStorage.ts).
- */
-export async function countWaiting(accountId: string): Promise<number> {
-  const waiting = { [listsDatabase]: 'outbox', [storesDatabase]: 'outbox', [receiptsDatabase]: 'receipts' };
+async function countIn(tables: Readonly<Record<string, string>>, accountId: string): Promise<number> {
   let count = 0;
-  for (const [name, table] of globalThis.indexedDB === undefined ? [] : Object.entries(waiting)) {
+  for (const [name, table] of globalThis.indexedDB === undefined ? [] : Object.entries(tables)) {
     const db = await openIfThere(ownedName(name, accountId));
     if (db?.objectStoreNames.contains(table) === true) {
       count += await settled(db.transaction(table).objectStore(table).count());
@@ -150,6 +149,19 @@ export async function countWaiting(accountId: string): Promise<number> {
     db?.close();
   }
   return count;
+}
+
+/**
+ * What both apps keep of an account on this device and have not sent: changes of lists and stores, receipts and sales. For
+ * the portal for businesses, which has none of the code that reads those of the first app (`countUnsent` in deviceStorage.ts).
+ */
+export function countWaiting(accountId: string): Promise<number> {
+  return countIn({ [listsDatabase]: 'outbox', [storesDatabase]: 'outbox', [receiptsDatabase]: 'receipts', [salesDatabase]: salesTable }, accountId);
+}
+
+/** The sales alone, for the app for the household, which cannot send them. */
+export function countSales(accountId: string): Promise<number> {
+  return countIn({ [salesDatabase]: salesTable }, accountId);
 }
 
 /** Empties a database, then deletes it. Deleting waits for other tabs to let go of it; emptying does not. */
@@ -210,6 +222,9 @@ export async function finishRemovals(): Promise<void> {
         }
         if (__FEATURE_RECOGNITION__) {
           await removeDatabase(ownedName(receiptsDatabase, accountId));
+        }
+        if (__FEATURE_INVENTORY__) {
+          await removeDatabase(ownedName(salesDatabase, accountId));
         }
       }
       unmarkForRemoval(accountId);

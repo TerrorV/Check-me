@@ -19,10 +19,25 @@ const readable: ThemeOptions['components'] = {
   },
 };
 
-/** The MUI theme in the brand's colours. With dark colours it follows the device's light or dark mode; without, it is plain MUI. `mui`: MUI's own texts in the active language. */
-export function createBrandTheme({ colors }: Brand, mui: Localization = {}): Theme {
+/** For fingers at a counter: nothing to tap is smaller than 48 px (CM-136). */
+const target = { minHeight: 48, minWidth: 48 };
+const touch: ThemeOptions = {
+  components: {
+    MuiButton: { styleOverrides: { root: target } },
+    MuiIconButton: { styleOverrides: { root: target } },
+    MuiToggleButton: { styleOverrides: { root: target } },
+    MuiMenuItem: { styleOverrides: { root: target } },
+    MuiRadio: { styleOverrides: { root: target } },
+    MuiCheckbox: { styleOverrides: { root: target } },
+    MuiInputBase: { styleOverrides: { root: { minHeight: 48 } } },
+  },
+};
+
+/** The MUI theme in the brand's colours. With dark colours it follows the device's light or dark mode; without, it is plain MUI. `mui`: MUI's own texts in the active language. `forTouch`: with larger things to tap. */
+export function createBrandTheme({ colors }: Brand, mui: Localization = {}, forTouch = false): Theme {
+  const more = forTouch ? touch : {};
   if (colors.dark === null) {
-    return createTheme({ palette: palette(colors.light) }, mui);
+    return createTheme({ palette: palette(colors.light) }, mui, more);
   }
   return createTheme(
     {
@@ -30,5 +45,6 @@ export function createBrandTheme({ colors }: Brand, mui: Localization = {}): The
       components: readable,
     },
     mui,
+    more,
   );
 }

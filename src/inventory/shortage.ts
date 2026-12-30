@@ -25,7 +25,8 @@ export function round3(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-const milli = (value: number): bigint => BigInt(Math.round(value * 1000));
+/** In thousandths. */
+export const milli = (value: number): bigint => BigInt(Math.round(value * 1000));
 
 /** `quantity` for a recipe that makes `makes`, for `made` instead: rounded as InventoryService does. */
 export function scaled(quantity: number, made: number, makes: number): number {
@@ -34,7 +35,7 @@ export function scaled(quantity: number, made: number, makes: number): number {
 }
 
 /** In the item's base unit; null when that cannot be said. */
-function inBaseUnit({ quantity, unit }: ConsumptionLine, item: StockItem): number | null {
+export function inBaseUnit({ quantity, unit }: ConsumptionLine, item: StockItem): number | null {
   const convert = (from: string, to: string): number | null => {
     if (!isUnit(from) || !isUnit(to) || measures[from][0] !== measures[to][0]) {
       return null;

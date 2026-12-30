@@ -4,13 +4,17 @@ import {
   businessAccountKey,
   countWaiting,
   finishRemovals,
+  local,
   markForRemoval,
   readAccount,
   readBusiness,
   readBusinessAccount,
   readInvitation,
   readTrade,
+  salesDatabase,
   takeReturn,
+  unmarkForRemoval,
+  write,
   writeAccount,
   writeBusiness,
   writeBusinessAccount,
@@ -26,6 +30,7 @@ import {
   withParty,
   type AccountFailure,
   type AccountResult,
+  type FetchImpl,
   type Household,
   type Invitation,
   type InvitationPreview,
@@ -37,6 +42,11 @@ import {
 } from '../account/api';
 import type { JoinSession, JoinState, PeopleSession } from '../account/people';
 import { familyPath, portalPath } from '../apps';
+import { ownedName } from '../deviceOwner';
+import { createInventoryApi, type InventoryApi } from '../inventory/client';
+import { stockKey } from './counter/deviceStock';
+import { SalesDb } from './counter/salesDb';
+import { SalesOutbox, type SalesOutboxOptions } from './counter/SalesOutbox';
 import { isTrade, type Trade } from './trades';
 
 /** `unknown`: the server has not answered yet. `off`: it has no accounts. `ended`: the session of `me` is over. */
@@ -55,10 +65,24 @@ export interface BusinessSessionOptions {
   readonly api: PeopleApi;
   /** Leaves the page: to sign in, or for the app for the household. */
   readonly goTo?: (url: string) => void;
+  /** Sends the calls about the stock of a business. */
+  readonly fetchImpl?: FetchImpl;
+  /** How long such a call may take; after that it counts as one without an answer. */
+  readonly callWithinMs?: number;
+  /** For tests. */
+  readonly sales?: Partial<Pick<SalesOutboxOptions, 'patienceMs' | 'retry'>>;
 }
 
 /** In the names of what is kept for signing in, which each app does for itself. */
 const app = '.business';
+
+async function codeOf(response: Response): Promise<unknown> {
+  try {
+    return ((await response.json()) as { readonly code?: unknown } | null)?.code;
+  } catch {
+    return undefined;
+  }
+}
 
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -68,8 +92,12 @@ const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON
  * removes everything when the person signs out here.
  */
 export class BusinessSession implements PeopleSession, JoinSession {
+  private readonly options: BusinessSessionOptions;
   private readonly api: PeopleApi;
   private readonly goTo: (url: string) => void;
+  /** What was sold and is not at the server yet, of whoever is signed in. */
+  private outbox: SalesOutbox | null = null;
+  private readonly inventories = new Map<string, InventoryApi>();
   private readonly listeners = new Set<() => void>();
   private state: BusinessState;
   /** Goes up when the person changes: answers to earlier questions no longer count. */
@@ -77,9 +105,10 @@ export class BusinessSession implements PeopleSession, JoinSession {
   private leaving = false;
   private checking: Promise<void> | null = null;
 
-  constructor({ api, goTo }: BusinessSessionOptions) {
-    this.api = api;
-    this.goTo = goTo ?? ((url) => window.location.assign(url));
+  constructor(options: BusinessSessionOptions) {
+    this.options = options;
+    this.api = options.api;
+    this.goTo = options.goTo ?? ((url) => window.location.assign(url));
     const returning = takeReturn(app);
     if (returning !== null && returning !== '') {
       setHash(returning);
@@ -95,6 +124,7 @@ export class BusinessSession implements PeopleSession, JoinSession {
       isUnreachable: false,
       gone: null,
     };
+    this.openSales(me);
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -114,6 +144,7 @@ export class BusinessSession implements PeopleSession, JoinSession {
     document.addEventListener('visibilitychange', this.onReturn);
     await finishRemovals();
     this.followStorage();
+    void this.outbox?.sync(); // what is left from last time
     await this.check();
   }
 
@@ -124,6 +155,24 @@ export class BusinessSession implements PeopleSession, JoinSession {
     window.removeEventListener('storage', this.onStorage);
     window.removeEventListener('online', this.onReturn);
     document.removeEventListener('visibilitychange', this.onReturn);
+    void this.outbox?.close();
+  }
+
+  /** What was sold and still waits on this device; null while nobody is signed in. */
+  get sales(): SalesOutbox | null {
+    return this.outbox;
+  }
+
+  /** The inventory of a business, for the account that is signed in now and nobody after it. */
+  inventoryOf(businessId: string): InventoryApi {
+    const known = this.inventories.get(businessId);
+    if (known !== undefined) {
+      return known;
+    }
+    const owner = this.state.me?.id ?? null;
+    const api = createInventoryApi({ householdId: businessId, send: (request) => this.sendAs(owner, request) });
+    this.inventories.set(businessId, api);
+    return api;
   }
 
   signIn(provider: string): void {
@@ -264,13 +313,16 @@ export class BusinessSession implements PeopleSession, JoinSession {
     });
   }
 
-  /** What the other app has not sent yet, and would lose. Only that app can send it. */
+  /** Sales that wait here, and what the other app has not sent yet; signing out loses both. */
   async unsent(): Promise<number> {
     const { me } = this.state;
-    return me === null ? 0 : countWaiting(me.id);
+    return me === null ? 0 : (await countWaiting(me.id)) + (this.outbox?.inMemory ?? 0);
   }
 
-  async sendUnsent(): Promise<void> {}
+  /** Only what was sold: what the other app has not sent, only that app can send. */
+  async sendUnsent(): Promise<void> {
+    await this.outbox?.sync();
+  }
 
   /**
    * Before a link into the other app: it opens with this person and, unless `party` is null, with this household or
@@ -321,6 +373,7 @@ export class BusinessSession implements PeopleSession, JoinSession {
     if (document.visibilityState === 'visible') {
       this.followStorage();
       void this.check();
+      void this.outbox?.sync();
     }
   };
 
@@ -371,23 +424,74 @@ export class BusinessSession implements PeopleSession, JoinSession {
     await this.askWho();
   }
 
-  private async askWho(): Promise<void> {
+  /** Gives the account that the server named just now; null without an answer. */
+  private async askWho(): Promise<string | null> {
     if (this.leaving) {
-      return;
+      return null;
     }
     const epoch = this.epoch;
     const result = await this.api.me();
     if (epoch !== this.epoch) {
-      return;
+      return null;
     }
     if (!result.ok) {
       this.failureOf(result);
       this.publish({ isUnreachable: result.status !== 401 });
-    } else if (result.value.id === this.state.me?.id) {
+      return null;
+    }
+    if (result.value.id === this.state.me?.id) {
       this.keep(result.value);
     } else {
       this.switchTo(result.value);
     }
+    return result.value.id;
+  }
+
+  /** Sends a call about the stock in the name of this account: nothing is changed in the name of anybody else. */
+  private async sendAs(owner: string | null, request: Request): Promise<Response> {
+    if (request.method !== 'GET' && (await this.askWho()) !== owner) {
+      if (this.state.status === 'ended' && this.state.me?.id === owner) {
+        return Response.json({ code: 'signed_out' }, { status: 401 }); // what the user has to know, not "no connection"
+      }
+      throw new Error('The session is not confirmed'); // like no connection: tried again later
+    }
+    if (owner === null || this.state.me?.id !== owner) {
+      throw new Error('Someone else is signed in by now');
+    }
+    const response = await this.withinTime((this.options.fetchImpl ?? ((x) => fetch(x)))(request));
+    const code = response.status === 403 || response.status === 404 ? await codeOf(response.clone()) : null;
+    if (response.status === 401 || code === 'not_found' || code === 'owner_or_member_only') {
+      void this.check(); // the session is over, or they are not in the business any more, or not as what they were
+    }
+    return response;
+  }
+
+  /** A call that hangs would keep everything after it from being sent. Sent again it still counts once. */
+  private async withinTime(answer: Promise<Response>): Promise<Response> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('No answer in time')), this.options.callWithinMs ?? 20_000);
+    });
+    try {
+      return await Promise.race([answer, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** What this account sold and has not sent, on this device. */
+  private openSales(me: Me | null): void {
+    void this.outbox?.close();
+    this.inventories.clear();
+    this.outbox =
+      me === null
+        ? null
+        : new SalesOutbox({
+            ...this.options.sales,
+            db: new SalesDb(ownedName(salesDatabase, me.id)),
+            owner: me.id,
+            apiOf: (place) => (this.state.me?.id === me.id && businessesOf(this.state.me).some(({ id }) => id === place) ? this.inventoryOf(place) : null),
+          });
   }
 
   private async ask<T>(
@@ -423,7 +527,12 @@ export class BusinessSession implements PeopleSession, JoinSession {
       setHash(''); // the page of one account means nothing to the next
     }
     writeBusinessAccount(me);
+    if (me !== null) {
+      unmarkForRemoval(me.id); // they are back: what they do from now on stays
+    }
+    this.openSales(me);
     this.publish({ status: me === null ? 'signedOut' : 'signedIn', me, ...this.chosen(me, null), isUnreachable: false, gone: null });
+    void this.outbox?.sync();
   }
 
   /** Takes over what the server says about the account that is signed in already. `businessId`: the one to show. */
@@ -433,6 +542,9 @@ export class BusinessSession implements PeopleSession, JoinSession {
       writeBusinessAccount(me);
     }
     const isGone = business !== null && !businessesOf(me).some(({ id }) => id === business.id);
+    if (isGone) {
+      write(local, stockKey(me.id, business.id), null);
+    }
     this.publish({ status: 'signedIn', me, ...this.chosen(me, businessId), isUnreachable: false, ...(isGone && { gone: business.name }) });
   }
 

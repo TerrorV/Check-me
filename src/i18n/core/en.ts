@@ -116,27 +116,11 @@ export const texts = {
   'add.matches': 'Matching done items',
   'add.putBack': 'Put back on the list',
 
-  'amount.quantity': 'Quantity',
-  'amount.unit': 'Unit',
-  'amount.decimals': 'Use a number with up to 3 decimals.',
-  'amount.tooSmall': 'Use a number above 0.',
-
-  // Only words on screen: what is stored and sent stays pcs, g, kg, ml or l.
-  'unit.pcs': { one: 'pcs', other: 'pcs' },
-  'unit.g': 'g',
-  'unit.kg': 'kg',
-  'unit.ml': 'ml',
-  'unit.l': 'l',
-
   'edit.title': 'Edit item',
   'edit.nameTaken': '"{name}" is already on this list.',
   'edit.nameRefused': 'That name cannot be used.',
   'edit.remove': 'Remove',
-  'edit.save': 'Save',
-  'edit.unsaved': 'Save the changes?',
   'edit.unsaved.text': 'The name or the amount was changed and is not saved yet.',
-  'edit.unsaved.back': 'Keep editing',
-  'edit.unsaved.discard': 'Do not save',
 
   'picture.heading': 'Picture',
   'picture.show': 'Show the picture of {name}',

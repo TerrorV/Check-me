@@ -14,8 +14,20 @@ export function placeHash(id: PlaceId): string {
   return `#/${id}`;
 }
 
+const partsOf = (hash: string): readonly string[] => hash.replace(/^#\/?/, '').split('/');
+
 /** The place of an address; “Today” for one there is not, or not for this role. */
 export function placeFromHash(hash: string, role: Role): PlaceId {
-  const id = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  const [id] = partsOf(hash);
   return placesFor(role).find((x) => x === id) ?? 'today';
+}
+
+/** The last sales and batches, reached from Sell and from Make: `#/sell/last`. */
+export function lastHash(id: 'sell' | 'make'): string {
+  return `${placeHash(id)}/last`;
+}
+
+export function isLastHash(hash: string): boolean {
+  const [id, page] = partsOf(hash);
+  return (id === 'sell' || id === 'make') && page === 'last';
 }

@@ -118,26 +118,11 @@ export const texts = {
   'add.matches': 'Productos tachados que coinciden',
   'add.putBack': 'Volver a poner en la lista',
 
-  'amount.quantity': 'Cantidad',
-  'amount.unit': 'Unidad',
-  'amount.decimals': 'Escribe un número con 3 decimales como máximo.',
-  'amount.tooSmall': 'Escribe un número mayor que 0.',
-
-  'unit.pcs': { one: 'ud.', other: 'uds.' },
-  'unit.g': 'g',
-  'unit.kg': 'kg',
-  'unit.ml': 'ml',
-  'unit.l': 'l',
-
   'edit.title': 'Editar producto',
   'edit.nameTaken': '«{name}» ya está en la lista.',
   'edit.nameRefused': 'Ese nombre no se puede usar.',
   'edit.remove': 'Quitar',
-  'edit.save': 'Guardar',
-  'edit.unsaved': '¿Guardar los cambios?',
   'edit.unsaved.text': 'Has cambiado el nombre o la cantidad y aún no se ha guardado.',
-  'edit.unsaved.back': 'Seguir editando',
-  'edit.unsaved.discard': 'No guardar',
 
   'picture.heading': 'Foto',
   'picture.show': 'Ver la foto de {name}',

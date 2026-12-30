@@ -9,7 +9,7 @@ import { createAccountsApi, createPeopleApi } from '../account/api';
 import { openDeviceData, type DeviceData } from '../account/deviceData';
 import { portalPath } from '../apps';
 import { BusinessApp } from '../business/BusinessApp';
-import { BusinessSession } from '../business/BusinessSession';
+import { BusinessSession, type BusinessSessionOptions } from '../business/BusinessSession';
 import { FakeGateway } from './fakeAccounts';
 
 export let gateway: FakeGateway;
@@ -50,12 +50,12 @@ export function openPage(hash: string | null = null, options: { readonly answerW
 }
 
 /** Opens the portal for businesses (src/business/) in this browser, in the same way. */
-export function openPortal(hash: string | null = null) {
+export function openPortal(hash: string | null = null, options: Pick<BusinessSessionOptions, 'sales' | 'callWithinMs'> = {}) {
   if (hash !== null) {
     window.history.replaceState(null, '', `${portalPath}${hash}`);
   }
   const goTo = vi.fn();
-  const session = new BusinessSession({ api: createPeopleApi(gateway.checkme.baseUrl, gateway.fetch), goTo });
+  const session = new BusinessSession({ api: createPeopleApi(gateway.checkme.baseUrl, gateway.fetch), goTo, fetchImpl: gateway.fetch, ...options });
   const started = session.start();
   const view = render(<BusinessApp session={session} />);
   const page = {

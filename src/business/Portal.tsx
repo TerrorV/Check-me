@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactElement } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactElement } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -14,6 +14,10 @@ import { useAccount } from '../account/useAccount';
 import { Navigation } from '../navigation/Navigation';
 import { BusinessMenu } from './BusinessMenu';
 import type { BusinessSession } from './BusinessSession';
+import { Counter } from './counter/Counter';
+import type { SalesOutbox } from './counter/SalesOutbox';
+import { WaitingSales } from './counter/WaitingSales';
+import { PageBoundary } from './PageBoundary';
 import { PlacePage } from './PlacePage';
 import { placeHash, placesFor, type PlaceId } from './places';
 import { useBusinessTexts } from './texts';
@@ -21,6 +25,11 @@ import { TopBar } from './TopBar';
 
 // Asks the server for the people, and has the texts for them: its own chunk.
 const TeamPage = lazy(() => import('./TeamPage').then((module) => ({ default: module.TeamPage })));
+// So have those about the stock (StockTexts.tsx).
+const StockTexts = lazy(() => import('./StockTexts').then((module) => ({ default: module.StockTexts })));
+const SellPage = lazy(() => import('./counter/SellPage').then((module) => ({ default: module.SellPage })));
+const MakePage = lazy(() => import('./counter/MakePage').then((module) => ({ default: module.MakePage })));
+const LastPage = lazy(() => import('./counter/LastPage').then((module) => ({ default: module.LastPage })));
 
 const icons: Readonly<Record<PlaceId, ReactElement>> = {
   today: <TodayRounded />,
@@ -33,16 +42,44 @@ const icons: Readonly<Record<PlaceId, ReactElement>> = {
 
 interface PortalProps {
   readonly session: BusinessSession;
+  /** What this account sold and has not sent. */
+  readonly outbox: SalesOutbox;
   readonly me: Me;
   readonly business: Household;
   readonly place: PlaceId;
+  /** In Sell or Make: the last sales and batches. */
+  readonly isLast: boolean;
 }
 
 /** A business: its places (PLAN.md D35), and the one that is open. */
-export function Portal({ session, me, business, place }: PortalProps) {
+export function Portal({ session, outbox, me, business, place, isLast }: PortalProps) {
   const { t } = useBusinessTexts();
   const { trade, gone } = useAccount(session);
   const label = t(`business.place.${place}`);
+  const [api] = useState(() => session.inventoryOf(business.id));
+  const [counter] = useState(
+    () =>
+      new Counter({
+        ...{ api, outbox, accountId: me.id, businessId: business.id },
+        seesPrices: () => session.getState().business?.role !== 'staff',
+      }),
+  );
+  useEffect(() => {
+    counter.start();
+    return () => counter.stop();
+  }, [counter]);
+
+  const page = (): ReactElement => {
+    if (place === 'team') {
+      return <TeamPage session={session} me={me} business={business} trade={trade} />;
+    }
+    if (place !== 'sell' && place !== 'make') {
+      return <PlacePage session={session} place={place} business={business} trade={trade ?? 'other'} />;
+    }
+    const about = { session, business, api, counter, outbox, trade: trade ?? 'other' };
+    return <StockTexts>{isLast ? <LastPage {...about} me={me} place={place} /> : place === 'sell' ? <SellPage {...about} /> : <MakePage {...about} />}</StockTexts>;
+  };
+
   return (
     <>
       <Navigation
@@ -52,13 +89,14 @@ export function Portal({ session, me, business, place }: PortalProps) {
       <TopBar title={label}>
         <BusinessMenu session={session} me={me} business={business} />
       </TopBar>
-      <Container maxWidth="md" disableGutters component="main">
+      <Container maxWidth={place === 'sell' && !isLast ? 'xl' : 'md'} disableGutters component="main">
         {gone !== null && (
           <Alert severity="info" sx={{ borderRadius: 0, overflowWrap: 'anywhere' }} onClose={() => session.dismissGone()}>
             {t('business.gone', { name: gone })}
           </Alert>
         )}
-        {place === 'team' ? (
+        <WaitingSales outbox={outbox} counter={counter} businessId={business.id} />
+        <PageBoundary key={place}>
           <Suspense
             fallback={
               <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
@@ -66,11 +104,9 @@ export function Portal({ session, me, business, place }: PortalProps) {
               </Box>
             }
           >
-            <TeamPage session={session} me={me} business={business} trade={trade} />
+            {page()}
           </Suspense>
-        ) : (
-          <PlacePage session={session} place={place} business={business} trade={trade ?? 'other'} />
-        )}
+        </PageBoundary>
       </Container>
     </>
   );

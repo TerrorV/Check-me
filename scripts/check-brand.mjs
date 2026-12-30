@@ -2,7 +2,7 @@
 // in the output, and no other brand's name or icons are. And it carries the brand's features only
 // (CM-071): the chunks, code and texts of a feature that is switched off are not in the output, in any language (CM-076).
 // The portal for businesses (CM-135) is in `business/`, for a brand that has one: with its own name and icons, and none of the
-// first app's code and texts for lists, stores and stock.
+// first app's code and texts for lists and stores. Those for the stock are not in its start (CM-136).
 // Usage: node scripts/check-brand.mjs <distDir> <brand>   Exits 1 with the reasons on failure.
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
@@ -136,8 +136,9 @@ for (const [feature, { chunks, texts }] of Object.entries(featureParts)) {
   }
 }
 
-// What only the first app may have: its calls, its pages and what it keeps for lists, stores and scanning.
-const familyOnly = ['/api/v2/', 'feedsInventory', 'X-Api-Key', '#/stores', 'checkme.lastListId', 'checkme.knownBarcodes', 'qr_code'];
+// What only the first app may have: its calls, its pages and what it keeps for lists, stores and the inventory. The client of
+// the inventory and the scanner are the portal's too (CM-136).
+const familyOnly = ['/api/v2/', 'feedsInventory', 'checkme.inventory.settings', '#/stores', 'checkme.lastListId', 'checkme.knownBarcodes'];
 const portalFiles = allTextFiles.filter(({ file }) => inPortal(file));
 if (brand.business === undefined) {
   if (portalFiles.length > 0) {
@@ -170,8 +171,22 @@ if (brand.business === undefined) {
         problems.push(`the first app has the portal's text "${text}" (${language})`);
       }
     }
-    const others = (await Promise.all(['core', ...Object.keys(featureParts), 'insights'].map((folder) => catalogueTexts(folder, language)))).flat();
-    for (const text of others.filter((x) => plain(x) && x.includes(' ') && !theirs.some((other) => other.includes(x)))) {
+    // Selling and making have the texts of the inventory, and of the scanner where there is one: with their pages, not with
+    // the start. The page and every language are what a start loads.
+    const portalPage = readFileSync(join(dist, businessFolder, 'index.html'), 'utf8');
+    const portalStart = portalScripts.filter(({ file }) => portalPage.includes(basename(file)) || /\/language-[^/]*\.js$/.test(file));
+    const later = ['inventory', 'insights', ...(brand.features.scan ? ['scan'] : [])];
+    const laterTexts = (await Promise.all(later.map((folder) => catalogueTexts(folder, language)))).flat();
+    const isTheirs = (text) => theirs.some((other) => other.includes(text));
+    for (const text of laterTexts.filter((x) => plain(x) && x.includes(' ') && !isTheirs(x))) {
+      if (!portalScripts.some((script) => script.text.includes(text))) {
+        problems.push(`the portal has no text "${text}" (${language})`);
+      } else if (portalStart.some((script) => script.text.includes(text))) {
+        problems.push(`the portal's start loads the text "${text}" (${language})`);
+      }
+    }
+    const others = (await Promise.all(['core', ...Object.keys(featureParts)].filter((x) => !later.includes(x)).map((folder) => catalogueTexts(folder, language)))).flat();
+    for (const text of others.filter((x) => plain(x) && x.includes(' ') && !isTheirs(x) && !laterTexts.some((other) => other.includes(x)))) {
       if (portalScripts.some((script) => script.text.includes(text))) {
         problems.push(`the portal has the first app's text "${text}" (${language})`);
       }

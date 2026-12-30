@@ -6,31 +6,28 @@ import type { Household } from '../account/api';
 import { familyPath } from '../apps';
 import type { BusinessSession } from './BusinessSession';
 import { familyName } from './names';
-import type { PlaceId } from './places';
 import { useBusinessTexts } from './texts';
 import type { Trade } from './trades';
 
 /** Where the app for the household has the same until a place has its page here (src/inventory/route.ts). */
 const inFamily = {
   today: { hash: '#/inventory/sales', label: 'business.soon.sales' },
-  sell: { hash: '#/inventory/stock', label: 'business.soon.stock' },
-  make: { hash: '#/inventory/stock', label: 'business.soon.stock' },
   stock: { hash: '#/inventory/stock', label: 'business.soon.stock' },
   money: { hash: '#/inventory/insights/spending', label: 'business.soon.spending' },
 } as const;
 
 interface PlacePageProps {
   readonly session: BusinessSession;
-  readonly place: Exclude<PlaceId, 'team'>;
+  readonly place: keyof typeof inFamily;
   readonly business: Household;
   readonly trade: Trade;
 }
 
-/** What a place is for, with an example from the user's trade, until it has its page (CM-136 and later). */
+/** What a place is for, with an example from the user's trade, until it has its page (CM-137 and later). */
 export function PlacePage({ session, place, business, trade }: PlacePageProps) {
   const { t } = useBusinessTexts();
   const { hash, label } = inFamily[place];
-  const example = place === 'today' || place === 'money' ? null : t(`business.${place}.${trade}`);
+  const example = place === 'stock' ? t(`business.stock.${trade}`) : null;
   // Staff cannot open anything of the business there.
   const isThere = business.role !== 'staff';
   return (
