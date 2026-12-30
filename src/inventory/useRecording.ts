@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useTexts } from '../i18n/context';
 import { useBackCloses } from '../navigation/useBackCloses';
 import type { InventoryFailure, InventoryResult } from './client';
-import { describeFailure, type Problem } from './failures';
+import { describeFailure, isNotRecorded, mayHaveArrived, type Problem } from './failures';
 
 interface RecordingOptions {
   /** Something is entered that would be lost. */
@@ -14,7 +14,7 @@ export interface Recording {
   readonly busy: boolean;
   /**
    * Nobody knows whether the last one arrived. Then only the same request can be sent again, which counts once;
-   * anything else could record it twice.
+   * anything else could record it twice. That ends only when InventoryService says that it is recorded or that it is not.
    */
   readonly unanswered: Problem | null;
   /** It was to close with something that would be lost, or while `unanswered`. */
@@ -44,6 +44,8 @@ export function useRecording({ isChanged, onClose }: RecordingOptions): Recordin
   const running = useRef(false);
   /** The last request, its key included; true when the dialog is on its way out. */
   const again = useRef<(() => Promise<boolean>) | null>(null);
+  /** Whether it may be recorded although no answer said so. */
+  const isOpen = useRef(false);
 
   const mayClose = (): boolean => {
     if (busy) {
@@ -80,13 +82,16 @@ export function useRecording({ isChanged, onClose }: RecordingOptions): Recordin
       if (running.current) {
         return;
       }
+      isOpen.current = false;
       again.current = async () => {
         const result = await send();
         if (result.ok) {
           close(() => onDone(result.value));
           return true;
         }
-        if (result.status === 0 || result.status >= 500) {
+        // Being refused on the way, such as after signing out, says nothing about an earlier try.
+        isOpen.current = mayHaveArrived(result) || (isOpen.current && !isNotRecorded(result));
+        if (isOpen.current) {
           setUnanswered(describeFailure(result, texts));
         } else {
           await onRefused(result);

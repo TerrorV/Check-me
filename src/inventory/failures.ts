@@ -42,6 +42,22 @@ export function isGone({ status, code, title, detail }: InventoryFailure): boole
   return status === 404 && code !== 'not_found' && (title !== undefined || detail !== undefined);
 }
 
+/** There was no answer about what was sent, so nobody knows whether it was recorded. */
+export function mayHaveArrived({ status }: InventoryFailure): boolean {
+  return status < 400 || status === 408 || status >= 500;
+}
+
+/**
+ * InventoryService itself refused to record something: with this key nothing is recorded, now or earlier, because it looks
+ * for the key first. A 401, 403, 404 or 429, and a refusal without its explanation, come from something on the way there.
+ */
+export function isNotRecorded({ status, code, title }: InventoryFailure): boolean {
+  return status === 409
+    ? code !== undefined && code !== 'idempotency-key-conflict'
+    : // Those with a code are about the household or the member.
+      (status === 400 || status === 422) && title !== undefined && code === undefined;
+}
+
 /** One sentence about a failed call, for whatever the screen has no words of its own for. */
 export function describeFailure(failure: InventoryFailure, texts: Texts): Problem {
   const { t } = texts;

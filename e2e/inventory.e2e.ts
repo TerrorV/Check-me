@@ -366,8 +366,26 @@ test('a batch of 20, 3 sold from stock, 2 made to order, a sale short of stock, 
   await expect(dialog.getByRole('alert')).toContainText('Flour: 0.25 kg missing, 1 kg in stock.');
   await expect(button(page, 'Record it anyway')).toHaveCount(0);
   await button(page, 'Correct the stock of Flour').click();
-  await page.getByLabel('How much is really there (kg)').fill('5');
+  // The correction is written, its answer is lost, and the stock cannot be read either: entered again it counts once.
+  const flourThere = page.getByLabel('How much is really there (kg)');
+  await flourThere.fill('5');
+  await page.route('**/movements', async (route) => {
+    await route.fetch();
+    await route.abort();
+    await page.context().setOffline(true);
+  });
   await button(page, 'Save').click();
+  const correction = page.getByRole('dialog', { name: 'Correct the stock of Flour' });
+  await expect(correction).toContainText('It is not certain what the inventory says now.');
+  await page.unroute('**/movements');
+  await correction.getByRole('button', { name: 'Cancel' }).click();
+  await expect(correction).toHaveCount(0);
+  await page.context().setOffline(false);
+  await button(page, 'Correct the stock of Flour').click();
+  await flourThere.fill('5');
+  await button(page, 'Save').click();
+  await expect(correction).toHaveCount(0);
+  expect(await amounts()).toMatchObject({ Flour: 5 });
   await expect(page.getByRole('dialog', { name: 'Made a batch' })).toBeVisible();
   await dialog.getByLabel('How many failed (pcs)').fill('0');
   await dialog.getByLabel('Expires on (optional)').fill('2099-01-31');
@@ -394,6 +412,14 @@ test('a batch of 20, 3 sold from stock, 2 made to order, a sale short of stock, 
   await expect(dialog.getByRole('alert')).toContainText('It is not known whether this was recorded.');
   await expect(button(page, 'Muffin: more')).toBeDisabled();
   await page.unroute('**/api/sales');
+  // The session is over before the second try, which says nothing about the first.
+  const cookies = await page.context().cookies();
+  await page.context().clearCookies();
+  await button(page, 'Try again').click();
+  await expect(dialog.getByRole('alert')).toContainText('You are no longer signed in.');
+  await expect(dialog.getByRole('alert')).toContainText('It is not known whether this was recorded.');
+  await expect(button(page, 'Record the sale')).toHaveCount(0);
+  await page.context().addCookies(cookies);
   await button(page, 'Try again').click();
   await expect(status).toContainText('Sold: Muffin 3 pcs, Latte 2 pcs. Used: Milk 500 ml.');
   expect(await amounts()).toEqual({ Flour: 4.167, Eggs: 26.667, Milk: 0.5, Muffin: 17, Latte: 0 });

@@ -238,6 +238,7 @@ export const texts = {
   'inventory.short.correct': 'Corregir las existencias de {name}',
   'inventory.count.title': 'Corregir las existencias de {name}',
   'inventory.count.now': 'Según el inventario hay {amount}.',
+  'inventory.count.unknown': 'No es seguro lo que dice ahora el inventario. Con «{save}» se vuelve a leer primero, para que nada se cuente dos veces.',
   'inventory.count.really': 'Cuánto hay de verdad ({unit})',
   'inventory.record.used': 'Gastado: {items}.',
   'inventory.record.missing': 'Faltaba: {items}.',

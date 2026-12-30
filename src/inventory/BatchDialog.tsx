@@ -9,7 +9,7 @@ import { useTexts } from '../i18n/context';
 import { quantityText } from '../screens/amount';
 import { newId } from '../store/newId';
 import type { Batch, BatchRequest, ConsumptionLine, InventoryApi, InventoryFailure, Recipe, RecipeProduct, StockItem } from './client';
-import { CountDialog } from './CountDialog';
+import { CountDialog, type Correction } from './CountDialog';
 import { describeFailure, type Problem } from './failures';
 import { ProblemAlert } from './ProblemAlert';
 import { RecordDialog } from './RecordDialog';
@@ -77,6 +77,9 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
   const [shortages, setShortages] = useState<readonly Shortage[]>([]);
   const [failure, setFailure] = useState<Problem | null>(null);
   const [counting, setCounting] = useState<StockItem | null>(null);
+  /** False when the stock could not be read after it was, or may have been, corrected. */
+  const [isStockCurrent, setIsStockCurrent] = useState(true);
+  const unconfirmed = useRef<Correction | null>(null);
   const failedField = useRef<HTMLInputElement>(null);
   const dateField = useRef<HTMLInputElement>(null);
   const itemId = item?.id;
@@ -160,6 +163,7 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
       return;
     }
     setLoad(now);
+    setIsStockCurrent(true);
     const current = now.recipes.find(({ id }) => id === request.recipeId);
     if (current !== undefined && recipe !== undefined && madeOf(current) !== madeOf(recipe)) {
       setDraft((entered) => (entered === null ? null : { ...entered, used: new Map() }));
@@ -376,6 +380,8 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
       {counting !== null && (
         <CountDialog
           item={counting}
+          isCurrent={isStockCurrent}
+          unconfirmedRef={unconfirmed}
           api={api}
           onClose={() => {
             // Also without a correction: one may have arrived although there was no answer.
@@ -383,6 +389,8 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
               if (now.kind === 'ready') {
                 setLoad(now);
               }
+              setIsStockCurrent(now.kind === 'ready');
+              setFailure(now.kind === 'failed' ? describeFailure(now.failure, texts) : null);
               setCounting(null);
             });
           }}

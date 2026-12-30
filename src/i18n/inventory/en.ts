@@ -244,6 +244,7 @@ export const texts = {
   'inventory.short.correct': 'Correct the stock of {name}',
   'inventory.count.title': 'Correct the stock of {name}',
   'inventory.count.now': 'The inventory says {amount}.',
+  'inventory.count.unknown': 'It is not certain what the inventory says now. “{save}” reads it again first, so that nothing counts twice.',
   'inventory.count.really': 'How much is really there ({unit})',
   'inventory.record.used': 'Used: {items}.',
   'inventory.record.missing': 'Missing: {items}.',

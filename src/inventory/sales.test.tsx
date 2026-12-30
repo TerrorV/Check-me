@@ -78,6 +78,7 @@ const words = {
     correct: 'Correct the stock of Flour',
     correction: 'Correct the stock of Flour',
     says: 'The inventory says 0.2 kg.',
+    unknown: 'It is not certain what the inventory says now. “Save” reads it again first, so that nothing counts twice.',
     really: 'How much is really there (kg)',
     none: 'Nothing is made ahead for stock yet. Note in a recipe what goes into a product and what it makes, and choose “I make it ahead, for stock”.',
     recipes: 'Add or change recipes',
@@ -137,6 +138,7 @@ const words = {
     correct: 'Коригирай запаса: Flour',
     correction: 'Корекция на запаса: Flour',
     says: 'Отбелязано е, че има 0,2 кг.',
+    unknown: 'Не е сигурно какво е отбелязано сега. С „Запази“ то първо ще се прочете отново, за да не се отчете нищо два пъти.',
     really: 'Колко има наистина (кг)',
     none: 'Още нищо не се прави предварително за запас. Запиши в рецепта от какво се прави продуктът и какво се получава и избери „Правя го предварително, за запас“.',
     recipes: 'Добави или промени рецепти',
@@ -196,6 +198,7 @@ const words = {
     correct: 'Corregir las existencias de Flour',
     correction: 'Corregir las existencias de Flour',
     says: 'Según el inventario hay 0,2 kg.',
+    unknown: 'No es seguro lo que dice ahora el inventario. Con «Guardar» se vuelve a leer primero, para que nada se cuente dos veces.',
     really: 'Cuánto hay de verdad (kg)',
     none: 'Todavía no se hace nada con antelación. Anota en una receta qué lleva un producto y qué se obtiene, y elige «Lo hago con antelación, para tener existencias».',
     recipes: 'Añadir o cambiar recetas',
@@ -242,6 +245,16 @@ beforeAll(() => Promise.all([import('./InventorySection'), ...languages.map(load
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
 });
+
+/** Answers from something on the way to InventoryService. */
+const notAbout = [
+  { status: 401, code: 'signed_out', title: 'Sign in first.' },
+  { status: 403, code: 'bad_origin', title: 'The call does not come from this app.' },
+  { status: 404, code: 'not_found', title: 'Not found.' },
+  { status: 408 },
+  { status: 429, code: 'rate_limited', title: 'Too many requests.' },
+  { status: 400 },
+];
 
 const everything = () => ({ items: [flour, eggs, muffin, milk, latte, cocoa], recipes: [muffins, lattes, cocoas] });
 
@@ -413,6 +426,50 @@ describe.each(languages)('in %s', (language) => {
       expect(amounts(api)).toMatchObject({ Muffin: 14 });
     });
 
+    it.each(notAbout)('stays shut when trying again is answered $status, which does not say whether it is recorded', async (failure) => {
+      const api = new FakeInventoryApi(everything());
+      const user = open(api);
+      await sell(user, { Muffin: 3 });
+      api.loseNext.add('createSale');
+      await user.click(button(w.recordSale));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(w.unanswered));
+      const reason = screen.getByRole('alert').textContent;
+      api.failNext.set('createSale', { ok: false, ...failure });
+      await user.click(button(w.again));
+      await waitFor(() => expect(screen.getByRole('alert').textContent).not.toBe(reason));
+      expect(screen.getByRole('alert')).toHaveTextContent(w.unanswered);
+      expect(button(w.more('Muffin'))).toBeDisabled();
+      expect(screen.queryByRole('button', { name: w.recordSale })).not.toBeInTheDocument();
+      await user.click(button(w.cancel));
+      const question = await screen.findByRole('alertdialog', { name: w.closeUnanswered[0] });
+      await user.click(button(w.cancel, question));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      await user.click(button(w.again));
+      await noDialog();
+      expect(api.sold).toHaveLength(3);
+      expect(new Set(api.sold.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1);
+      expect(api.sales).toHaveLength(1);
+      expect(amounts(api)).toMatchObject({ Muffin: 14 });
+    });
+
+    it('can be changed again once InventoryService says that it is not recorded', async () => {
+      const api = new FakeInventoryApi(everything());
+      const user = open(api);
+      await sell(user, { Muffin: 3 });
+      api.failNext.set('createSale', { ok: false, status: 504 }); // it never arrived
+      await user.click(button(w.recordSale));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(w.unanswered));
+      api.items = api.items.map((x) => (x.name === 'Muffin' ? { ...x, amount: 2 } : x));
+      await user.click(button(w.again));
+      await screen.findByRole('button', { name: w.short[2] });
+      await user.click(button(w.less('Muffin')));
+      await user.click(button(w.recordSale));
+      await noDialog();
+      expect(api.sold[2].idempotencyKey).not.toBe(api.sold[1].idempotencyKey);
+      expect(api.sales).toHaveLength(1);
+      expect(amounts(api)).toMatchObject({ Muffin: 0 });
+    });
+
     it('is not dropped without a word when it is not recorded', async () => {
       const api = new FakeInventoryApi(everything());
       const user = open(api);
@@ -550,6 +607,120 @@ describe.each(languages)('in %s', (language) => {
       await user.click(button(w.recordBatch));
       await noDialog();
       expect(amounts(api)).toMatchObject({ Flour: 1.5, Muffin: 29 });
+    });
+
+    /** A correction of the flour from 0.2 to 2 kg that is written, but its answer is lost. */
+    async function loseCorrection(api: FakeInventoryApi, user: User): Promise<HTMLElement> {
+      await startBatch(user);
+      await user.click(button(w.recordBatch));
+      await user.click(await screen.findByRole('button', { name: w.correct }));
+      const count = await screen.findByRole('dialog', { name: w.correction });
+      api.loseNext.add('recordMovement');
+      await user.type(field(w.really), '2{Enter}');
+      expect(await within(count).findByText(w.unknown)).toBeInTheDocument();
+      expect(within(count).queryByText(w.says)).not.toBeInTheDocument();
+      expect(within(count).getByRole('alert')).toHaveTextContent(w.unreachable);
+      expect(amounts(api)).toMatchObject({ Flour: 2 });
+      return count;
+    }
+    const noCount = () => waitFor(() => expect(screen.queryByRole('dialog', { name: w.correction })).not.toBeInTheDocument());
+    const shortOfFlour = () => new FakeInventoryApi({ ...everything(), items: [{ ...flour, amount: 0.2 }, eggs, muffin] });
+
+    it('counts a correction once when its answer was lost and the stock could not be read, also when it is opened again', async () => {
+      const api = shortOfFlour();
+      const user = open(api);
+      const count = await loseCorrection(api, user);
+      api.failNext.set('getItems', { ok: false, status: 0 });
+      await user.click(button(w.cancel, count));
+      await noCount();
+      expect(screen.getAllByRole('alert')[0]).toHaveTextContent(w.unreachable);
+      await user.click(button(w.correct));
+      const again = await screen.findByRole('dialog', { name: w.correction });
+      expect(again).toHaveTextContent(w.unknown);
+      // Nothing is sent as long as the stock cannot be read.
+      api.failNext.set('getItems', { ok: false, status: 0 });
+      await user.type(field(w.really), '2{Enter}');
+      expect(await within(again).findByText(w.unreachable)).toBeInTheDocument();
+      expect(api.recorded).toHaveLength(1);
+      await user.click(button(w.save, again));
+      await noCount();
+      expect(api.recorded).toHaveLength(1);
+      expect(amounts(api)).toMatchObject({ Flour: 2 });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('counts another number from what is there after a correction whose answer was lost', async () => {
+      const api = shortOfFlour();
+      const user = open(api);
+      const count = await loseCorrection(api, user);
+      await fill(user, w.really, '3');
+      await user.click(button(w.save, count));
+      await noCount();
+      expect(api.recorded.map(({ request }) => request.quantity)).toEqual([1.8, 1]);
+      expect(api.recorded[1].idempotencyKey).not.toBe(api.recorded[0].idempotencyKey);
+      expect(amounts(api)).toMatchObject({ Flour: 3 });
+    });
+
+    it('does not count a correction again when only the stock could not be read after it', async () => {
+      const api = shortOfFlour();
+      const user = open(api);
+      await startBatch(user);
+      await user.click(button(w.recordBatch));
+      await user.click(await screen.findByRole('button', { name: w.correct }));
+      await screen.findByRole('dialog', { name: w.correction });
+      await user.type(field(w.really), '2');
+      const getItems = api.getItems.bind(api);
+      let reads = 0;
+      api.getItems = async () => (++reads === 2 ? { ok: false, status: 0 } : getItems());
+      await user.keyboard('{Enter}');
+      await noCount();
+      expect(amounts(api)).toMatchObject({ Flour: 2 });
+      await user.click(button(w.correct));
+      expect(await screen.findByRole('dialog', { name: w.correction })).toHaveTextContent(w.unknown);
+      await user.type(field(w.really), '2{Enter}');
+      await noCount();
+      expect(api.recorded).toHaveLength(1);
+      expect(amounts(api)).toMatchObject({ Flour: 2 });
+    });
+
+    it('corrects nothing that is gone, or is counted in another unit now', async () => {
+      const api = shortOfFlour();
+      const user = open(api);
+      await startBatch(user);
+      await user.click(button(w.recordBatch));
+      await user.click(await screen.findByRole('button', { name: w.correct }));
+      const count = await screen.findByRole('dialog', { name: w.correction });
+      await user.type(field(w.really), '2');
+      api.items = [{ ...flour, baseUnit: 'g', amount: 200 }, eggs, muffin];
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(within(count).getByRole('textbox')).toHaveAccessibleDescription(w.quantityMissing));
+      expect(within(count).getByRole('textbox')).toHaveValue('');
+      expect(within(count).queryByRole('textbox', { name: w.really })).not.toBeInTheDocument();
+      api.items = [eggs, muffin];
+      await user.type(within(count).getByRole('textbox'), '2000{Enter}');
+      expect(await within(count).findByRole('alert')).toHaveTextContent(w.gone.replace('Muffin', 'Flour'));
+      expect(api.recorded).toEqual([]);
+    });
+
+    it.each(notAbout)('stays shut when trying again is answered $status, which does not say whether it is recorded', async (failure) => {
+      const api = new FakeInventoryApi(everything());
+      const user = open(api);
+      await startBatch(user);
+      api.loseNext.add('createBatch');
+      await user.click(button(w.recordBatch));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(w.unanswered));
+      const reason = screen.getByRole('alert').textContent;
+      api.failNext.set('createBatch', { ok: false, ...failure });
+      await user.click(button(w.again));
+      await waitFor(() => expect(screen.getByRole('alert').textContent).not.toBe(reason));
+      expect(screen.getByRole('alert')).toHaveTextContent(w.unanswered);
+      expect(field(w.good)).toBeDisabled();
+      await user.click(button(w.again));
+      await noDialog();
+      expect(api.made).toHaveLength(3);
+      expect(new Set(api.made.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1);
+      expect(api.batches).toHaveLength(1);
+      expect(amounts(api)).toMatchObject({ Muffin: 29 });
     });
 
     it('counts once when the answer was lost', async () => {

@@ -422,7 +422,7 @@ export class FakeInventoryApi implements InventoryApi {
     const earlier = this.byKey.get(idempotencyKey);
     if (earlier !== undefined) {
       return earlier.body === body
-        ? { ok: true, value: earlier.movement }
+        ? this.answer('recordMovement', earlier.movement)
         : { ok: false, status: 409, title: 'Idempotency key already used.', code: 'idempotency-key-conflict' };
     }
     const item = this.items.find((x) => x.id === itemId);
@@ -469,7 +469,7 @@ export class FakeInventoryApi implements InventoryApi {
     this.items = this.items.map((x) => (x.id === itemId ? { ...x, amount: amountAfter } : x));
     this.movements = [...this.movements, movement];
     this.byKey.set(idempotencyKey, { itemId, body, movement });
-    return { ok: true, value: movement };
+    return this.answer('recordMovement', movement);
   }
 
   async getProposals(status: ConsumptionStatus): Promise<InventoryResult<ConsumptionProposal[]>> {

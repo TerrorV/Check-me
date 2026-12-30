@@ -237,6 +237,7 @@ export const texts = {
   'inventory.short.correct': 'Коригирай запаса: {name}',
   'inventory.count.title': 'Корекция на запаса: {name}',
   'inventory.count.now': 'Отбелязано е, че има {amount}.',
+  'inventory.count.unknown': 'Не е сигурно какво е отбелязано сега. С „{save}“ то първо ще се прочете отново, за да не се отчете нищо два пъти.',
   'inventory.count.really': 'Колко има наистина ({unit})',
   'inventory.record.used': 'Изразходвано: {items}.',
   'inventory.record.missing': 'Не достигнаха: {items}.',
