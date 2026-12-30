@@ -12,6 +12,8 @@ export type PickedItem = number | { readonly newName: string };
 /** An item with an amount, as typed. */
 export interface AmountDraft {
   readonly item: PickedItem | null;
+  /** The name as it is typed, until an item is picked or the field is left (`settled`); empty for none. */
+  readonly typed: string;
   readonly quantity: string;
   /** Null: not chosen yet. The unit of a new item is what it is counted in from then on, so nothing is chosen for it. */
   readonly unit: string | null;
@@ -47,7 +49,7 @@ export interface RecipeProblems {
   readonly mode?: string;
 }
 
-const noAmount: AmountDraft = { item: null, quantity: '', unit: null };
+const noAmount: AmountDraft = { item: null, typed: '', quantity: '', unit: null };
 const servingsPattern = /^\d{1,4}$/;
 
 export function emptyLine(key: number): LineDraft {
@@ -61,11 +63,16 @@ export function draftOf(recipe: Recipe | null, product: StockItem | null, texts:
       name: product?.name ?? '',
       servings: '1',
       lines: [emptyLine(0)],
-      product: product === null ? noAmount : { item: product.id, quantity: '', unit: product.baseUnit },
+      product: product === null ? noAmount : { item: product.id, typed: '', quantity: '', unit: product.baseUnit },
       mode: null,
     };
   }
-  const amountOf = (line: ConsumptionLine): AmountDraft => ({ item: line.itemId, quantity: quantityText(line, texts), unit: line.unit });
+  const amountOf = (line: ConsumptionLine): AmountDraft => ({
+    item: line.itemId,
+    typed: '',
+    quantity: quantityText(line, texts),
+    unit: line.unit,
+  });
   return {
     name: recipe.name,
     servings: String(recipe.servings),
@@ -81,7 +88,7 @@ export function usedLines({ lines }: RecipeDraft): readonly LineDraft[] {
   return used.length > 0 ? used : lines.slice(0, 1);
 }
 
-/** The same text for drafts that mean the same: whether anything would be lost. */
+/** The same text for drafts that mean the same, once they are `settled`: whether anything would be lost. */
 export function contentOf(draft: RecipeDraft): string {
   const amount = ({ item, quantity, unit }: AmountDraft): unknown => [item, quantity.trim(), unit];
   return JSON.stringify([
@@ -100,6 +107,40 @@ export function unitsOf(item: PickedItem | null, items: readonly StockItem[]): r
 /** The name of an item that is picked; null when nothing is, or when the item is not there any more. */
 export function pickedName(item: PickedItem | null, items: readonly StockItem[]): string | null {
   return typeof item === 'number' ? (items.find((x) => x.id === item)?.name ?? null) : (item?.newName ?? null);
+}
+
+/** What an item is counted in; null for a new one, for which nobody has said it yet. */
+export function baseUnitOf(item: PickedItem, items: readonly StockItem[]): string | null {
+  return typeof item === 'number' ? (items.find((x) => x.id === item)?.baseUnit ?? null) : null;
+}
+
+/** What is mostly taken of an item. */
+export function usualUnitOf(item: PickedItem, items: readonly StockItem[]): string | null {
+  return (typeof item === 'number' ? items.find((x) => x.id === item)?.defaultConsumptionUnit : null) ?? baseUnitOf(item, items);
+}
+
+/**
+ * The draft with the names that were typed and not picked: each is the item called so, or a new one. The unit of such a
+ * new one is always asked for, also of what is made, so that no item is added that the user has not seen as new.
+ */
+export function settled(draft: RecipeDraft, items: readonly StockItem[]): RecipeDraft {
+  const settle = (amount: AmountDraft, unitOf: typeof baseUnitOf): AmountDraft => {
+    if (amount.typed === '') {
+      return amount;
+    }
+    const newName = normalizeName(amount.typed);
+    const current = pickedName(amount.item, items);
+    if (current !== null && sameName(current, newName)) {
+      return { ...amount, typed: '' };
+    }
+    const item = newName === '' ? null : (items.find((x) => sameName(x.name, newName))?.id ?? { newName });
+    return { ...amount, typed: '', item, unit: item === null ? null : unitOf(item, items) };
+  };
+  return {
+    ...draft,
+    lines: draft.lines.map((line) => ({ ...settle(line, usualUnitOf), key: line.key })),
+    product: settle(draft.product, baseUnitOf),
+  };
 }
 
 function isSame(a: PickedItem | null, b: PickedItem | null, items: readonly StockItem[]): boolean {

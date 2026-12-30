@@ -403,6 +403,116 @@ describe.each(languages)('recipes in %s', (language) => {
     await noDialog();
   });
 
+  describe('with a name that is typed and not picked', () => {
+    const bread: Recipe = { ...pancakes, id: 22, name: 'Bread', servings: 1, lines: [{ id: 1, itemId: 1, quantity: 500, unit: 'g' }] };
+    async function openBread(): Promise<{ api: FakeInventoryApi; user: User }> {
+      const api = new FakeInventoryApi({ items: [flour, eggs], recipes: [bread] });
+      const user = open(api);
+      await user.click(await screen.findByRole('button', { name: /^Bread/ }));
+      await dialog(w.change);
+      return { api, user };
+    }
+    /** It is shown as a new item, and nothing was sent; its unit is still to be chosen. */
+    function expectNew(api: FakeInventoryApi, inside: HTMLElement, name: string): void {
+      expect(picker(inside)).toHaveValue(name);
+      expect(picker(inside)).toHaveAccessibleDescription(w.isNew);
+      expect(pressed(inside)).toEqual([]);
+      expect(within(inside).getAllByRole('alert')[0]).toHaveTextContent(w.unitMissing);
+      expect(api.calls.filter((call) => /Recipe$|createItem/.test(call))).toEqual([]);
+    }
+
+    it.each(['a tap on Save', 'Enter'])('take it as a new item in place of another: %s', async (how) => {
+      const { api, user } = await openBread();
+      const field = picker(line('Flour'));
+      await user.clear(field);
+      await user.type(field, 'Spelt flour');
+      if (how === 'Enter') {
+        await user.keyboard('{Escape}{Enter}'); // the options closed: the field is not left
+      } else {
+        await save(user);
+      }
+      expectNew(api, line('Spelt flour'), 'Spelt flour');
+      await user.click(units(line('Spelt flour'))[1]); // g
+      await save(user);
+      await status(w.saved('Bread'));
+      expect(api.recipes).toMatchObject([{ lines: [{ itemId: api.items.find((x) => x.name === 'Spelt flour')?.id, quantity: 500, unit: 'g' }] }]);
+    });
+
+    it('take it typed over the name that was there', async () => {
+      const { api, user } = await openBread();
+      await user.type(picker(line('Flour')), ' type 2', { initialSelectionStart: 5, initialSelectionEnd: 5 });
+      await save(user);
+      expectNew(api, line('Flour type 2'), 'Flour type 2');
+    });
+
+    it('take it in a new line', async () => {
+      const { api, user } = await openBread();
+      await user.click(button(w.addLine));
+      await user.type(picker(line(w.line(2))), 'Yeast');
+      await save(user);
+      expectNew(api, line('Yeast'), 'Yeast');
+      expect(quantity(line('Yeast'))).toHaveAccessibleDescription(w.quantityMissing);
+      expect(quantity(line('Yeast'))).toHaveFocus();
+      await user.type(quantity(line('Yeast')), '7');
+      await user.click(units(line('Yeast'))[1]);
+      await save(user);
+      await status(w.saved('Bread'));
+      expect(api.recipes).toMatchObject([{ lines: [{ itemId: 1 }, { quantity: 7, unit: 'g' }] }]);
+    });
+
+    it('take it as what is made', async () => {
+      const { api, user } = await openBread();
+      await user.type(picker(product()), 'Loaf');
+      await save(user);
+      expectNew(api, product(), 'Loaf');
+      await user.type(quantity(product(), w.howMany), '1');
+      await user.click(units(product())[0]);
+      await user.click(screen.getByRole('radio', { name: w.toOrder[0] }));
+      await save(user);
+      await status(w.saved('Bread'));
+      expect(api.recipes).toMatchObject([{ product: { itemId: api.items.find((x) => x.name === 'Loaf')?.id, quantity: 1, unit: 'pcs' } }]);
+    });
+
+    it('take the item that is called so, also with Enter', async () => {
+      const { api, user } = await openBread();
+      await user.click(button(w.addLine));
+      await user.type(picker(line(w.line(2))), 'eggs');
+      await user.keyboard('{Escape}{Enter}');
+      await user.type(quantity(line('Eggs')), '2{Enter}');
+      await status(w.saved('Bread'));
+      expect(api.recipes).toMatchObject([{ lines: [{ itemId: 1 }, { itemId: 2, quantity: 2, unit: 'pcs' }] }]);
+      expect(api.items).toHaveLength(2);
+    });
+
+    it.each([
+      ['Cancel', (user: User) => user.click(button(w.cancel))],
+      ['Escape', (user: User) => user.keyboard('{Escape}{Escape}')], // the first is for the options
+      ['Back', () => Promise.resolve(window.history.back())],
+    ])('ask before it is dropped: %s', async (_, leave) => {
+      const { api, user } = await openBread();
+      await user.click(button(w.addLine));
+      await user.type(picker(line(w.line(2))), 'Yeast');
+      await leave(user);
+      const question = await screen.findByRole('alertdialog', { name: w.unsaved[0] });
+      await user.click(button(w.save, question));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expectNew(api, line('Yeast'), 'Yeast');
+      await user.click(button(w.cancel));
+      await user.click(button(w.unsaved[2], await screen.findByRole('alertdialog')));
+      await noDialog();
+      expect(api.recipes).toEqual([bread]);
+    });
+
+    it('do not ask when it is the name that was there', async () => {
+      const { user } = await openBread();
+      await user.type(picker(line('Flour')), '{Backspace}r', { initialSelectionStart: 5, initialSelectionEnd: 5 });
+      expect(picker(line('Flour'))).toHaveValue('Flour');
+      await user.click(button(w.cancel));
+      await noDialog();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+  });
+
   describe('when InventoryService refuses one', () => {
     it('says that the name is taken', async () => {
       const user = open(new FakeInventoryApi({ items: [flour, eggs, muffin], recipes: [{ ...muffins, product: null }] }));
@@ -419,6 +529,21 @@ describe.each(languages)('recipes in %s', (language) => {
       await save(user);
       await waitFor(() => expect(picker(product())).toHaveAccessibleDescription(w.productTaken));
       expect(picker(product())).toHaveFocus();
+    });
+
+    it('names the item also when it was new here and somebody else added it meanwhile', async () => {
+      const api = new FakeInventoryApi({ items: [flour] });
+      const user = open(api);
+      await newRecipe(user, 'Mine');
+      await pick(user, line(w.line(1)), 'Flour');
+      await user.type(quantity(line('Flour')), '500');
+      await pick(user, product(), 'Muffin', w.newItem('Muffin'));
+      await user.type(quantity(product(), w.howMany), '12');
+      await user.click(screen.getByRole('radio', { name: w.forStock[0] }));
+      api.items = [...api.items, muffin];
+      api.recipes = [muffins];
+      await save(user);
+      await waitFor(() => expect(picker(product())).toHaveAccessibleDescription(w.productTaken));
     });
 
     it('shows which item takes other units now, and which one is gone', async () => {

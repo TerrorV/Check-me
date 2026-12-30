@@ -30,6 +30,7 @@ import { describeFailure, general, isGone, type Problem } from './failures';
 import { ItemAmountFields } from './ItemAmountFields';
 import { ProblemAlert } from './ProblemAlert';
 import {
+  baseUnitOf,
   contentOf,
   draftOf,
   emptyLine,
@@ -37,10 +38,11 @@ import {
   newItemsOf,
   pickedName,
   problemsOf,
+  settled,
   usedLines,
+  usualUnitOf,
   withItems,
   type AmountDraft,
-  type PickedItem,
   type RecipeDraft,
   type RecipeProblems,
 } from './recipeDraft';
@@ -94,13 +96,13 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
 
   const makes = draft.product.item;
   // Servings are for a meal. Of a product it is said how many there are; an earlier recipe may have both.
-  const hasServings = makes === null || initial.servings !== '1';
+  const asksServings = ({ product: { item } }: RecipeDraft): boolean => item === null || initial.servings !== '1';
 
   const mayClose = (): boolean => {
     if (busy || deleting) {
       return false;
     }
-    if (asking || contentOf(draft) !== contentOf(initial)) {
+    if (asking || contentOf(settled(draft, items)) !== contentOf(initial)) {
       setAsking(!asking);
       return false;
     }
@@ -118,21 +120,21 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
   };
   const editProduct = (value: AmountDraft): void =>
     // A line may have been wrong only because it was the product.
-    edit({ product: value }, { product: undefined, ...(value.item !== makes && { lines: nothingWrong.lines, mode: undefined }) });
+    edit({ product: value }, { product: undefined, ...((value.item !== makes || value.typed !== '') && { lines: nothingWrong.lines, mode: undefined }) });
   const addLine = (): void => {
-    edit({ lines: [...draft.lines, emptyLine(nextKey)] }, {});
+    setDraft((current) => ({ ...current, lines: [...current.lines, emptyLine(nextKey)] }));
     setNextKey(nextKey + 1);
   };
   const removeLine = (key: number): void => {
-    const left = draft.lines.filter((line) => line.key !== key);
-    edit({ lines: left.length > 0 ? left : [emptyLine(nextKey)] }, {});
+    setDraft((current) => {
+      const left = current.lines.filter((line) => line.key !== key);
+      return { ...current, lines: left.length > 0 ? left : [emptyLine(nextKey)] };
+    });
     setNextKey(nextKey + 1);
     addButton.current?.focus();
   };
 
-  const baseUnitOf = (item: PickedItem): string | null => (typeof item === 'number' ? (items.find((x) => x.id === item)?.baseUnit ?? null) : null);
-  const usedIn = (item: PickedItem): string | null =>
-    (typeof item === 'number' ? items.find((x) => x.id === item)?.defaultConsumptionUnit : null) ?? baseUnitOf(item);
+  const settle = (): void => setDraft((current) => settled(current, items));
 
   const refuse = (wrong: RecipeProblems): void => {
     setProblems(wrong);
@@ -177,7 +179,7 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
   };
 
   /** Shows why InventoryService did not take it, at the field it is about where that is known. */
-  const explain = async (result: InventoryFailure, sent: RecipeDraft): Promise<void> => {
+  const explain = async (result: InventoryFailure, sent: RecipeDraft, makesName: string): Promise<void> => {
     if (replaces !== null && isGone(result)) {
       setReplaces(null);
       setFailure({ text: t('inventory.recipes.wasDeleted', { save: t('edit.save') }) });
@@ -188,8 +190,7 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
       return;
     }
     if (result.code === 'recipe-product-taken' && result.recipeName !== undefined) {
-      const name = pickedName(sent.product.item, items) ?? '';
-      refuse({ ...nothingWrong, product: { item: t('inventory.recipes.productTaken', { name, recipe: result.recipeName }) } });
+      refuse({ ...nothingWrong, product: { item: t('inventory.recipes.productTaken', { name: makesName, recipe: result.recipeName }) } });
       return;
     }
     if (result.status === 400 || result.status === 422) {
@@ -222,7 +223,8 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
     if (result.ok) {
       return result.value;
     }
-    await explain(result, ready);
+    // By its name before the new items were added: `items` does not have those yet.
+    await explain(result, ready, pickedName(checked.product.item, items) ?? '');
     return null;
   };
 
@@ -231,7 +233,10 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
       return;
     }
     setFailure(null);
-    const entered = hasServings ? draft : { ...draft, servings: '1' };
+    const complete = settled(draft, items);
+    setDraft(complete);
+    // Servings are not asked for when it makes something, and that may have been typed just now.
+    const entered = asksServings(complete) ? complete : { ...complete, servings: '1' };
     const wrong = problemsOf(entered, items, texts);
     if (wrong !== null) {
       refuse(wrong);
@@ -300,9 +305,10 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
                         problems={problems.lines.get(line.key)}
                         itemLabel={t('inventory.item')}
                         quantityLabel={t('amount.quantity')}
-                        firstUnit={usedIn}
+                        firstUnit={(item) => usualUnitOf(item, items)}
                         autoFocus={line.key >= initial.lines.length || (index === 0 && line.item === null && initial.name !== '')}
                         onChange={(value) => editLine(line.key, value)}
+                        onLeave={settle}
                         action={
                           draft.lines.length > 1 && (
                             <IconButton aria-label={t('inventory.recipes.removeLine', { name })} onClick={() => removeLine(line.key)}>
@@ -320,7 +326,7 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
                   </Button>
                 </Box>
               </Stack>
-              {hasServings && (
+              {asksServings(draft) && (
                 <TextField
                   size="small"
                   label={t('inventory.recipe.servings')}
@@ -345,8 +351,9 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
                   quantityLabel={t('inventory.recipes.howMany')}
                   suggestedName={draft.name}
                   // What is made is mostly counted; anything else is one tap away.
-                  firstUnit={(item) => baseUnitOf(item) ?? 'pcs'}
+                  firstUnit={(item) => baseUnitOf(item, items) ?? 'pcs'}
                   onChange={editProduct}
+                  onLeave={settle}
                 />
                 {makes !== null && (
                   <FormControl error={problems.mode !== undefined} data-wrong={problems.mode !== undefined || undefined}>
@@ -388,7 +395,7 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
                 {t('inventory.recipes.delete')}
               </Button>
             )}
-            <Button disabled={busy} onClick={() => close(onClose)}>
+            <Button disabled={busy} onClick={() => mayClose() && close(onClose)}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" variant="contained" disabled={busy}>

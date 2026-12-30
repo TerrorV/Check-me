@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import type { FocusEvent, ReactNode } from 'react';
 import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
@@ -28,6 +28,8 @@ interface ItemAmountFieldsProps {
   readonly firstUnit: (item: PickedItem) => string | null;
   readonly autoFocus?: boolean;
   readonly onChange: (value: AmountDraft) => void;
+  /** The item field was left: what is typed there counts from now on. */
+  readonly onLeave: () => void;
   /** Beside the item, such as the button that removes the line. */
   readonly action?: ReactNode;
 }
@@ -44,29 +46,27 @@ export function ItemAmountFields({
   firstUnit,
   autoFocus,
   onChange,
+  onLeave,
   action,
 }: ItemAmountFieldsProps) {
   const texts = useTexts();
   const { t } = texts;
-  /** What was typed and not picked yet. */
-  const typed = useRef('');
-  const { item, quantity, unit } = value;
+  const { item, typed, quantity, unit } = value;
   const allowed: readonly string[] = unitsOf(item, items);
   // What an earlier recipe says stays to be seen, also when the item does not take it any more.
   const choices = unit === null || allowed.includes(unit) ? allowed : [...allowed, unit];
   const isNew = item !== null && typeof item === 'object';
 
-  const pick = (next: PickedItem | null): void => {
-    typed.current = '';
-    onChange({ ...value, item: next, unit: next === null ? null : firstUnit(next) });
-  };
-  /** The name of an item typed in full counts without a tap on it; any other text goes, as it is no item. */
-  const leave = (): void => {
-    const name = typed.current;
-    typed.current = '';
-    const found = name === '' ? undefined : items.find((x) => sameName(x.name, name));
-    if (found !== undefined && found.id !== item) {
-      pick(found.id);
+  const labelOf = (option: PickedItem): string => pickedName(option, items) ?? t('inventory.itemNumber', { id: String(option) });
+
+  const pick = (next: PickedItem | null): void =>
+    onChange({ ...value, typed: '', item: next, unit: next === null ? null : firstUnit(next) });
+  const leave = ({ relatedTarget: to }: FocusEvent): void => {
+    if (to?.matches('button:active')) {
+      // More fields may appear now; a button that is being pressed must not move away before it is let go.
+      to.addEventListener('click', onLeave, { once: true });
+    } else {
+      onLeave();
     }
   };
 
@@ -80,14 +80,17 @@ export function ItemAmountFields({
           options={options}
           value={item}
           onChange={(_, next) => pick(next)}
+          inputValue={typed !== '' || item === null ? typed : labelOf(item)}
           onInputChange={(_, text, reason) => {
-            if (reason !== 'blur') {
-              typed.current = reason === 'input' ? text : '';
+            if (reason === 'input') {
+              onChange({ ...value, typed: text });
+            } else if (reason === 'selectOption' || reason === 'clear') {
+              onChange({ ...value, typed: '' }); // also when the item stays the same, which `onChange` does not say
             }
           }}
           onBlur={leave}
           isOptionEqualToValue={(option, chosen) => option === chosen}
-          getOptionLabel={(option) => pickedName(option, items) ?? t('inventory.itemNumber', { id: String(option) })}
+          getOptionLabel={labelOf}
           getOptionKey={(option) => (typeof option === 'number' ? option : 'new')}
           filterOptions={(all, state) => {
             const name = normalizeName(state.inputValue === '' ? suggestedName : state.inputValue);

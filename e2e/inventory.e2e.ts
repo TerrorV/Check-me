@@ -283,6 +283,37 @@ test('what something is made of: a muffin from flour and eggs, and a printed par
   await button(page, 'Do not save').click();
   await expect(dialog).toHaveCount(0);
 
+  // A name that is typed and not picked is not dropped: the first tap on a button counts, though more fields appear.
+  await page.getByRole('button', { name: /^Muffin/ }).click();
+  await button(page, 'Add another item').click();
+  await dialog.getByRole('group', { name: 'Line 3', exact: true }).getByRole('combobox').fill('Yeast');
+  await button(page, 'Cancel').click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Keep editing' }).click();
+  const yeast = dialog.getByRole('group', { name: 'Yeast', exact: true });
+  await expect(yeast.getByText('New item.')).toBeVisible();
+  await button(page, 'Add another item').click();
+  await dialog.getByRole('group', { name: 'Line 4', exact: true }).getByRole('combobox').fill('Sugar');
+  await button(page, 'Save').click();
+  await expect(yeast.getByText('Choose a unit.')).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Sugar', exact: true }).getByText('Choose a unit.')).toBeVisible();
+  await dialog.getByRole('group', { name: 'Flour', exact: true }).getByRole('combobox').fill('Spelt flour');
+  await button(page, 'Add another item').click();
+  await expect(dialog.getByRole('group', { name: 'Line 5', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Spelt flour', exact: true }).getByText('New item.')).toBeVisible();
+  await button(page, 'Cancel').click();
+  await button(page, 'Do not save').click();
+  await expect(dialog).toHaveCount(0);
+  expect((await recipes())[0]).toEqual(['Muffin', ['500 g', '2 pcs'], '12 pcs forStock']);
+  await button(page, 'New recipe').click();
+  await dialog.getByRole('group', { name: 'Line 1', exact: true }).getByRole('combobox').fill('Yeast');
+  await page.keyboard.press('Escape'); // the options lie over the button
+  await button(page, 'Add another item').click();
+  await expect(dialog.getByRole('group', { name: 'Line 2', exact: true }).getByRole('combobox')).toBeFocused();
+  await expect(yeast.getByLabel('Quantity')).toBeVisible();
+  await button(page, 'Cancel').click();
+  await button(page, 'Do not save').click();
+  await expect(dialog).toHaveCount(0);
+
   await page.getByRole('button', { name: /^Muffin/ }).click();
   await button(page, 'Delete').click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
