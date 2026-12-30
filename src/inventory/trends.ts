@@ -1,6 +1,7 @@
 // "Insights" (PLAN.md D31): the answers of InventoryService (INV-106 to INV-108) made ready for the charts, the calendar
 // behind them, and what changed most. Days are YYYY-MM-DD, as InventoryService sends them.
-import { foodGroups, type BasketWeek, type FoodGroup, type PeriodLength, type SentHistory, type SentTrends } from './client';
+import { foodGroups, type BasketWeek, type FoodGroup, type PeriodLength } from './client';
+import type { SentHistory, SentTrends } from './insightsClient';
 
 /** One amount for each period. */
 export type Amounts = readonly number[];

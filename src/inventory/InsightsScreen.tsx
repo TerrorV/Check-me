@@ -1,28 +1,29 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
 import type { BasketWeek, InventoryApi, InventoryFailure, PeriodLength, StockItem } from './client';
 import { describeFailure, isUnsupported } from './failures';
 import { describeNoChange, describeTooFew, lastTwo, periodNames } from './insightsFormat';
-import { itemOfInsights } from './insightsRoute';
+import { createInsightsApi } from './insightsClient';
+import { isSpendingHash, itemOfInsights, spendingHash } from './insightsRoute';
+import { InsightsSection, PeriodChoice, ShowAll, type Months, type Periods } from './InsightsSection';
 import { useInsightsTexts } from './insightsTexts';
 import { ItemStock } from './ItemStock';
-import { OftenTable } from './OftenTable';
 import { ProblemAlert } from './ProblemAlert';
+import { inventoryHash } from './route';
+import { ShareTable } from './ShareTable';
+import { SpendingView } from './SpendingView';
 import { formatQuantity } from './stockFormat';
 import { ChartKey, TrendChart, type ChartRow } from './TrendChart';
 import { boughtMostOften, byMeasure, dayOf, groupLines, mainChange, minPeriods, readTrends, startOfSpan, sum, weeksFrom, weeksSince, type Trends } from './trends';
 
-const periodLengths: readonly PeriodLength[] = ['week', 'month'];
-const spans = [3, 6, 12] as const;
-type Months = (typeof spans)[number];
 /** So many products are bought most often. */
 const oftenCount = 10;
 /** So many products have a row before "Show all". */
@@ -44,7 +45,7 @@ type Load = { readonly kind: 'failed'; readonly failure: InventoryFailure } | { 
 async function read(api: InventoryApi, by: PeriodLength, months: Months): Promise<Load> {
   const today = dayOf(new Date());
   const from = startOfSpan(today, months, by);
-  const [trends, basket, groups, items] = await Promise.all([api.getTrends(by, from), api.getBasket(weeksFrom(from, today)), api.getBasketEnabled(), api.getItems()]);
+  const [trends, basket, groups, items] = await Promise.all([api.insights(createInsightsApi).getTrends(by, from), api.getBasket(weeksFrom(from, today)), api.getBasketEnabled(), api.getItems()]);
   if (!trends.ok) {
     return { kind: 'failed', failure: trends };
   }
@@ -60,15 +61,30 @@ async function read(api: InventoryApi, by: PeriodLength, months: Months): Promis
   return { kind: 'ready', data: { from, trends: readTrends(trends.value), weeks: basket.value.weeks, hasGroups: groups.value, items: items.value } };
 }
 
-/**
- * "Insights" (PLAN.md D31): what was bought, sold and made over weeks or months, and the stock of an item. Read only, from what is
- * recorded anyway.
- */
+/** "Insights": what was bought, sold and made (PLAN.md D31), and "Spending" (D32). Each has an address. */
 export function InsightsScreen({ api }: { readonly api: InventoryApi }) {
+  const t = useInsightsTexts();
+  // The app draws the page again whenever the address changes.
+  const isSpending = isSpendingHash(window.location.hash);
+  return (
+    <>
+      <Tabs value={isSpending ? 1 : 0} variant="fullWidth" aria-label={t('insights.tabs')} sx={{ borderBottom: 1, borderColor: 'divider', '& .MuiTab-root': { textTransform: 'none' } }}>
+        <Tab component="a" href={inventoryHash('insights')} label={t('insights.tab.trends')} />
+        <Tab component="a" href={spendingHash} label={t('insights.tab.spending')} />
+      </Tabs>
+      {isSpending ? <SpendingView api={api} /> : <TrendsView api={api} />}
+    </>
+  );
+}
+
+/**
+ * What was bought, sold and made over weeks or months, and the stock of an item. Read only, from what is recorded anyway.
+ */
+function TrendsView({ api }: { readonly api: InventoryApi }) {
   const texts = useTexts();
   const t = useInsightsTexts();
-  const [by, setBy] = useState<PeriodLength>('week');
-  const [months, setMonths] = useState<Months>(3);
+  const [periods, setPeriods] = useState<Periods>({ by: 'week', months: 3 });
+  const { by, months } = periods;
   /** Null while it is being read. */
   const [load, setLoad] = useState<Load | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -99,45 +115,15 @@ export function InsightsScreen({ api }: { readonly api: InventoryApi }) {
     );
   }
 
-  const choice = { size: 'small', exclusive: true, color: 'primary' } as const;
   return (
     <Stack spacing={3} sx={{ p: 2 }}>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
-        <ToggleButtonGroup
-          {...choice}
-          aria-label={t('insights.by')}
-          value={by}
-          onChange={(_, next: PeriodLength | null) => {
-            if (next !== null) {
-              setLoad(null);
-              setBy(next);
-            }
-          }}
-        >
-          {periodLengths.map((x) => (
-            <ToggleButton key={x} value={x} sx={{ textTransform: 'none' }}>
-              {t(`insights.by.${x}`)}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-        <ToggleButtonGroup
-          {...choice}
-          aria-label={t('insights.span')}
-          value={months}
-          onChange={(_, next: Months | null) => {
-            if (next !== null) {
-              setLoad(null);
-              setMonths(next);
-            }
-          }}
-        >
-          {spans.map((x) => (
-            <ToggleButton key={x} value={x} sx={{ textTransform: 'none' }}>
-              {t('insights.span.months', { count: x })}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-      </Box>
+      <PeriodChoice
+        value={periods}
+        onChange={(next) => {
+          setLoad(null);
+          setPeriods(next);
+        }}
+      />
       {load === null ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
           <CircularProgress aria-label={t('insights.loading')} />
@@ -170,35 +156,6 @@ export function InsightsScreen({ api }: { readonly api: InventoryApi }) {
   );
 }
 
-interface SectionProps {
-  readonly id: string;
-  readonly title: string;
-  /** What changed most, or what stands out. */
-  readonly sentence?: string;
-  /** What is counted. */
-  readonly how?: string;
-  readonly children: ReactNode;
-}
-
-function Section({ id, title, sentence, how, children }: SectionProps) {
-  return (
-    <Stack component="section" spacing={1.5} aria-labelledby={id}>
-      <div>
-        <Typography id={id} variant="subtitle1" component="h2">
-          {title}
-        </Typography>
-        {sentence !== undefined && <Typography sx={{ overflowWrap: 'anywhere' }}>{sentence}</Typography>}
-        {how !== undefined && (
-          <Typography variant="body2" color="text.secondary">
-            {how}
-          </Typography>
-        )}
-      </div>
-      {children}
-    </Stack>
-  );
-}
-
 /** Everything but the stock of an item. */
 function Overview({ data, by }: { readonly data: Data; readonly by: PeriodLength }) {
   const texts = useTexts();
@@ -226,7 +183,7 @@ function Overview({ data, by }: { readonly data: Data; readonly by: PeriodLength
       <Typography variant="body2" color="text.secondary">
         {t(`insights.read.${by}`)}
       </Typography>
-      <Section
+      <InsightsSection
         id="insights-purchases"
         title={t(`insights.purchases.${by}`)}
         sentence={
@@ -252,12 +209,16 @@ function Overview({ data, by }: { readonly data: Data; readonly by: PeriodLength
             highest={texts.formatNumber(Math.max(...purchases))}
           />
         )}
-      </Section>
+      </InsightsSection>
       {hasGroups && <FoodGroups weeks={weeks} chart={chart} />}
       {often.length > 0 && (
-        <Section id="insights-often" title={t('insights.often')} sentence={t('insights.often.first', { name: often[0].name, count: often[0].weeks, all: weeks.length })}>
-          <OftenTable titleId="insights-often" products={often} weeks={weeks.length} />
-        </Section>
+        <InsightsSection id="insights-often" title={t('insights.often')} sentence={t('insights.often.first', { name: often[0].name, count: often[0].weeks, all: weeks.length })}>
+          <ShareTable
+            titleId="insights-often"
+            columns={[t('insights.often.product'), t('insights.often.weeks')]}
+            rows={often.map(({ name, weeks: count }) => ({ key: name, name, share: count / weeks.length, text: t('insights.often.count', { count, all: weeks.length }) }))}
+          />
+        </InsightsSection>
       )}
       {trends.sold.length > 0 && <Sales sold={trends.sold} chart={chart} />}
       {trends.batches.length > 0 && <Batches batches={trends.batches} chart={chart} />}
@@ -282,7 +243,7 @@ function FoodGroups({ weeks, chart }: { readonly weeks: readonly BasketWeek[]; r
   // What is not sorted yet says less: it has the sentence only when no group changed.
   const change = mainChange(sorted, lines.filter(({ group }) => group === 'unsorted'));
   return (
-    <Section
+    <InsightsSection
       id="insights-food"
       title={t(`insights.food.${by}`)}
       sentence={
@@ -304,17 +265,7 @@ function FoodGroups({ weeks, chart }: { readonly weeks: readonly BasketWeek[]; r
           })}
         />
       )}
-    </Section>
-  );
-}
-
-/** A button for the products that have no row yet. */
-function ShowAll({ count, onClick }: { readonly count: number; readonly onClick: () => void }) {
-  const t = useInsightsTexts();
-  return (
-    <Box>
-      <Button onClick={onClick}>{t('insights.showAll', { count })}</Button>
-    </Box>
+    </InsightsSection>
   );
 }
 
@@ -326,7 +277,7 @@ function Sales({ sold, chart }: { readonly sold: Trends['sold']; readonly chart:
   const change = mainChange(...byMeasure(sold));
   const shown = isAll ? sold : sold.slice(0, rowsAtFirst);
   return (
-    <Section
+    <InsightsSection
       id="insights-sold"
       title={t(`insights.sold.${by}`)}
       sentence={
@@ -348,7 +299,7 @@ function Sales({ sold, chart }: { readonly sold: Trends['sold']; readonly chart:
         })}
       />
       {shown.length < sold.length && <ShowAll count={sold.length} onClick={() => setIsAll(true)} />}
-    </Section>
+    </InsightsSection>
   );
 }
 
@@ -364,7 +315,7 @@ function Batches({ batches, chart }: { readonly batches: Trends['batches']; read
   const change = mainChange(...byMeasure(parts));
   const shown = isAll ? batches : batches.slice(0, rowsAtFirst);
   return (
-    <Section
+    <InsightsSection
       id="insights-batches"
       title={t(`insights.batches.${by}`)}
       sentence={
@@ -402,6 +353,6 @@ function Batches({ batches, chart }: { readonly batches: Trends['batches']; read
         })}
       />
       {shown.length < batches.length && <ShowAll count={batches.length} onClick={() => setIsAll(true)} />}
-    </Section>
+    </InsightsSection>
   );
 }

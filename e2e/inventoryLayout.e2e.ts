@@ -4,7 +4,7 @@ import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-077, CM-087, CM-111: the inventory screens, the photo dialog, what is asked for before it without accounts, and the
-// settings of photo recognition, "Our basket" (CM-126) and "Insights" (CM-127), at the width of a small phone, in every language, with the longest
+// settings of photo recognition, "Our basket" (CM-126), "Insights" (CM-127) and "Spending" (CM-129), at the width of a small phone, in every language, with the longest
 // texts open. InventoryService is not running here: the browser answers its calls from the data below.
 // CHECKME_E2E_SHOTS=<folder> keeps a picture of every state that is measured.
 
@@ -54,6 +54,9 @@ const languages = {
     notForUs: 'Not for us',
     months: 'Months',
     year: '12 months',
+    packKg: 'How much is 1 kg of it?',
+    purchase: 'Enter a purchase without a receipt',
+    deleteReceipt: 'Delete',
   },
   bg: {
     products: ['Пълнозърнест хляб', 'Прясно мляко с намалена масленост', 'Яйца'],
@@ -95,6 +98,9 @@ const languages = {
     notForUs: 'Не е за нас',
     months: 'Месеци',
     year: '12 месеца',
+    packKg: 'Колко е 1 кг от него?',
+    purchase: 'Въведи покупка без касов бон',
+    deleteReceipt: 'Изтрий',
   },
   es: {
     products: ['Pan de molde integral', 'Leche semidesnatada ecológica', 'Huevos'],
@@ -136,6 +142,9 @@ const languages = {
     notForUs: 'No es para nosotros',
     months: 'Meses',
     year: '12 meses',
+    packKg: '¿Cuánto es 1 kg?',
+    purchase: 'Añadir una compra sin ticket',
+    deleteReceipt: 'Eliminar',
   },
 } as const;
 
@@ -192,6 +201,16 @@ async function fakeInventory(page: Page, { products: [bread, milk, eggs], places
       movement(1, 'intake', 1500),
       movement(2, 'consumption', -250.5, { note: `${milk} for 6 servings`, sourceRef: 'consumption:3' }),
     ],
+    'GET /api/Items/1/prices': { itemId: 1, current: null, prices: [] },
+    'GET /api/Items/2/prices': {
+      itemId: 2,
+      prices: [
+        { source: 'entered', day: '2026-12-13', paid: 12345.99, currency: 'EUR', quantity: 1234.5, unit: 'l', unitPrice: 10.0008, priceUnit: 'l' },
+        { source: 'receipt', receiptId: 1, lineId: 11, day: '2026-12-12', shop: `${bread} ${milk}`, paid: 1.49, currency: 'EUR', priceUnit: 'l', problem: 'noQuantity' },
+        { source: 'receipt', receiptId: 1, lineId: 12, day: '2026-12-11', shop: null, paid: 1.49, currency: 'EUR', quantity: 2, unit: 'kg', priceUnit: 'l', problem: 'unitNotAllowed' },
+        { source: 'receipt', receiptId: 2, lineId: 21, day: '2026-12-10', shop: 'X', paid: null, currency: 'EUR', quantity: 2, unit: 'l', priceUnit: 'l', problem: 'noPrice' },
+      ],
+    },
     'GET /api/intake': [
       { id: 1, name: milk, quantity: 1.5, unit: 'l', barcode: '4006381333931', createdAt: at, suggestedItemId: 2 },
       { id: 2, name: bread, quantity: null, unit: null, createdAt: at },
@@ -325,8 +344,15 @@ for (const [language, words] of Object.entries(languages)) {
       await expect(row).toBeVisible();
       await fits(page, 'stock');
       await row.click();
-      await expect(page.getByRole('listitem')).toHaveCount(2);
+      await expect(page.getByRole('listitem')).toHaveCount(5);
       await fits(page, 'item');
+      await button(page, words.packKg).click();
+      await expect(page.getByRole('dialog').getByRole('textbox')).toBeVisible();
+      await button(page, words.save).click();
+      await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+      await fits(page, 'pack');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await button(page, words.correction).click();
       await page.getByRole('textbox').first().fill('12345,5');
       await button(page, words.record).click();
@@ -614,6 +640,92 @@ for (const [language, words] of Object.entries(languages)) {
       await plot.click({ position: { x: width - 3, y: height / 2 } });
       await expect(chart).toHaveAttribute('aria-valuenow', '12');
       await fits(page, 'insights-tapped');
+    });
+
+    test(`"Spending" and a receipt fit a 360 px screen in ${language}, light and, where the brand has it, dark`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 5200 });
+      const main = page.getByRole('main');
+      const dialog = page.getByRole('dialog');
+      const [bread, milk, eggs] = words.products;
+      const long = `${milk} ${bread} 1234567890`;
+      const monthAgo = (ago: number): string => {
+        const now = new Date();
+        return `${new Date(Date.UTC(now.getFullYear(), now.getMonth() - ago, 1)).toISOString().slice(0, 10)}`;
+      };
+      let isEmpty = true;
+      const wave = (count: number, high: number) => Array.from({ length: count }, (_, i) => Math.round(high * 100 * (1.2 + Math.sin(i * 1.7))) / 100);
+      const price = (day: string, unitPrice: number, shop: string | null = long) => ({ receiptId: 1, lineId: 11, day, shop, unitPrice });
+      await page.route('**/api/insights/spending?*', async (route) => {
+        const count = new URL(route.request().url()).searchParams.get('by') === 'month' ? 6 : 26;
+        const periods = isEmpty ? [] : Array.from({ length: count }, (_, i) => ({ start: count === 6 ? monthAgo(5 - i) : new Date(Date.parse('2026-12-28') - (25 - i) * 7 * 86_400_000).toISOString().slice(0, 10) }));
+        const currency = (name: string, high: number) => ({
+          ...{ currency: name, total: wave(count, high), receipts: wave(count, 0.12).map((x) => Math.ceil(x * 100)) },
+          shops: [long, null, 'Billa', eggs, 'dm', 'X', 'Y', 'Z'].map((shop, i) => ({ shop, total: wave(count, high / (i + 2)), receipts: wave(count, 1).map(Math.ceil) })),
+          groups: ['vegetables', 'fruit', 'wholegrain', 'grains', 'legumesNuts', 'fish', 'meat', 'eggsDairy', 'sweets', 'fats', 'drinks', 'otherFood', 'notFood'].map((group, i) => ({ group, paid: wave(count, high / (i + 3)) })),
+          ...{ unsorted: wave(count, 12), other: wave(count, -3) },
+        });
+        const changes = [
+          { itemId: 1, name: long, currency: 'EUR', priceUnit: 'kg', changePercent: 123.4, now: price('2026-12-12', 1234.5), before: price('2025-11-12', 1000) },
+          { itemId: 2, name: eggs, currency: 'EUR', priceUnit: 'pcs', changePercent: -12, now: price('2026-12-12', 0.0125, null), before: price('2026-12-02', 0.0142, null) },
+        ];
+        await route.fulfill({
+          json: { periods, currencies: isEmpty ? [] : [currency('EUR', 4321), currency('BGN', 8765)], priceChanges: isEmpty ? {} : { up: changes, down: [...changes].reverse() }, products: [] },
+        });
+      });
+      const summary = (id: number, shop: string | null) => ({ id, shop, day: '2026-12-12', currency: 'EUR', total: 12345.99, lineCount: 4 });
+      await page.route('**/api/receipts?*', (route) =>
+        route.fulfill({ json: { receipts: isEmpty ? [] : Array.from({ length: 20 }, (_, i) => summary(i + 1, [long, null, 'dm'][i % 3])), page: 1, pageSize: 20, count: isEmpty ? 0 : 21 } }),
+      );
+      const line = (id: number, name: string, extra: object) => ({ id, name, quantity: null, unit: null, paid: null, itemId: null, ...extra });
+      const receipt = {
+        ...summary(1, long),
+        lines: [
+          line(11, long.toUpperCase(), { paid: 1234.99, quantity: 1234.5, unit: 'pcs', itemId: 2 }),
+          line(12, 'BREAD 500G', { paid: 1.99, quantity: 2, unit: 'l', itemId: 1 }),
+          line(13, 'BAG', {}),
+        ],
+      };
+      await page.route('**/api/receipts/1', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: receipt }) : route.fulfill({ status: 204 })));
+
+      await open(page, '#/inventory/insights/spending');
+      await expect(button(page, words.purchase)).toBeVisible();
+      await fits(page, 'spending-empty');
+      isEmpty = false;
+      await page.reload();
+      await expect(main.getByRole('slider')).toHaveCount(2);
+      await fits(page, 'spending');
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await main.getByRole('button', { pressed: false }).first().click();
+      await expect(main.getByRole('slider')).toHaveCount(2);
+      await fits(page, 'spending-weeks');
+
+      await button(page, words.purchase).click();
+      await button(page, words.save).click();
+      await expect(dialog.locator('[aria-invalid="true"]')).toHaveCount(3);
+      await fits(page, 'purchase-wrong');
+      await dialog.getByRole('combobox').click();
+      await page.getByRole('option').nth(1).click();
+      await button(page, words.save).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await fits(page, 'purchase');
+      await open(page, '#/inventory/insights/spending');
+
+      await main.getByRole('region').last().getByRole('listitem').first().getByRole('button').click();
+      const lines = dialog.getByRole('listitem').getByRole('button', { expanded: false });
+      await expect(lines).toHaveCount(3);
+      await fits(page, 'receipt');
+      for (let i = 0; i < 3; i += 1) {
+        await lines.first().click();
+      }
+      await dialog.getByRole('textbox', { name: /EUR/ }).nth(1).fill('1,234');
+      await button(page, words.save).click();
+      await expect(dialog.locator('[aria-invalid="true"]')).toHaveCount(1);
+      await fits(page, 'receipt-wrong');
+      await button(page, words.deleteReceipt).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole('alert').getByRole('button', { name: words.undo })).toBeVisible();
+      await page.setViewportSize({ width: 360, height: 7600 }); // the message is below the page, not over it
+      await fits(page, 'receipt-deleted');
     });
 
     test(`the photo dialog fits a 360 px screen in ${language}`, async ({ page }) => {

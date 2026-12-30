@@ -39,16 +39,29 @@ import type {
   Sale,
   SavedReceipt,
   SaleRequest,
-  SentHistory,
-  SentTrends,
   Shortfall,
   StockItem,
   StockLocation,
   StockMovement,
+  UnitConversion,
 } from '../inventory/client';
+import {
+  receiptsPerPage,
+  sameKind,
+  type EnteredPurchase,
+  type InsightsApi,
+  type ItemPrice,
+  type Receipt,
+  type ReceiptChange,
+  type ReceiptPage,
+  type SentHistory,
+  type SentSpending,
+  type SentTrends,
+} from '../inventory/insightsClient';
 import type { Unit } from '../store/types';
 import type { FakeBasket } from './fakeBasket';
 import type { FakeRecognitionService } from './fakeRecognition';
+import { asReceipt, changed, newestFirst, pricesOf, spendingOf, type GivenSpending, type KeptReceipt } from './fakeSpending';
 import type { FakeTrends } from './fakeTrends';
 
 const dimensions: readonly (readonly Unit[])[] = [['pcs'], ['g', 'kg'], ['ml', 'l']];
@@ -133,9 +146,9 @@ function round3(value: number): number {
 
 const recipeNotFound: InventoryFailure = { ok: false, status: 404, title: 'Recipe not found.' };
 
-type Method = keyof InventoryApi;
+type Method = keyof InventoryApi | keyof InsightsApi;
 
-export class FakeInventoryApi implements InventoryApi {
+export class FakeInventoryApi implements InventoryApi, InsightsApi {
   entries: IntakeEntry[];
   items: StockItem[];
   /** Item id per linked barcode (INV-070). */
@@ -204,7 +217,15 @@ export class FakeInventoryApi implements InventoryApi {
   /** What every photo is, and what it says as a receipt; absent for a server that reads no amounts (before INV-109). */
   receipt: RecognizedReceipt | undefined;
   /** What the household keeps, oldest first; undefined for an InventoryService from before INV-110. */
-  receipts: (SavedReceipt & { readonly savedAt: string; readonly request: ReceiptRequest })[] | undefined;
+  receipts: KeptReceipt[] | undefined;
+  spending: GivenSpending;
+  /** The first day of each question about spending. */
+  readonly spendingAsked: { readonly by: PeriodLength; readonly from: string }[] = [];
+  /** Every changeReceipt call, accepted or not. */
+  readonly receiptChanges: { receiptId: number; change: ReceiptChange }[] = [];
+  /** What enterPurchase and setPackSize kept, by item. */
+  readonly entered = new Map<number, EnteredPurchase>();
+  readonly packSizes = new Map<number, readonly UnitConversion[]>();
   /** Every createReceipt call with its key, answered or not. */
   readonly receiptCalls: { request: ReceiptRequest; idempotencyKey: string }[] = [];
   private readonly receiptKeys = new Map<string, { body: string; id: number }>();
@@ -230,11 +251,15 @@ export class FakeInventoryApi implements InventoryApi {
       basket?: FakeBasket;
       trends?: FakeTrends;
       receipt?: RecognizedReceipt;
+      /** Kept already, oldest first; they get the IDs from 1 on. */
+      receipts?: readonly ReceiptRequest[];
+      spending?: GivenSpending;
     } = {},
   ) {
     this.entries = init.entries ?? [];
     this.receipt = init.receipt;
-    this.receipts = init.receipt === undefined ? undefined : [];
+    this.receipts = init.receipts?.map((request, i) => ({ id: i + 1, memberId: null, savedAt: `${request.day}T18:00:00Z`, request })) ?? (init.receipt === undefined ? undefined : []);
+    this.spending = init.spending ?? {};
     this.items = init.items ?? [];
     this.barcodes = init.barcodes ?? {};
     this.capabilities = { productLookup: false, recognition: false, modes: [], allowance: null, ...init.capabilities };
@@ -1094,5 +1119,80 @@ export class FakeInventoryApi implements InventoryApi {
     this.receipts = this.receipts.filter((x) => x.id !== receiptId);
     [...this.receiptKeys].filter(([, { id }]) => id === receiptId).forEach(([key]) => this.receiptKeys.delete(key));
     return this.answer('deleteReceipt', undefined);
+  }
+
+  /** All of its calls are here. */
+  insights(): InsightsApi {
+    return this;
+  }
+
+  /** An InventoryService without receipts does not have these addresses. */
+  private noReceipts(method: Method): InventoryFailure | undefined {
+    return this.injected(method) ?? (this.receipts === undefined ? { ok: false, status: 404 } : undefined);
+  }
+
+  async getSpending(by: PeriodLength, from: string): Promise<InventoryResult<SentSpending>> {
+    this.spendingAsked.push({ by, from });
+    return this.noReceipts('getSpending') ?? { ok: true, value: spendingOf(this.receipts ?? [], by, from, this.spending) };
+  }
+
+  async getReceipts(page: number): Promise<InventoryResult<ReceiptPage>> {
+    const all = newestFirst(this.receipts ?? []).map(asReceipt);
+    return this.noReceipts('getReceipts') ?? { ok: true, value: { receipts: all.slice((page - 1) * receiptsPerPage, page * receiptsPerPage), count: all.length } };
+  }
+
+  async readReceipt(receiptId: number): Promise<InventoryResult<Receipt>> {
+    const found = this.receipts?.find((x) => x.id === receiptId);
+    return this.noReceipts('readReceipt') ?? (found === undefined ? { ok: false, status: 404, title: 'Not Found' } : { ok: true, value: asReceipt(found) });
+  }
+
+  async changeReceipt(receiptId: number, change: ReceiptChange): Promise<InventoryResult<Receipt>> {
+    this.receiptChanges.push({ receiptId, change });
+    const failure = this.noReceipts('changeReceipt');
+    const found = this.receipts?.find((x) => x.id === receiptId);
+    if (failure !== undefined || found === undefined) {
+      return failure ?? { ok: false, status: 404, title: 'Not Found' };
+    }
+    if (change.lines?.some(({ itemId }) => itemId !== undefined && !this.items.some((x) => x.id === itemId))) {
+      return { ok: false, status: 400, title: 'Item not found.' };
+    }
+    const next = changed(found, change);
+    this.receipts = this.receipts?.map((x) => (x === found ? next : x));
+    return this.answer('changeReceipt', asReceipt(next));
+  }
+
+  private pricesOf(item: StockItem): ItemPrice[] {
+    return pricesOf(item, this.receipts ?? [], this.entered.get(item.id), this.packSizes.get(item.id) ?? []);
+  }
+
+  async getPrices(itemId: number): Promise<InventoryResult<readonly ItemPrice[]>> {
+    const item = this.items.find((x) => x.id === itemId);
+    return this.noReceipts('getPrices') ?? (item === undefined ? { ok: false, status: 404, title: 'Item not found.' } : { ok: true, value: this.pricesOf(item) });
+  }
+
+  async enterPurchase(itemId: number, purchase: EnteredPurchase): Promise<InventoryResult<readonly ItemPrice[]>> {
+    const item = this.items.find((x) => x.id === itemId);
+    const failure = this.noReceipts('enterPurchase');
+    if (failure !== undefined || item === undefined) {
+      return failure ?? { ok: false, status: 404, title: 'Item not found.' };
+    }
+    if (!item.allowedUnits.includes(purchase.unit)) {
+      return { ok: false, status: 422, title: 'Unit not allowed for this item.', unit: purchase.unit, allowedUnits: item.allowedUnits };
+    }
+    this.entered.set(itemId, purchase);
+    return this.answer('enterPurchase', this.pricesOf(item));
+  }
+
+  async setPackSize(itemId: number, size: UnitConversion): Promise<InventoryResult<StockItem>> {
+    const item = this.items.find((x) => x.id === itemId);
+    const failure = this.injected('setPackSize');
+    if (failure !== undefined || item === undefined) {
+      return failure ?? { ok: false, status: 404, title: 'Item not found.' };
+    }
+    const kind = sameKind(size.unit);
+    this.packSizes.set(itemId, [...(this.packSizes.get(itemId) ?? []).filter(({ unit }) => !kind.includes(unit)), size]);
+    const updated: StockItem = { ...item, allowedUnits: [...item.allowedUnits.filter((unit) => !kind.includes(unit)), ...kind] };
+    this.items = this.items.map((x) => (x === item ? updated : x));
+    return this.answer('setPackSize', updated);
   }
 }

@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
 import type { InventoryApi, InventoryFailure, PeriodLength, StockItem } from './client';
 import { describeFailure, isGone } from './failures';
+import { createInsightsApi } from './insightsClient';
 import { describeTooFew, periodNames } from './insightsFormat';
 import { useInsightsTexts } from './insightsTexts';
 import { ProblemAlert } from './ProblemAlert';
@@ -63,7 +64,7 @@ function StockOverTime({ api, item, by, from }: Pick<ItemStockProps, 'api' | 'by
 
   useEffect(() => {
     let live = true;
-    void api.getItemHistory(item.id, by).then((result) => {
+    void api.insights(createInsightsApi).getItemHistory(item.id, by).then((result) => {
       if (live) {
         setLoad(result.ok ? { kind: 'ready', history: readHistory(result.value, from) } : { kind: 'failed', failure: result });
       }

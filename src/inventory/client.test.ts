@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createInventoryApi, toStockItem } from './client';
+import { createInsightsApi } from './insightsClient';
 
 const RealRequest = Request;
 const settings = { baseUrl: 'http://inventory.test:5190/', apiKey: 'household-key' };
@@ -924,9 +925,9 @@ describe('InventoryService client', () => {
     const wrong = { title: 'One or more validation errors occurred.' };
     const answers = [json(200, trends), json(400, wrong), json(200, history), json(404, { title: 'Item not found.' })];
     const { requests, api } = recording(() => answers.shift() as Response);
-    expect(await api.getTrends('month', '2026-09-01')).toEqual({ ok: true, value: trends });
-    expect(await api.getItemHistory(5, 'week')).toEqual({ ok: true, value: history });
-    expect(await api.getItemHistory(6, 'week')).toMatchObject({ ok: false, status: 404 });
+    expect(await api.insights(createInsightsApi).getTrends('month', '2026-09-01')).toEqual({ ok: true, value: trends });
+    expect(await api.insights(createInsightsApi).getItemHistory(5, 'week')).toEqual({ ok: true, value: history });
+    expect(await api.insights(createInsightsApi).getItemHistory(6, 'week')).toMatchObject({ ok: false, status: 404 });
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
     expect(requests.map((x) => [new URL(x.url).pathname, Object.fromEntries(new URL(x.url).searchParams)])).toEqual([
       ['/api/insights/trends', { by: 'month', from: '2026-09-01', timeZone }],
@@ -934,5 +935,66 @@ describe('InventoryService client', () => {
       ['/api/Items/5/history', { by: 'week' }],
       ['/api/Items/6/history', { by: 'week', timeZone }],
     ]);
+  });
+
+  it('reads spending in the time zone of the device, receipts by page, one receipt, and the prices of an item', async () => {
+    const spending = { by: 'month', periods: [], currencies: [], priceChanges: { up: [], down: [] }, products: [] };
+    const receipt = { id: 9, shop: 'dm', day: '2026-12-28', currency: 'EUR', total: 3.49, lineCount: 1 };
+    const line = { id: 91, name: 'Butter', quantity: 250, unit: 'g', paid: 3.49, itemId: 5, listId: null, sourceItemId: null };
+    const price = { source: 'receipt', receiptId: 9, lineId: 91, day: '2026-12-28', shop: 'dm', paid: 3.49, currency: 'EUR', quantity: 250, unit: 'g', unitPrice: 13.96, priceUnit: 'kg', problem: null };
+    const answers = [
+      json(200, spending),
+      json(200, { receipts: [receipt], page: 2, pageSize: 20, count: 21 }),
+      json(200, { ...receipt, fiscalId: 'x*1', lines: [line, { id: 92, name: 'Bag', quantity: 1, unit: 'box' }], other: 0, createdAt: '2026-12-28T10:00:00Z', memberId: null }),
+      json(200, { itemId: 5, current: price, prices: [price, { source: 'entered', day: '2026-11-02', paid: 2, currency: 'EUR', quantity: 1, unit: 'kg', unitPrice: 2, priceUnit: 'kg' }] }),
+    ];
+    const { requests, api: all } = recording(() => answers.shift() as Response);
+    const api = all.insights(createInsightsApi);
+    expect(await api.getSpending('month', '2026-07-01')).toEqual({ ok: true, value: spending });
+    const summary = { id: 9, shop: 'dm', day: '2026-12-28', currency: 'EUR', total: 3.49 };
+    expect(await api.getReceipts(2)).toEqual({ ok: true, value: { receipts: [summary], count: 21 } });
+    expect(await api.readReceipt(9)).toEqual({
+      ok: true,
+      value: { ...summary, fiscalId: 'x*1', lines: [line, { id: 92, name: 'Bag', quantity: 1, unit: null, paid: null, itemId: null, listId: null, sourceItemId: null }] },
+    });
+    const bought = { day: '2026-12-28', shop: 'dm', line: { receiptId: 9, lineId: 91 }, paid: 3.49, currency: 'EUR', quantity: 250, unit: 'g', unitPrice: 13.96, priceUnit: 'kg' };
+    expect(await api.getPrices(5)).toEqual({
+      ok: true,
+      value: [bought, { day: '2026-11-02', shop: null, line: null, paid: 2, currency: 'EUR', quantity: 1, unit: 'kg', unitPrice: 2, priceUnit: 'kg' }],
+    });
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    expect(requests.map((x) => [new URL(x.url).pathname, Object.fromEntries(new URL(x.url).searchParams)])).toEqual([
+      ['/api/insights/spending', { by: 'month', from: '2026-07-01', timeZone }],
+      ['/api/receipts', { page: '2', pageSize: '20' }],
+      ['/api/receipts/9', {}],
+      ['/api/Items/5/prices', {}],
+    ]);
+  });
+
+  it('puts a receipt right, enters a purchase, and keeps the size of a pack without touching the rest of the item', async () => {
+    const item = {
+      ...{ id: 5, name: 'Flour', baseUnit: 'g', amount: 700, barcodes: ['1'], allowedUnits: ['g', 'kg', 'l'], locationIds: [2], priceUnit: 'kg', sellingPrice: 2.5 },
+      conversions: [{ unit: 'l', unitAmount: 1, baseAmount: 600 }, { unit: 'pcs', unitAmount: 1, baseAmount: 1000 }],
+      ...{ expiresAt: '2027-01-02', portions: [{ expiresAt: '2027-01-02', quantity: 700 }], madeBy: null },
+    };
+    const sized = { ...item, allowedUnits: ['g', 'kg', 'l', 'pcs'] };
+    const answers = [json(200, { id: 9, lines: [] }), json(200, { itemId: 5, prices: [] }), json(200, item), json(200, sized), json(404, { title: 'Not Found' })];
+    const { requests, api: all } = recording(() => answers.shift() as Response);
+    const api = all.insights(createInsightsApi);
+    const change = { shop: '', lines: [{ id: 91, itemId: 5, clear: ['paid' as const] }] };
+    expect(await api.changeReceipt(9, change)).toMatchObject({ ok: true, value: { id: 9, lines: [] } });
+    expect(await api.enterPurchase(5, { paid: 2, quantity: 1, unit: 'kg', day: '2026-12-30' })).toEqual({ ok: true, value: [] });
+    expect(await api.setPackSize(5, { unit: 'pcs', unitAmount: 1, baseAmount: 500 })).toMatchObject({ ok: true, value: { allowedUnits: ['pcs', 'g', 'kg', 'l'] } });
+    expect(await api.setPackSize(6, { unit: 'pcs', unitAmount: 1, baseAmount: 500 })).toMatchObject({ ok: false, status: 404 });
+
+    expect(requests.map((x) => `${x.method} ${new URL(x.url).pathname}`)).toEqual([
+      ...['PATCH /api/receipts/9', 'PUT /api/Items/5/price', 'GET /api/Items/5', 'PUT /api/Items/5', 'GET /api/Items/6'],
+    ]);
+    expect(await requests[0].json()).toEqual(change);
+    expect(await requests[1].json()).toEqual({ paid: 2, quantity: 1, unit: 'kg', date: '2026-12-30' });
+    expect(await requests[3].json()).toEqual({
+      ...{ id: 5, name: 'Flour', baseUnit: 'g', amount: 700, locationIds: [2], sellingPrice: 2.5, expiresAt: '2027-01-02' },
+      conversions: [item.conversions[0], { unit: 'pcs', unitAmount: 1, baseAmount: 500 }],
+    });
   });
 });

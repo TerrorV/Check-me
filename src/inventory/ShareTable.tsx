@@ -1,18 +1,23 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { useInsightsTexts } from './insightsTexts';
-import type { Bought } from './trends';
 
-interface OftenTableProps {
-  readonly titleId: string;
-  readonly products: readonly Bought[];
-  /** How many weeks were looked at. */
-  readonly weeks: number;
+export interface ShareRow {
+  readonly key: string;
+  readonly name: string;
+  /** How much of the whole it is, from 0 to 1. */
+  readonly share: number;
+  readonly text: string;
 }
 
-/** What was bought in the most weeks, each with a bar for how many of them. */
-export function OftenTable({ titleId, products, weeks }: OftenTableProps) {
-  const t = useInsightsTexts();
+interface ShareTableProps {
+  readonly titleId: string;
+  /** Over the names, and over the amounts. */
+  readonly columns: readonly [string, string];
+  readonly rows: readonly ShareRow[];
+}
+
+/** Names with an amount, each with a bar for how much of the whole it is. */
+export function ShareTable({ titleId, columns, rows }: ShareTableProps) {
   return (
     <Box
       component="table"
@@ -22,24 +27,24 @@ export function OftenTable({ titleId, products, weeks }: OftenTableProps) {
       <thead>
         <Box component="tr" sx={{ color: 'text.secondary' }}>
           <Box component="th" scope="col" sx={{ textAlign: 'start' }}>
-            {t('insights.often.product')}
+            {columns[0]}
           </Box>
           <Box component="th" scope="col" sx={{ textAlign: 'end' }}>
-            {t('insights.often.weeks')}
+            {columns[1]}
           </Box>
         </Box>
       </thead>
       <tbody>
-        {products.map(({ name, weeks: count }) => (
-          <tr key={name}>
+        {rows.map(({ key, name, share, text }) => (
+          <tr key={key}>
             <Box component="th" scope="row" sx={{ width: '100%', textAlign: 'start', overflowWrap: 'anywhere' }}>
               {name}
               <Box component="svg" aria-hidden width="100%" height={8} sx={(theme) => ({ display: 'block', fill: '#257de0', ...theme.applyStyles('dark', { fill: '#338ced' }) })}>
-                <rect width={`${(count / weeks) * 100}%`} height="100%" rx={2} />
+                <rect width={`${Math.min(1, Math.max(0, share)) * 100}%`} height="100%" rx={2} />
               </Box>
             </Box>
             <Typography component="td" variant="body2" sx={{ '&&': { pl: 2 }, whiteSpace: 'nowrap', textAlign: 'end' }}>
-              {t('insights.often.count', { count, all: weeks })}
+              {text}
             </Typography>
           </tr>
         ))}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -25,6 +25,14 @@ import { ReorderSettingsForm } from './ReorderSettingsForm';
 import { SellAndMake } from './SellAndMake';
 import { formatChange, formatQuantity, formatWhen, movementMaker, movementNote, type LoadPeople, type People } from './stockFormat';
 
+// Not part of the start: it brings the texts and the calls of "Insights". Without a connection there is none.
+const PricesCard = lazy(() =>
+  import('./PricesCard').then(
+    (module) => ({ default: module.PricesCard }),
+    (): { readonly default: typeof import('./PricesCard').PricesCard } => ({ default: () => null }),
+  ),
+);
+
 type History =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly failure: InventoryFailure }
@@ -48,7 +56,7 @@ interface StockItemViewProps {
   readonly onGone: () => void;
 }
 
-/** One item: amount, locations, "Sold" and "Made a batch", a form to record a movement, what it is made of, its reorder settings and its history, newest first, with the way to its stock over time. */
+/** One item: amount, locations, "Sold" and "Made a batch", a form to record a movement, what it is made of, its last prices, its reorder settings and its history, newest first, with the way to its stock over time. */
 export function StockItemView({ item, items, api, loadPeople, onBack, onChange, onItems, onStockChange, onGone }: StockItemViewProps) {
   const texts = useTexts();
   const { t } = texts;
@@ -161,6 +169,9 @@ export function StockItemView({ item, items, api, loadPeople, onBack, onChange, 
           />
         </CardContent>
       </Card>
+      <Suspense fallback={null}>
+        <PricesCard key={item.id} api={api} item={item} onChange={onChange} onNotice={setNotice} />
+      </Suspense>
       <Card variant="outlined">
         <CardContent>
           <ReorderSettingsForm

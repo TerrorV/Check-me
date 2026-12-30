@@ -931,6 +931,341 @@
         }
       }
     },
+    "/api/expiring": {
+      "get": {
+        "tags": [
+          "Expiring"
+        ],
+        "operationId": "GetExpiring",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "maximum": 3650,
+              "minimum": 0,
+              "type": "integer",
+              "format": "int32",
+              "default": 7
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExpiringStock"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExpiringStock"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExpiringStock"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forecast": {
+      "get": {
+        "tags": [
+          "Forecast"
+        ],
+        "operationId": "GetForecast",
+        "parameters": [
+          {
+            "name": "timeZone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forecast"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forecast"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forecast"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forecast/{key}/snooze": {
+      "put": {
+        "tags": [
+          "Forecast"
+        ],
+        "operationId": "SnoozeForecast",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastSnoozeRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastSnoozeRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastSnoozeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forecast/{key}/off": {
+      "put": {
+        "tags": [
+          "Forecast"
+        ],
+        "operationId": "SwitchOffForecast",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forecast/ask": {
+      "post": {
+        "tags": [
+          "Forecast"
+        ],
+        "operationId": "AnswerForecastQuestion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastAnswerRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastAnswerRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastAnswerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -1084,6 +1419,86 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Trends"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/insights/spending": {
+      "get": {
+        "tags": [
+          "Insights"
+        ],
+        "operationId": "GetSpending",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "by",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/PeriodLength"
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spending"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spending"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spending"
                 }
               }
             }
@@ -2895,6 +3310,154 @@
         }
       }
     },
+    "/api/Items/{id}/discard": {
+      "post": {
+        "tags": [
+          "Items"
+        ],
+        "operationId": "DiscardItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockMovement"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockMovement"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockMovement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementConflictProblem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementConflictProblem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementConflictProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitNotAllowedProblem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitNotAllowedProblem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitNotAllowedProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/Items/{id}/history": {
       "get": {
         "tags": [
@@ -2983,6 +3546,187 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Items/{id}/prices": {
+      "get": {
+        "tags": [
+          "Items"
+        ],
+        "operationId": "GetItemPrices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPrices"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPrices"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPrices"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Items/{id}/price": {
+      "put": {
+        "tags": [
+          "Items"
+        ],
+        "operationId": "SetItemPrice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetItemPriceRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetItemPriceRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetItemPriceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPrices"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPrices"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPrices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitNotAllowedProblem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitNotAllowedProblem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitNotAllowedProblem"
                 }
               }
             }
@@ -4309,6 +5053,87 @@
         }
       }
     },
+    "/api/recipes/{id}/cost": {
+      "get": {
+        "tags": [
+          "Recipes"
+        ],
+        "operationId": "GetRecipeCost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeCost"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeCost"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeCost"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeConflictProblem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeConflictProblem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeConflictProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/recipes/{id}/propose": {
       "post": {
         "tags": [
@@ -4481,6 +5306,14 @@
                   },
                   "language": {
                     "type": "string"
+                  },
+                  "picture": {
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
                   }
                 }
               },
@@ -4495,6 +5328,9 @@
                   "style": "form"
                 },
                 "language": {
+                  "style": "form"
+                },
+                "picture": {
                   "style": "form"
                 }
               }
@@ -6418,6 +7254,11 @@
             "minLength": 1,
             "type": "string"
           },
+          "expiresAt": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "locationIds": {
             "type": "array",
             "items": {
@@ -6585,6 +7426,9 @@
             },
             "nullable": true
           },
+          "cost": {
+            "$ref": "#/components/schemas/BatchCost"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -6645,6 +7489,32 @@
         },
         "additionalProperties": { }
       },
+      "BatchCost": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "perPiece": {
+            "type": "number",
+            "format": "decimal",
+            "nullable": true
+          },
+          "priceUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "complete": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "BatchLine": {
         "type": "object",
         "properties": {
@@ -6663,6 +7533,14 @@
           "unit": {
             "type": "string",
             "nullable": true
+          },
+          "cost": {
+            "type": "number",
+            "format": "decimal",
+            "nullable": true
+          },
+          "costComplete": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -6690,6 +7568,9 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "recognitionPictures": {
+            "type": "boolean"
           },
           "recognitionAllowance": {
             "$ref": "#/components/schemas/RecognitionAllowance"
@@ -7003,6 +7884,120 @@
         },
         "additionalProperties": false
       },
+      "CurrencySpending": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "decimal"
+            },
+            "nullable": true
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true
+          },
+          "shops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShopSpending"
+            },
+            "nullable": true
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupSpending"
+            },
+            "nullable": true
+          },
+          "unsorted": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "decimal"
+            },
+            "nullable": true
+          },
+          "other": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "decimal"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DiscardRequest": {
+        "required": [
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExpiringStock": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemName": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "isPast": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Location"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "FoodGroup": {
         "enum": [
           "vegetables",
@@ -7051,6 +8046,93 @@
             "items": {
               "$ref": "#/components/schemas/FoodGroupBody"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Forecast": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemForecast"
+            },
+            "nullable": true
+          },
+          "ask": {
+            "$ref": "#/components/schemas/ForecastQuestion"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ForecastAnswerRequest": {
+        "required": [
+          "answer",
+          "itemId"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/StockAnswer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ForecastKind": {
+        "enum": [
+          "use",
+          "purchases",
+          "none"
+        ],
+        "type": "string"
+      },
+      "ForecastQuestion": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastRecorded": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ForecastSnoozeRequest": {
+        "type": "object",
+        "properties": {
+          "until": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "GroupSpending": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/FoodGroup"
+          },
+          "paid": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "decimal"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -7282,6 +8364,16 @@
             ],
             "nullable": true
           },
+          "sellingPrice": {
+            "type": "number",
+            "format": "decimal",
+            "nullable": true
+          },
+          "priceUnit": {
+            "type": "string",
+            "nullable": true,
+            "readOnly": true
+          },
           "allowedUnits": {
             "type": "array",
             "items": {
@@ -7313,6 +8405,14 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "portions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemPortion"
+            },
+            "nullable": true,
+            "readOnly": true
           },
           "locations": {
             "type": "array",
@@ -7347,6 +8447,60 @@
         },
         "additionalProperties": false
       },
+      "ItemForecast": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ForecastKind"
+          },
+          "runsOutOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "earliest": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "latest": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "isOut": {
+            "type": "boolean"
+          },
+          "use": {
+            "$ref": "#/components/schemas/UseBasis"
+          },
+          "purchases": {
+            "$ref": "#/components/schemas/PurchasesBasis"
+          },
+          "snoozedUntil": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "off": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "ItemHistory": {
         "type": "object",
         "properties": {
@@ -7371,6 +8525,116 @@
           "averageUsePerWeek": {
             "type": "number",
             "format": "decimal",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ItemPortion": {
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "amount": {
+            "type": "number",
+            "format": "decimal"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ItemPrice": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/PriceSource"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "shop": {
+            "type": "string",
+            "nullable": true
+          },
+          "receiptId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "lineId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "paid": {
+            "type": "number",
+            "format": "decimal",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "number",
+            "format": "decimal",
+            "nullable": true
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitPrice": {
+            "type": "number",
+            "format": "decimal",
+            "nullable": true
+          },
+          "priceUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "problem": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PriceProblem"
+              }
+            ],
+            "nullable": true
+          },
+          "savedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "memberId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ItemPrices": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "current": {
+            "$ref": "#/components/schemas/ItemPrice"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemPrice"
+            },
             "nullable": true
           }
         },
@@ -7567,6 +8831,31 @@
         },
         "additionalProperties": false
       },
+      "MissingPrice": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemName": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "$ref": "#/components/schemas/PriceProblem"
+          },
+          "forItemId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "purchase": {
+            "$ref": "#/components/schemas/ItemPrice"
+          }
+        },
+        "additionalProperties": false
+      },
       "MissingStock": {
         "type": "object",
         "properties": {
@@ -7663,10 +8952,115 @@
         },
         "additionalProperties": false
       },
+      "PackMatch": {
+        "enum": [
+          "same",
+          "other"
+        ],
+        "type": "string"
+      },
       "PeriodLength": {
         "enum": [
           "week",
           "month"
+        ],
+        "type": "string"
+      },
+      "PriceChange": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "priceUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "changePercent": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "now": {
+            "$ref": "#/components/schemas/PricePaid"
+          },
+          "before": {
+            "$ref": "#/components/schemas/PricePaid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PriceChanges": {
+        "type": "object",
+        "properties": {
+          "up": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceChange"
+            },
+            "nullable": true
+          },
+          "down": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceChange"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PricePaid": {
+        "type": "object",
+        "properties": {
+          "receiptId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lineId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "shop": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitPrice": {
+            "type": "number",
+            "format": "decimal"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PriceProblem": {
+        "enum": [
+          "noPrice",
+          "otherCurrency",
+          "noQuantity",
+          "noUnit",
+          "unitNotAllowed",
+          "recipeUnitNotAllowed",
+          "recipeEmpty",
+          "tooLarge"
+        ],
+        "type": "string"
+      },
+      "PriceSource": {
+        "enum": [
+          "receipt",
+          "entered"
         ],
         "type": "string"
       },
@@ -7755,6 +9149,68 @@
         },
         "additionalProperties": { }
       },
+      "ProductResult": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "decimal"
+            },
+            "nullable": true
+          },
+          "turnover": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "decimal"
+            },
+            "nullable": true
+          },
+          "cost": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "decimal"
+            },
+            "nullable": true
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "decimal"
+            },
+            "nullable": true
+          },
+          "unknown": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "decimal"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "ProductTrend": {
         "type": "object",
         "properties": {
@@ -7795,6 +9251,24 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PurchasesBasis": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "last": {
+            "type": "string",
+            "format": "date"
+          },
+          "days": {
+            "type": "number",
+            "format": "decimal"
           }
         },
         "additionalProperties": false
@@ -8123,6 +9597,11 @@
           },
           "product": {
             "$ref": "#/components/schemas/RecipeProduct"
+          },
+          "otherCost": {
+            "type": "number",
+            "format": "decimal",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -8151,6 +9630,11 @@
           },
           "product": {
             "$ref": "#/components/schemas/RecipeProductBody"
+          },
+          "otherCost": {
+            "type": "number",
+            "format": "decimal",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -8194,6 +9678,107 @@
           }
         },
         "additionalProperties": { }
+      },
+      "RecipeCost": {
+        "type": "object",
+        "properties": {
+          "recipeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecipeCostLine"
+            },
+            "nullable": true
+          },
+          "material": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "other": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "total": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "perPiece": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "priceUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingPrice"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecipeCostLine": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemName": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "cost": {
+            "type": "number",
+            "format": "decimal",
+            "nullable": true
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "price": {
+            "$ref": "#/components/schemas/ItemPrice"
+          },
+          "madeByRecipeId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
       },
       "RecipeLine": {
         "type": "object",
@@ -8315,6 +9900,14 @@
           "y2": {
             "type": "number",
             "format": "double"
+          },
+          "pack": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PackMatch"
+              }
+            ],
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -8929,6 +10522,11 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -9157,6 +10755,20 @@
         },
         "additionalProperties": { }
       },
+      "SaleCost": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "number",
+            "format": "decimal"
+          }
+        },
+        "additionalProperties": false
+      },
       "SaleItem": {
         "type": "object",
         "properties": {
@@ -9184,6 +10796,12 @@
             "type": "integer",
             "format": "int64",
             "nullable": true
+          },
+          "price": {
+            "$ref": "#/components/schemas/SalePrice"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/SaleCost"
           },
           "lines": {
             "type": "array",
@@ -9229,6 +10847,28 @@
         },
         "additionalProperties": false
       },
+      "SalePrice": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "price": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "priceUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "number",
+            "format": "decimal"
+          }
+        },
+        "additionalProperties": false
+      },
       "SetItemBarcodeRequest": {
         "type": "object",
         "properties": {
@@ -9243,6 +10883,110 @@
           }
         },
         "additionalProperties": false
+      },
+      "SetItemPriceRequest": {
+        "required": [
+          "date",
+          "paid",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "paid": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShopSpending": {
+        "type": "object",
+        "properties": {
+          "shop": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "decimal"
+            },
+            "nullable": true
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Spending": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/PeriodLength"
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpendingPeriod"
+            },
+            "nullable": true
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencySpending"
+            },
+            "nullable": true
+          },
+          "priceChanges": {
+            "$ref": "#/components/schemas/PriceChanges"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductResult"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SpendingPeriod": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StockAnswer": {
+        "enum": [
+          "enough",
+          "little",
+          "none"
+        ],
+        "type": "string"
       },
       "StockMovement": {
         "type": "object",
@@ -9294,6 +11038,14 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "waste": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -9422,6 +11174,28 @@
         },
         "additionalProperties": false
       },
+      "UseBasis": {
+        "type": "object",
+        "properties": {
+          "weeks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "averagePerWeek": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "spreadPerWeek": {
+            "type": "number",
+            "format": "decimal"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "ValidationProblemDetails": {
         "type": "object",
         "properties": {
@@ -9489,6 +11263,12 @@
     },
     {
       "name": "Consumption"
+    },
+    {
+      "name": "Expiring"
+    },
+    {
+      "name": "Forecast"
     },
     {
       "name": "Health"

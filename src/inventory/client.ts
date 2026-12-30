@@ -2,8 +2,9 @@
 // with accounts to the gateway, which adds the key and says who is calling (D21, accounts-v1.md "Forwarded calls").
 // Types come from src/inventory/schema.ts, generated from api/inventory-swagger.json (a copy of
 // InventoryService.Client/swagger.json in the InventoryService repo) by `npm run gen:inventory-api`.
-import createClient from 'openapi-fetch';
+import createClient, { type Client } from 'openapi-fetch';
 import { units, type Unit } from '../store/types';
+import type { InsightsApi } from './insightsClient';
 import type { components, paths } from './schema';
 import type { InventorySettings } from './settings';
 
@@ -281,6 +282,8 @@ export interface ReceiptLineRequest {
   readonly unit?: Unit;
   /** For all of it. */
   readonly paid?: number;
+  /** The item it is known to be; without one it gets that of the entry. */
+  readonly itemId?: number;
   /** The entry of a list that it ticked off. */
   readonly listId?: string;
   readonly sourceItemId?: string;
@@ -469,10 +472,6 @@ export interface Basket {
 
 /** The length of a period of trends: Monday to Sunday, or a calendar month. */
 export type PeriodLength = Schemas['PeriodLength'];
-/** What came in and went out over time, as InventoryService sends it (INV-107, INV-108); trends.ts, which loads with the page, reads it. */
-export type SentTrends = Schemas['Trends'];
-/** One item's stock over time, as InventoryService sends it. */
-export type SentHistory = Schemas['ItemHistory'];
 
 /** A call that did not succeed. `status` 0 means no response (offline, wrong address, CORS). */
 export interface InventoryFailure {
@@ -602,10 +601,7 @@ export interface InventoryApi {
   /** Puts the item on the shopping list: answers `pushed`, or `queued` when the list could not take it yet. Accepting again adds nothing. */
   acceptReorderSuggestion(suggestionId: number): Promise<InventoryResult<ReorderSuggestion>>;
   dismissReorderSuggestion(suggestionId: number): Promise<InventoryResult<ReorderSuggestion>>;
-  /**
-   * Sets the item's reorder threshold and mode. InventoryService only replaces a whole item, so this reads the item
-   * and writes it back at once with just these two fields changed.
-   */
+  /** Sets the item's reorder threshold and mode, and changes nothing else of it. */
   updateReorderSettings(itemId: number, settings: ReorderSettings): Promise<InventoryResult<StockItem>>;
   /**
    * Whether the household has "Our basket" switched on; only then do names of products go to photo recognition, to be
@@ -617,10 +613,8 @@ export interface InventoryApi {
   getBasket(weeks: number): Promise<InventoryResult<Basket>>;
   /** What a member says about a product counts before anything else, for earlier purchases too. */
   setFoodGroup(name: string, group: FoodGroup): Promise<InventoryResult<void>>;
-  /** The weeks or months from the one that the day `from` (YYYY-MM-DD) is in up to now, in the device's time zone; none before the first record. */
-  getTrends(by: PeriodLength, from: string): Promise<InventoryResult<SentTrends>>;
-  /** From the item's first movement to now. */
-  getItemHistory(itemId: number, by: PeriodLength): Promise<InventoryResult<SentHistory>>;
+  /** The calls that only "Insights" and the prices of an item need. `create` is `createInsightsApi`: the start does not carry it. */
+  insights(create: (calls: InventoryCalls) => InsightsApi): InsightsApi;
   /** Succeeds when this InventoryService keeps receipts; one from before INV-110 answers 404. */
   findReceipts(): Promise<InventoryResult<void>>;
   getReceipt(receiptId: number): Promise<InventoryResult<SavedReceipt>>;
@@ -857,7 +851,7 @@ function toRecorded(record: Schemas['Sale'] | Schemas['Batch']): Recorded {
   };
 }
 
-function toUsed({ itemId, quantity, unit }: Schemas['BatchLine']): ConsumptionLine {
+function toUsed({ itemId, quantity, unit }: Pick<Schemas['BatchLine'], 'itemId' | 'quantity' | 'unit'>): ConsumptionLine {
   return { itemId: itemId ?? 0, quantity: quantity ?? 0, unit: unit ?? '' };
 }
 
@@ -1002,10 +996,18 @@ function callsFor(ofHousehold: boolean) {
   };
 }
 
-const asSent = <T>(answer: T): T => answer;
+/** What the calls are made with. */
+export interface InventoryCalls extends ReturnType<typeof callsFor> {
+  readonly client: Client<paths>;
+  /**
+   * InventoryService only replaces a whole item (a changed amount even becomes a correction), so this reads the item and
+   * writes back at once exactly what was read, with this change.
+   */
+  readonly changeItem: (itemId: number, change: (item: Schemas['Item']) => Partial<Schemas['Item']>) => Promise<InventoryResult<StockItem>>;
+}
 
 /** Reads something by weeks or months in the time zone of the device. */
-async function inOwnZone<T>(read: (zone: { readonly timeZone?: string }) => Promise<InventoryResult<T>>): Promise<InventoryResult<T>> {
+export async function inOwnZone<T>(read: (zone: { readonly timeZone?: string }) => Promise<InventoryResult<T>>): Promise<InventoryResult<T>> {
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions() as { readonly timeZone?: string };
   const result = await read(timeZone === undefined ? {} : { timeZone });
   // A browser can name a zone that the server does not know, such as Etc/Unknown. Days in UTC are close enough then.
@@ -1026,7 +1028,8 @@ export function createInventoryApi(
   fetchImpl: (input: Request) => Promise<Response> = (input) => fetch(input),
 ): InventoryApi {
   const ofHousehold = 'householdId' in connection;
-  const { call, callEmpty } = callsFor(ofHousehold);
+  const calls = callsFor(ofHousehold);
+  const { call, callEmpty } = calls;
   const client = createClient<paths>(
     ofHousehold
       ? {
@@ -1036,6 +1039,18 @@ export function createInventoryApi(
         }
       : { baseUrl: normalizeBaseUrl(connection.baseUrl), headers: { 'X-Api-Key': connection.apiKey }, fetch: fetchImpl },
   );
+  const changeItem: InventoryCalls['changeItem'] = async (itemId, change) => {
+    const current = await call(
+      () => client.GET('/api/Items/{id}', { params: { path: { id: itemId } } }),
+      (item) => item,
+    );
+    if (!current.ok) {
+      return current;
+    }
+    const readOnly = ['allowedUnits', 'barcodes', 'madeBy', 'portions', 'priceUnit'];
+    const item = Object.fromEntries(Object.entries(current.value).filter(([key]) => !readOnly.includes(key))) as Schemas['Item'];
+    return call(() => client.PUT('/api/Items/{id}', { params: { path: { id: itemId } }, body: { ...item, id: itemId, ...change(item) } }), toStockItem);
+  };
   return {
     getPendingIntake: () =>
       call(
@@ -1241,27 +1256,7 @@ export function createInventoryApi(
         () => client.POST('/api/reorder/suggestions/{id}/dismiss', { params: { path: { id: suggestionId } } }),
         toSuggestion,
       ),
-    updateReorderSettings: async (itemId, settings) => {
-      // PUT replaces the whole item (a changed amount even becomes a correction), so send back exactly what was just
-      // read; only the reorder fields differ. allowedUnits, barcodes and madeBy are read-only.
-      const current = await call(
-        () => client.GET('/api/Items/{id}', { params: { path: { id: itemId } } }),
-        (item) => item,
-      );
-      if (!current.ok) {
-        return current;
-      }
-      const readOnly = ['allowedUnits', 'barcodes', 'madeBy'];
-      const item = Object.fromEntries(Object.entries(current.value).filter(([key]) => !readOnly.includes(key))) as Schemas['Item'];
-      return call(
-        () =>
-          client.PUT('/api/Items/{id}', {
-            params: { path: { id: itemId } },
-            body: { ...item, id: itemId, reorderThreshold: settings.threshold, reorderMode: settings.mode },
-          }),
-        toStockItem,
-      );
-    },
+    updateReorderSettings: (itemId, { threshold, mode }) => changeItem(itemId, () => ({ reorderThreshold: threshold, reorderMode: mode })),
     getBasketEnabled: () =>
       call(
         () => client.GET('/api/insights/settings'),
@@ -1270,9 +1265,7 @@ export function createInventoryApi(
     setBasketEnabled: (enabled) => callEmpty(() => client.PUT('/api/insights/settings', { body: { enabled } })),
     getBasket: (weeks) => inOwnZone((zone) => call(() => client.GET('/api/insights/basket', { params: { query: { weeks, ...zone } } }), toBasket)),
     setFoodGroup: (name, group) => callEmpty(() => client.PUT('/api/insights/groups', { body: { groups: [{ name, group }] } })),
-    getTrends: (by, from) => inOwnZone((zone) => call(() => client.GET('/api/insights/trends', { params: { query: { by, from, ...zone } } }), asSent)),
-    getItemHistory: (id, by) =>
-      inOwnZone((zone) => call(() => client.GET('/api/Items/{id}/history', { params: { path: { id }, query: { by, ...zone } } }), asSent)),
+    insights: (create) => create({ ...calls, client, changeItem }),
     findReceipts: () => call(() => client.GET('/api/receipts', { params: { query: { pageSize: 1 } } }), () => undefined),
     getReceipt: (id) => call(() => client.GET('/api/receipts/{id}', { params: { path: { id } } }), toSavedReceipt),
     createReceipt: ({ lines, ...receipt }, idempotencyKey) =>

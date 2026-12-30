@@ -148,6 +148,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/expiring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetExpiring"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetForecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forecast/{key}/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SnoozeForecast"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forecast/{key}/off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SwitchOffForecast"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forecast/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AnswerForecastQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -188,6 +268,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetTrends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/spending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSpending"];
         put?: never;
         post?: never;
         delete?: never;
@@ -405,6 +501,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Items/{id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DiscardItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Items/{id}/history": {
         parameters: {
             query?: never;
@@ -414,6 +526,38 @@ export interface paths {
         };
         get: operations["GetItemHistory"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Items/{id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetItemPrices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Items/{id}/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SetItemPrice"];
         post?: never;
         delete?: never;
         options?: never;
@@ -576,6 +720,22 @@ export interface paths {
         put: operations["ReplaceRecipe"];
         post?: never;
         delete: operations["DeleteRecipe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{id}/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetRecipeCost"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -816,6 +976,8 @@ export interface components {
             /** Format: decimal */
             quantity: number;
             unit: string;
+            /** Format: date */
+            expiresAt?: string | null;
             locationIds: number[];
         };
         BarcodeConflictProblem: {
@@ -867,6 +1029,7 @@ export interface components {
             note?: string | null;
             actualAmounts?: boolean;
             lines?: components["schemas"]["BatchLine"][] | null;
+            cost?: components["schemas"]["BatchCost"];
             /** Format: date-time */
             createdAt?: string;
             /** Format: uuid */
@@ -888,6 +1051,15 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        BatchCost: {
+            currency?: string | null;
+            /** Format: decimal */
+            total?: number;
+            /** Format: decimal */
+            perPiece?: number | null;
+            priceUnit?: string | null;
+            complete?: boolean;
+        };
         BatchLine: {
             /** Format: int64 */
             id?: number;
@@ -896,6 +1068,9 @@ export interface components {
             /** Format: decimal */
             quantity?: number;
             unit?: string | null;
+            /** Format: decimal */
+            cost?: number | null;
+            costComplete?: boolean;
         };
         /** @enum {string} */
         CandidateAnswer: "yes" | "no" | "unsure";
@@ -903,6 +1078,7 @@ export interface components {
             productLookup?: boolean;
             recognition?: boolean;
             recognitionModes?: string[] | null;
+            recognitionPictures?: boolean;
             recognitionAllowance?: components["schemas"]["RecognitionAllowance"];
         };
         ConsumptionConfirmationResponse: {
@@ -999,6 +1175,34 @@ export interface components {
             note?: string | null;
             recordShort?: boolean | null;
         };
+        CurrencySpending: {
+            currency?: string | null;
+            total?: number[] | null;
+            receipts?: number[] | null;
+            shops?: components["schemas"]["ShopSpending"][] | null;
+            groups?: components["schemas"]["GroupSpending"][] | null;
+            unsorted?: number[] | null;
+            other?: number[] | null;
+        };
+        DiscardRequest: {
+            /** Format: decimal */
+            quantity: number;
+            unit?: string | null;
+            /** Format: date */
+            expiresAt?: string | null;
+        };
+        ExpiringStock: {
+            /** Format: int64 */
+            itemId?: number;
+            itemName?: string | null;
+            /** Format: date */
+            expiresAt?: string;
+            isPast?: boolean;
+            /** Format: decimal */
+            amount?: number;
+            unit?: string | null;
+            locations?: components["schemas"]["Location"][] | null;
+        };
         /** @enum {string} */
         FoodGroup: "vegetables" | "fruit" | "wholegrain" | "grains" | "legumesNuts" | "fish" | "meat" | "eggsDairy" | "sweets" | "fats" | "drinks" | "otherFood" | "notFood";
         FoodGroupBody: {
@@ -1007,6 +1211,32 @@ export interface components {
         };
         FoodGroupsRequest: {
             groups: components["schemas"]["FoodGroupBody"][];
+        };
+        Forecast: {
+            items?: components["schemas"]["ItemForecast"][] | null;
+            ask?: components["schemas"]["ForecastQuestion"];
+        };
+        ForecastAnswerRequest: {
+            /** Format: int64 */
+            itemId: number;
+            answer: components["schemas"]["StockAnswer"];
+        };
+        /** @enum {string} */
+        ForecastKind: "use" | "purchases" | "none";
+        ForecastQuestion: {
+            /** Format: int64 */
+            itemId?: number;
+            name?: string | null;
+            /** Format: date */
+            lastRecorded?: string;
+        };
+        ForecastSnoozeRequest: {
+            /** Format: date */
+            until?: string | null;
+        };
+        GroupSpending: {
+            group?: components["schemas"]["FoodGroup"];
+            paid?: number[] | null;
         };
         Health: {
             status: string | null;
@@ -1077,6 +1307,9 @@ export interface components {
             /** Format: decimal */
             reorderThreshold?: number | null;
             reorderMode?: components["schemas"]["ReorderMode"] | null;
+            /** Format: decimal */
+            sellingPrice?: number | null;
+            readonly priceUnit?: string | null;
             readonly allowedUnits?: string[] | null;
             readonly barcodes?: components["schemas"]["ItemBarcode"][] | null;
             madeBy?: components["schemas"]["ItemRecipe"];
@@ -1086,6 +1319,7 @@ export interface components {
             updatedAt?: string;
             /** Format: date-time */
             expiresAt?: string | null;
+            readonly portions?: components["schemas"]["ItemPortion"][] | null;
             locations?: components["schemas"]["Location"][] | null;
             /** Format: int64 */
             id?: number;
@@ -1096,6 +1330,25 @@ export interface components {
             packQuantity?: number | null;
             packUnit?: string | null;
         };
+        ItemForecast: {
+            key?: string | null;
+            /** Format: int64 */
+            itemId?: number | null;
+            name?: string | null;
+            kind?: components["schemas"]["ForecastKind"];
+            /** Format: date */
+            runsOutOn?: string | null;
+            /** Format: date */
+            earliest?: string | null;
+            /** Format: date */
+            latest?: string | null;
+            isOut?: boolean;
+            use?: components["schemas"]["UseBasis"];
+            purchases?: components["schemas"]["PurchasesBasis"];
+            /** Format: date */
+            snoozedUntil?: string | null;
+            off?: boolean;
+        };
         ItemHistory: {
             /** Format: int64 */
             itemId?: number;
@@ -1104,6 +1357,43 @@ export interface components {
             periods?: components["schemas"]["StockPeriod"][] | null;
             /** Format: decimal */
             averageUsePerWeek?: number | null;
+        };
+        ItemPortion: {
+            /** Format: date */
+            expiresAt?: string | null;
+            /** Format: decimal */
+            amount?: number;
+        };
+        ItemPrice: {
+            source?: components["schemas"]["PriceSource"];
+            /** Format: date */
+            day?: string;
+            shop?: string | null;
+            /** Format: int64 */
+            receiptId?: number | null;
+            /** Format: int64 */
+            lineId?: number | null;
+            name?: string | null;
+            /** Format: decimal */
+            paid?: number | null;
+            currency?: string | null;
+            /** Format: decimal */
+            quantity?: number | null;
+            unit?: string | null;
+            /** Format: decimal */
+            unitPrice?: number | null;
+            priceUnit?: string | null;
+            problem?: components["schemas"]["PriceProblem"] | null;
+            /** Format: date-time */
+            savedAt?: string;
+            /** Format: uuid */
+            memberId?: string | null;
+        };
+        ItemPrices: {
+            /** Format: int64 */
+            itemId?: number;
+            current?: components["schemas"]["ItemPrice"];
+            prices?: components["schemas"]["ItemPrice"][] | null;
         };
         ItemRecipe: {
             /** Format: int64 */
@@ -1158,6 +1448,15 @@ export interface components {
         MatchAnswersRequest: {
             answers: components["schemas"]["MatchAnswerEntry"][];
         };
+        MissingPrice: {
+            /** Format: int64 */
+            itemId?: number;
+            itemName?: string | null;
+            reason?: components["schemas"]["PriceProblem"];
+            /** Format: int64 */
+            forItemId?: number | null;
+            purchase?: components["schemas"]["ItemPrice"];
+        };
         MissingStock: {
             /** Format: int64 */
             itemId?: number;
@@ -1190,7 +1489,39 @@ export interface components {
             typeId?: number | null;
         };
         /** @enum {string} */
+        PackMatch: "same" | "other";
+        /** @enum {string} */
         PeriodLength: "week" | "month";
+        PriceChange: {
+            /** Format: int64 */
+            itemId?: number;
+            name?: string | null;
+            currency?: string | null;
+            priceUnit?: string | null;
+            /** Format: decimal */
+            changePercent?: number;
+            now?: components["schemas"]["PricePaid"];
+            before?: components["schemas"]["PricePaid"];
+        };
+        PriceChanges: {
+            up?: components["schemas"]["PriceChange"][] | null;
+            down?: components["schemas"]["PriceChange"][] | null;
+        };
+        PricePaid: {
+            /** Format: int64 */
+            receiptId?: number;
+            /** Format: int64 */
+            lineId?: number;
+            /** Format: date */
+            day?: string;
+            shop?: string | null;
+            /** Format: decimal */
+            unitPrice?: number;
+        };
+        /** @enum {string} */
+        PriceProblem: "noPrice" | "otherCurrency" | "noQuantity" | "noUnit" | "unitNotAllowed" | "recipeUnitNotAllowed" | "recipeEmpty" | "tooLarge";
+        /** @enum {string} */
+        PriceSource: "receipt" | "entered";
         ProblemDetails: {
             type?: string | null;
             title?: string | null;
@@ -1220,6 +1551,18 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        ProductResult: {
+            /** Format: int64 */
+            itemId?: number;
+            name?: string | null;
+            unit?: string | null;
+            currency?: string | null;
+            quantity?: number[] | null;
+            turnover?: number[] | null;
+            cost?: number[] | null;
+            left?: number[] | null;
+            unknown?: number[] | null;
+        };
         ProductTrend: {
             /** Format: int64 */
             itemId?: number;
@@ -1232,6 +1575,14 @@ export interface components {
         ProposeRecipeRequest: {
             /** Format: int32 */
             servings?: number | null;
+        };
+        PurchasesBasis: {
+            /** Format: int32 */
+            count?: number;
+            /** Format: date */
+            last?: string;
+            /** Format: decimal */
+            days?: number;
         };
         Receipt: {
             /** Format: int64 */
@@ -1349,6 +1700,8 @@ export interface components {
             updatedAt?: string;
             lines?: components["schemas"]["RecipeLine"][] | null;
             product?: components["schemas"]["RecipeProduct"];
+            /** Format: decimal */
+            otherCost?: number | null;
         };
         RecipeBody: {
             name: string;
@@ -1356,6 +1709,8 @@ export interface components {
             servings: number;
             lines: components["schemas"]["ConsumptionLineBody"][];
             product?: components["schemas"]["RecipeProductBody"];
+            /** Format: decimal */
+            otherCost?: number | null;
         };
         RecipeConflictProblem: {
             type?: string | null;
@@ -1370,6 +1725,42 @@ export interface components {
             recipeName?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        RecipeCost: {
+            /** Format: int64 */
+            recipeId?: number;
+            currency?: string | null;
+            /** Format: decimal */
+            quantity?: number;
+            unit?: string | null;
+            lines?: components["schemas"]["RecipeCostLine"][] | null;
+            /** Format: decimal */
+            material?: number;
+            /** Format: decimal */
+            other?: number;
+            /** Format: decimal */
+            total?: number;
+            /** Format: decimal */
+            perPiece?: number;
+            priceUnit?: string | null;
+            complete?: boolean;
+            missing?: components["schemas"]["MissingPrice"][] | null;
+        };
+        RecipeCostLine: {
+            /** Format: int64 */
+            lineId?: number;
+            /** Format: int64 */
+            itemId?: number;
+            itemName?: string | null;
+            /** Format: decimal */
+            quantity?: number;
+            unit?: string | null;
+            /** Format: decimal */
+            cost?: number | null;
+            complete?: boolean;
+            price?: components["schemas"]["ItemPrice"];
+            /** Format: int64 */
+            madeByRecipeId?: number | null;
         };
         RecipeLine: {
             /** Format: int64 */
@@ -1413,6 +1804,7 @@ export interface components {
             x2: number;
             /** Format: double */
             y2: number;
+            pack?: components["schemas"]["PackMatch"] | null;
         };
         RecognitionCallerUsage: {
             caller: string | null;
@@ -1588,6 +1980,8 @@ export interface components {
             unit?: string | null;
             reason: components["schemas"]["MovementReason"];
             note?: string | null;
+            /** Format: date */
+            expiresAt?: string | null;
         };
         ReorderConflictProblem: {
             type?: string | null;
@@ -1665,6 +2059,11 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        SaleCost: {
+            currency?: string | null;
+            /** Format: decimal */
+            total?: number;
+        };
         SaleItem: {
             /** Format: int64 */
             id?: number;
@@ -1676,6 +2075,8 @@ export interface components {
             unit?: string | null;
             /** Format: int64 */
             recipeId?: number | null;
+            price?: components["schemas"]["SalePrice"];
+            cost?: components["schemas"]["SaleCost"];
             lines?: components["schemas"]["SaleLine"][] | null;
         };
         SaleLine: {
@@ -1692,11 +2093,46 @@ export interface components {
             /** Format: decimal */
             missing?: number;
         };
+        SalePrice: {
+            currency?: string | null;
+            /** Format: decimal */
+            price?: number;
+            priceUnit?: string | null;
+            /** Format: decimal */
+            total?: number;
+        };
         SetItemBarcodeRequest: {
             /** Format: decimal */
             packQuantity?: number | null;
             packUnit?: string | null;
         };
+        SetItemPriceRequest: {
+            /** Format: decimal */
+            paid: number;
+            /** Format: decimal */
+            quantity: number;
+            unit?: string | null;
+            /** Format: date */
+            date: string;
+        };
+        ShopSpending: {
+            shop?: string | null;
+            total?: number[] | null;
+            receipts?: number[] | null;
+        };
+        Spending: {
+            by?: components["schemas"]["PeriodLength"];
+            periods?: components["schemas"]["SpendingPeriod"][] | null;
+            currencies?: components["schemas"]["CurrencySpending"][] | null;
+            priceChanges?: components["schemas"]["PriceChanges"];
+            products?: components["schemas"]["ProductResult"][] | null;
+        };
+        SpendingPeriod: {
+            /** Format: date */
+            start?: string;
+        };
+        /** @enum {string} */
+        StockAnswer: "enough" | "little" | "none";
         StockMovement: {
             /** Format: int64 */
             id?: number;
@@ -1717,6 +2153,9 @@ export interface components {
             amountAfter?: number;
             /** Format: uuid */
             memberId?: string | null;
+            /** Format: date */
+            expiresAt?: string | null;
+            waste?: boolean;
         };
         StockPeriod: {
             /** Format: date */
@@ -1755,6 +2194,15 @@ export interface components {
             /** Format: decimal */
             total?: number | null;
             lines?: components["schemas"]["ReceiptLineUpdate"][] | null;
+        };
+        UseBasis: {
+            /** Format: int32 */
+            weeks?: number;
+            /** Format: decimal */
+            averagePerWeek?: number;
+            /** Format: decimal */
+            spreadPerWeek?: number;
+            unit?: string | null;
         };
         ValidationProblemDetails: {
             type?: string | null;
@@ -2296,6 +2744,202 @@ export interface operations {
             };
         };
     };
+    GetExpiring: {
+        parameters: {
+            query?: {
+                days?: number;
+                timeZone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ExpiringStock"][];
+                    "application/json": components["schemas"]["ExpiringStock"][];
+                    "text/json": components["schemas"]["ExpiringStock"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetForecast: {
+        parameters: {
+            query?: {
+                timeZone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Forecast"];
+                    "application/json": components["schemas"]["Forecast"];
+                    "text/json": components["schemas"]["Forecast"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    SnoozeForecast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ForecastSnoozeRequest"];
+                "text/json": components["schemas"]["ForecastSnoozeRequest"];
+                "application/*+json": components["schemas"]["ForecastSnoozeRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SwitchOffForecast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AnswerForecastQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ForecastAnswerRequest"];
+                "text/json": components["schemas"]["ForecastAnswerRequest"];
+                "application/*+json": components["schemas"]["ForecastAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetHealth: {
         parameters: {
             query?: never;
@@ -2377,6 +3021,44 @@ export interface operations {
                     "text/plain": components["schemas"]["Trends"];
                     "application/json": components["schemas"]["Trends"];
                     "text/json": components["schemas"]["Trends"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSpending: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                by?: components["schemas"]["PeriodLength"];
+                timeZone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Spending"];
+                    "application/json": components["schemas"]["Spending"];
+                    "text/json": components["schemas"]["Spending"];
                 };
             };
             /** @description Bad Request */
@@ -3385,6 +4067,82 @@ export interface operations {
             };
         };
     };
+    DiscardItem: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DiscardRequest"];
+                "text/json": components["schemas"]["DiscardRequest"];
+                "application/*+json": components["schemas"]["DiscardRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["StockMovement"];
+                    "application/json": components["schemas"]["StockMovement"];
+                    "text/json": components["schemas"]["StockMovement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["MovementConflictProblem"];
+                    "application/json": components["schemas"]["MovementConflictProblem"];
+                    "text/json": components["schemas"]["MovementConflictProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
     GetItemHistory: {
         parameters: {
             query?: {
@@ -3430,6 +4188,104 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetItemPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ItemPrices"];
+                    "application/json": components["schemas"]["ItemPrices"];
+                    "text/json": components["schemas"]["ItemPrices"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SetItemPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SetItemPriceRequest"];
+                "text/json": components["schemas"]["SetItemPriceRequest"];
+                "application/*+json": components["schemas"]["SetItemPriceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ItemPrices"];
+                    "application/json": components["schemas"]["ItemPrices"];
+                    "text/json": components["schemas"]["ItemPrices"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
         };
@@ -4171,6 +5027,52 @@ export interface operations {
             };
         };
     };
+    GetRecipeCost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["RecipeCost"];
+                    "application/json": components["schemas"]["RecipeCost"];
+                    "text/json": components["schemas"]["RecipeCost"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["RecipeConflictProblem"];
+                    "application/json": components["schemas"]["RecipeConflictProblem"];
+                    "text/json": components["schemas"]["RecipeConflictProblem"];
+                };
+            };
+        };
+    };
     ProposeRecipe: {
         parameters: {
             query?: never;
@@ -4260,6 +5162,7 @@ export interface operations {
                     mode: components["schemas"]["RecognitionMode"];
                     candidates?: string[];
                     language?: string;
+                    picture?: string[];
                 };
             };
         };

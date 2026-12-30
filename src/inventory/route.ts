@@ -21,7 +21,7 @@ export function inventoryHash(page: InventoryPage): string {
 
 /** The inventory page in a location hash, or null when the hash is not an inventory route. */
 export function inventoryPageFromHash(hash: string): InventoryPage | null {
-  const path = hash.replace(/\/+\d*$/, ''); // "Insights" can have the ID of an item behind it
+  const path = hash.replace(/\/+(\d*|spending)$/, ''); // "Insights" can have the ID of an item behind it
   const page = (Object.keys(hashes) as InventoryPage[]).find((x) => hashes[x] === path);
   // Settings of photo recognition; without the feature an unknown hash like any other.
   return page === undefined || (!__FEATURE_RECOGNITION__ && page === 'recognition') ? null : page;

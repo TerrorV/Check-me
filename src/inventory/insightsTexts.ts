@@ -13,17 +13,19 @@ const files: Readonly<Record<Language, () => Promise<{ readonly texts: Catalogue
   es: () => import('../i18n/insights/es'),
 };
 
-const loaded = new Map<Language, Catalogue>();
 /** Also those that failed, as with `lazy`: asking again on every render would never end without a connection. */
 const loads = new Map<Language, Promise<Catalogue>>();
 
 export function loadInsightsTexts(language: Language): Promise<Catalogue> {
-  const load =
-    loads.get(language) ??
-    files[language]().then(({ texts }) => {
-      loaded.set(language, texts);
-      return texts;
-    });
+  const known = loads.get(language);
+  if (known !== undefined) {
+    return known;
+  }
+  const load = files[language]().then(({ texts }) => {
+    // How React marks a promise whose value it has: then `use` gives it at once, instead of waiting once more.
+    Object.assign(load, { status: 'fulfilled', value: texts });
+    return texts;
+  });
   loads.set(language, load);
   return load;
 }
@@ -33,6 +35,7 @@ export type TranslateInsights = TranslateFrom<typeof english>;
 /** `t` for the texts of "Insights" in the active language. Needs a Suspense around it: they may still be loading. */
 export function useInsightsTexts(): TranslateInsights {
   const { language, formatNumber } = useTexts();
-  const catalogue = loaded.get(language) ?? use(loadInsightsTexts(language));
+  // Always `use`: React renders again when the texts are there, and must find the same hooks then.
+  const catalogue = use(loadInsightsTexts(language));
   return useMemo(() => createTranslate<typeof english>(language, catalogue, formatNumber), [language, catalogue, formatNumber]);
 }

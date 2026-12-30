@@ -1,6 +1,7 @@
 // The trends of InventoryService (INV-107, INV-108) for the component tests: weeks or months up to the current one, of which an
 // answer has those from the day asked for on.
-import type { PeriodLength, SentHistory, SentTrends } from '../inventory/client';
+import type { PeriodLength } from '../inventory/client';
+import type { SentHistory, SentTrends } from '../inventory/insightsClient';
 
 type Lines<Kind extends string> = readonly ({ readonly itemId: number; readonly name: string; readonly unit: string } & Readonly<Partial<Record<Kind, readonly number[]>>>)[];
 
