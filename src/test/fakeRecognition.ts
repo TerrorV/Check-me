@@ -36,6 +36,8 @@ export class FakeRecognitionService {
   allowance: RecognitionAllowance = { plan: 'free', limit: { photos: 10, left: 10 } };
   /** The kinds of photos that are included. */
   includedModes: readonly RecognitionMode[] = [...recognitionModes, 'auto'];
+  /** Pictures of what is looked for on a shelf can go along. */
+  takesPictures = false;
   /** The included photos of the whole installation are used up. */
   isTotalReached = false;
   /** What the next tests answer. */
@@ -65,8 +67,8 @@ export class FakeRecognitionService {
   }
 
   /** What `GET /api/capabilities` reports. */
-  get capabilities(): Pick<Capabilities, 'recognition' | 'modes' | 'allowance'> {
-    return { recognition: this.isReady, modes: this.isReady ? this.usableModes : [], allowance: this.settings.usesKey === 'included' ? this.allowance : null };
+  get capabilities(): Pick<Capabilities, 'recognition' | 'modes' | 'pictures' | 'allowance'> {
+    return { recognition: this.isReady, modes: this.isReady ? this.usableModes : [], pictures: this.takesPictures, allowance: this.settings.usesKey === 'included' ? this.allowance : null };
   }
 
   /** Why a photo is not even looked at. */

@@ -124,6 +124,7 @@ describe('InventoryService client', () => {
     expect(sent.get('mode')).toBe('receipt');
     expect(sent.getAll('candidates')).toEqual(['milk', 'rye bread']);
     expect(sent.getAll('language')).toEqual(['bg']);
+    expect(sent.has('picture')).toBe(false);
     expect((sent.get('image') as File).type).toBe('image/jpeg');
     expect(result).toEqual({
       ok: true,
@@ -202,12 +203,34 @@ describe('InventoryService client', () => {
     [{ plan: 'unlimited', unlimited: true }, { plan: 'unlimited', limit: null }],
   ])('reads what the plan of a household includes (%#)', async (recognitionAllowance, allowance) => {
     const { api } = recording(() => json(200, { productLookup: false, recognition: true, recognitionAllowance }));
-    expect(await api.getCapabilities()).toEqual({ ok: true, value: { productLookup: false, recognition: true, modes: [], allowance } });
+    expect(await api.getCapabilities()).toEqual({ ok: true, value: { productLookup: false, recognition: true, modes: [], pictures: false, allowance } });
+  });
+
+  it('reads whether pictures of what is looked for on a shelf can go along', async () => {
+    const { api } = recording(() => json(200, { recognition: true, recognitionModes: ['shelf'], recognitionPictures: true }));
+    expect(await api.getCapabilities()).toMatchObject({ value: { pictures: true } });
   });
 
   it('reads which kinds of photos can be recognised, and passes over one it does not know', async () => {
     const { api } = recording(() => json(200, { productLookup: false, recognition: true, recognitionModes: ['auto', 'shelf', 'fridge', 'receipt'] }));
     expect(await api.getCapabilities()).toMatchObject({ value: { modes: ['receipt', 'shelf', 'auto'] } });
+  });
+
+  it('sends pictures of what is looked for on a shelf, each named by the position of its name, and reads whether it is that pack', async () => {
+    let form: unknown;
+    const post = vi.spyOn(globalThis, 'Request').mockImplementation(function (url: RequestInfo | URL, init?: RequestInit) {
+      form = init?.body;
+      return new RealRequest(url, { method: init?.method, headers: init?.headers });
+    } as never);
+    const box = { x1: 0.1, y1: 0.2, x2: 0.3, y2: 0.4 };
+    const { api } = recording(() => json(200, { items: [], candidates: [{ index: 2, answer: 'yes', boxes: [{ ...box, pack: 'same' }] }] }));
+    const picture = (text: string) => new Blob([text], { type: 'image/jpeg' });
+    const pictures = [{ index: 0, picture: picture('a') }, { index: 2, picture: picture('ccc') }];
+    const result = await api.recognize(picture('photo'), 'shelf', ['a', 'b', 'c'], 'en', undefined, pictures);
+    post.mockRestore();
+    const sent = (form as FormData).getAll('picture') as File[];
+    expect(sent.map(({ name, size, type }) => [name, size, type])).toEqual([['0', 1, 'image/jpeg'], ['2', 3, 'image/jpeg']]);
+    expect(result).toMatchObject({ value: { answers: [{ index: 2, boxes: [{ ...box, pack: 'same' }] }] } });
   });
 
   it('reads where the photo of a shelf shows what was asked for', async () => {

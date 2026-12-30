@@ -54,6 +54,12 @@ describe('preparing a photo', () => {
     expect(revoke).toHaveBeenCalledWith('blob:photo');
   });
 
+  it('answers only a part of the photo on request', async () => {
+    await preparePhoto(file, { maxSide: 1280, qualities: [0.8], maxBytes: 1_000 }, { x1: 0.25, y1: 0.5, x2: 0.75, y2: 1 });
+    expect(encodedAs).toEqual([[1280, 960, 'image/jpeg']]);
+    expect(context.drawImage).toHaveBeenCalledWith(expect.anything(), 1000, 1500, 2000, 1500, 0, 0, 1280, 960);
+  });
+
   it('takes a lower quality until the file is small enough, and the last one in any case', async () => {
     const sizes = new Map([[0.8, 30], [0.6, 20], [0.4, 10]]);
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, _, quality) => {

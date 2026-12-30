@@ -13,13 +13,15 @@ import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import { useTexts } from '../i18n/context';
 import type { InventoryApi } from '../inventory/client';
 import type { PhotoPurpose } from '../photo/modes';
+import { EarlierPicture } from '../pictures/EarlierPicture';
 import { isRefused } from '../pictures/isRefused';
 import { PictureNotice } from '../pictures/PictureNotice';
 import { RefusedPictures } from '../pictures/RefusedPictures';
+import { useEarlierPicture } from '../pictures/useEarlierPicture';
 import { usePictureKeeper } from '../pictures/usePictureKeeper';
 import { ScanToTick } from '../scan/ScanToTick';
 import { useListStore } from '../store/StoreContext';
-import type { Item, ListView } from '../store/types';
+import type { Amount, Item, ListView } from '../store/types';
 import { ShoppingItems } from '../stores/ShoppingItems';
 import type { SyncedStores } from '../stores/SyncedStores';
 import { AddField } from './AddField';
@@ -65,6 +67,15 @@ export function ListScreen({ list, inventory, stores, onPhoto }: ListScreenProps
     change !== null && change.itemId !== editing?.id && change.state !== 'lost' && !(change.state === 'kept' && isRefused(list, change.itemId));
   const isPassing = change?.state === 'kept' || change?.state === 'removed' || change?.state === 'undone';
 
+  /** The last item that was added here, until the user has answered about the picture one of its name had before. */
+  const [addedId, setAddedId] = useState<string | null>(null);
+  const added = list.items.find((item) => item.id === addedId);
+  const earlier = useEarlierPicture(added);
+  const add = async (name: string, amount?: Amount): Promise<void> => {
+    const { status, itemId } = await store.add(name, amount);
+    setAddedId(status === 'applied' ? itemId : null);
+  };
+
   const toggle = (item: Item): void => {
     void store.setState(item.id, item.state === 'done' ? 'outstanding' : 'done');
   };
@@ -96,7 +107,7 @@ export function ListScreen({ list, inventory, stores, onPhoto }: ListScreenProps
 
         <AddField
           doneItems={done}
-          onAdd={(name, amount) => void store.add(name, amount)}
+          onAdd={(name, amount) => void add(name, amount)}
           onPutBack={(item, amount) =>
             // With an amount, an add of the same name puts it back and sets the amount in one op (rule 4).
             void (amount === undefined ? store.setState(item.id, 'outstanding') : store.add(item.name, amount))
@@ -181,6 +192,19 @@ export function ListScreen({ list, inventory, stores, onPhoto }: ListScreenProps
         >
           <Box sx={{ width: '100%' }}>
             <PictureNotice change={change} onClose={pictures.dismiss} sx={{ boxShadow: 6 }} />
+          </Box>
+        </Snackbar>
+      )}
+      {!isToldHere && added !== undefined && earlier !== null && editing === undefined && (
+        <Snackbar key={added.id} open autoHideDuration={10_000} onClose={(_, reason) => reason !== 'clickaway' && setAddedId(null)}>
+          <Box sx={{ width: '100%' }}>
+            <EarlierPicture
+              name={added.name}
+              picture={earlier}
+              onUse={() => void pictures.reuse(added, earlier)}
+              onClose={() => setAddedId(null)}
+              sx={{ boxShadow: 6 }}
+            />
           </Box>
         </Snackbar>
       )}

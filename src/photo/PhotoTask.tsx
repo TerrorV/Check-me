@@ -10,7 +10,7 @@ import type { ReceiptOutbox } from '../receipts/ReceiptOutbox';
 import { listHash } from '../routing/shareLink';
 import { photoTexts, readsBarcodes, type PhotoPurpose } from './modes';
 import { PhotoDialog, type ReceiptPlace } from './PhotoDialog';
-import { canTake, modeFor, recallReady, rememberReady, type Ready } from './readiness';
+import { canTake, recallReady, rememberReady, toReady, type Ready } from './readiness';
 import { FindHousehold, HouseholdStep, SignInStep, UnknownAccount, type MissingHousehold } from './setup/AccountSteps';
 import { ConnectionStep, RecognitionStep } from './setup/RecognitionSteps';
 import { Waiting } from './setup/Step';
@@ -54,8 +54,7 @@ export function PhotoTask({ listId, purpose, isResumed, openId, account, invento
   const me = withAccounts && who.status !== 'ended' ? who.me : null;
   const [recognition, setRecognition] = useState<Ready | null>(() => {
     const api = openId === listId && (!withAccounts || me !== null) ? inventory() : null;
-    const mode = api === null ? null : recallReady(api, listId, purpose);
-    return api === null || mode === null ? null : { api, mode };
+    return api === null ? null : recallReady(api, listId, purpose);
   });
   /** The camera is there without a photo being possible yet. */
   const cameraFirst = readsBarcodes(purpose);
@@ -101,7 +100,7 @@ export function PhotoTask({ listId, purpose, isResumed, openId, account, invento
   const ready = useCallback(
     (api: InventoryApi, capabilities: Capabilities): void => {
       rememberReady(api, listId, capabilities);
-      setRecognition({ api, mode: modeFor(purpose, capabilities) });
+      setRecognition(toReady(api, purpose, capabilities));
     },
     [listId, purpose],
   );

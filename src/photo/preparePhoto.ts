@@ -1,3 +1,5 @@
+import type { PhotoBox } from '../inventory/client';
+
 /** Longest side of the photo that is sent, in pixels: the small print of a receipt stays readable. */
 export const maxPhotoSide = 2048;
 
@@ -22,8 +24,9 @@ export function fitWithin(width: number, height: number, maxSide: number): { wid
 /**
  * Makes a photo ready to send: at most `maxSide` pixels, as a new JPEG drawn from the pixels alone, which also leaves out what the camera
  * wrote into the file, such as the place. Null when this browser cannot read the file as a picture.
+ * @param part Only this part of it, as the photo is shown; without it all of it.
  */
-export async function preparePhoto(file: Blob, { maxSide, qualities, maxBytes }: PreparedSize = forRecognition): Promise<Blob | null> {
+export async function preparePhoto(file: Blob, { maxSide, qualities, maxBytes }: PreparedSize = forRecognition, part?: PhotoBox): Promise<Blob | null> {
   const url = URL.createObjectURL(file);
   const canvas = document.createElement('canvas');
   try {
@@ -34,12 +37,18 @@ export async function preparePhoto(file: Blob, { maxSide, qualities, maxBytes }:
     if (context === null || image.naturalWidth === 0 || image.naturalHeight === 0) {
       return null;
     }
-    const { width, height } = fitWithin(image.naturalWidth, image.naturalHeight, maxSide);
+    const [left, top] = [(part?.x1 ?? 0) * image.naturalWidth, (part?.y1 ?? 0) * image.naturalHeight];
+    const [partWidth, partHeight] = [(part?.x2 ?? 1) * image.naturalWidth - left, (part?.y2 ?? 1) * image.naturalHeight - top];
+    const { width, height } = fitWithin(partWidth, partHeight, maxSide);
     canvas.width = width;
     canvas.height = height;
     context.fillStyle = '#fff'; // JPEG has no transparency
     context.fillRect(0, 0, width, height);
-    context.drawImage(image, 0, 0, width, height);
+    if (part === undefined) {
+      context.drawImage(image, 0, 0, width, height);
+    } else {
+      context.drawImage(image, left, top, partWidth, partHeight, 0, 0, width, height);
+    }
     let smaller: Blob | null = null;
     for (const quality of qualities) {
       smaller = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));

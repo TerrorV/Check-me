@@ -14,6 +14,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
+import AddPhotoAlternateRounded from '@mui/icons-material/AddPhotoAlternateRounded';
 import CheckBoxOutlineBlankRounded from '@mui/icons-material/CheckBoxOutlineBlankRounded';
 import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
@@ -22,6 +23,9 @@ import { useTexts } from '../i18n/context';
 import type { Texts } from '../i18n/messages';
 import { ProblemAlert } from '../inventory/ProblemAlert';
 import { useBackCloses } from '../navigation/useBackCloses';
+import { isRefused } from '../pictures/isRefused';
+import { PictureNotice } from '../pictures/PictureNotice';
+import { usePictureKeeper, type PictureChange } from '../pictures/usePictureKeeper';
 import { formatAmount } from '../screens/amount';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
 import { sameName } from '../store/applyOp';
@@ -30,8 +34,9 @@ import type { Item } from '../store/types';
 import { cameraPaper } from './cameraPaper';
 import { PhotoCamera } from './PhotoCamera';
 import type { Ready } from './readiness';
-import { numberText, toFinds, type MarkedPlace, type ShelfFind } from './shelf';
+import { numberText, toFinds, withMargin, type MarkedPlace, type ShelfFind } from './shelf';
 import { ShelfPhoto } from './ShelfPhoto';
+import { useShelfPictures } from './useShelfPictures';
 import { Busy, PhotoButtons, PhotoFields } from './TakePhoto';
 import { maxCandidates, usePhotoReader } from './usePhotoReader';
 import { usePhotoSource } from './usePhotoSource';
@@ -53,30 +58,41 @@ interface FindRowProps {
   readonly isSelected: boolean;
   readonly onToggle: (item: Item) => void;
   readonly onShow: () => void;
+  /** Keeps what the photo shows of it as its picture; undefined where that is not offered. */
+  readonly onKeep: (() => void) | undefined;
+  readonly isKeeping: boolean;
+  /** What became of its picture, once it was kept here. */
+  readonly change: PictureChange | null;
 }
 
 /** A found item: the box ticks it off on the list, its name shows where it is. */
-function FindRow({ find, item, isSelected, onToggle, onShow }: FindRowProps) {
+function FindRow({ find, item, isSelected, onToggle, onShow, onKeep, isKeeping, change }: FindRowProps) {
   const texts = useTexts();
   const { t } = texts;
   const notesId = useId();
+  const nameId = useId();
   const row = useRef<HTMLLIElement>(null);
   const name = item?.name ?? find.name;
   const amount = item === undefined ? null : formatAmount(item, texts);
   const isDone = item?.state === 'done';
   const notes = [
+    ...(find.pack === 'same' ? [t('recognition.shelf.mark.same')] : []),
+    ...(find.pack === 'other' ? [t('recognition.shelf.onlyOther')] : []),
     ...(find.isSure ? [] : [t('recognition.unsure')]),
     ...(find.seen === null || sameName(find.seen, name) ? [] : [t('recognition.seen', { seen: find.seen })]),
     ...(find.boxes.length > 1 ? [t('recognition.shelf.marks', { count: find.boxes.length })] : []),
     ...(item === undefined ? [t('recognition.notOnList')] : []),
   ];
+  const canKeep = onKeep !== undefined;
+  const news = change?.state;
   useEffect(() => {
-    if (isSelected) {
-      row.current?.scrollIntoView?.({ block: 'nearest' }); // it may have been tapped on the photo
+    // It may have been tapped on the photo, or has got something more below its name.
+    if (isSelected || canKeep || news !== undefined) {
+      row.current?.scrollIntoView?.({ block: 'nearest' });
     }
-  }, [isSelected]);
+  }, [isSelected, canKeep, news]);
   return (
-    <Box ref={row} component="li" sx={{ display: 'flex', alignItems: 'center' }}>
+    <Box ref={row} component="li" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center' }}>
       <IconButton
         role="checkbox"
         aria-checked={isDone}
@@ -94,13 +110,14 @@ function FindRow({ find, item, isSelected, onToggle, onShow }: FindRowProps) {
         aria-describedby={notesId}
         aria-pressed={isSelected}
         onClick={onShow}
-        sx={{ pl: 0.5, pr: 1, gap: 1.5 }}
+        sx={{ pl: 0.5, pr: 1, gap: 1.5, flexBasis: 0, minWidth: 0 }}
       >
         <Box
           component="span"
           sx={{ flexShrink: 0, minWidth: 28, px: 0.5, borderRadius: '6px', backgroundColor: '#000', color: '#fff', border: '1px solid #fff', fontWeight: 700, textAlign: 'center' }}
         >
           {numberText(find)}
+          {find.pack === 'same' && ' ★'}
         </Box>
         <ListItemText
           primary={amount === null ? name : `${name} · ${amount}`}
@@ -114,9 +131,19 @@ function FindRow({ find, item, isSelected, onToggle, onShow }: FindRowProps) {
             </Box>
           }
           sx={{ overflowWrap: 'anywhere' }}
-          slotProps={{ primary: isDone ? { sx: { textDecoration: 'line-through', color: 'text.secondary' } } : undefined }}
+          slotProps={{ primary: { id: nameId, ...(isDone && { sx: { textDecoration: 'line-through', color: 'text.secondary' } }) } }}
         />
       </ListItemButton>
+      {(canKeep || change !== null) && (
+        <Box sx={{ width: '100%', pl: 6, pr: 1, pb: 1 }}>
+          {change !== null && <PictureNotice change={change} />}
+          {canKeep && (
+            <Button size="small" startIcon={<AddPhotoAlternateRounded />} disabled={isKeeping} aria-describedby={nameId} onClick={onKeep} sx={{ textTransform: 'none' }}>
+              {t('recognition.shelf.keep')}
+            </Button>
+          )}
+        </Box>
+      )}
     </Box>
   );
 }
@@ -124,6 +151,8 @@ function FindRow({ find, item, isSelected, onToggle, onShow }: FindRowProps) {
 /** What the last photo shows. */
 interface Shown {
   readonly url: string;
+  /** The same photo as the camera had it, which has more pixels for a picture of a part of it. */
+  readonly original: Blob;
   readonly finds: readonly ShelfFind[];
   readonly asked: readonly Item[];
 }
@@ -148,7 +177,8 @@ export function ShelfDialog({ ready, onOwnKey, onClose }: ShelfDialogProps) {
   const { t } = texts;
   const titleId = useId();
   const isPhone = useMediaQuery(useTheme().breakpoints.down('sm'));
-  const items = useOpenList()?.items ?? [];
+  const list = useOpenList();
+  const items = list?.items ?? [];
   const outstanding = items.filter((item) => item.state === 'outstanding');
   const [isLost] = useState(() => readAwaitedPicture()?.mode === 'shelf');
   const [shown, setShown] = useState<Shown | null>(null);
@@ -165,15 +195,19 @@ export function ShelfDialog({ ready, onOwnKey, onClose }: ShelfDialogProps) {
   }, []);
   useEffect(() => forgetPhoto, [forgetPhoto]);
 
+  const pictures = usePictureKeeper(list?.id ?? '');
+  const picturesOf = useShelfPictures(ready.takesPictures ? outstanding : null);
   const reader = usePhotoReader({
     ready,
     isLost,
     canEnterKey: onOwnKey !== undefined,
-    onRead: ({ photo, recognition, asked }) => {
+    picturesOf: ready.takesPictures ? picturesOf : undefined,
+    onRead: ({ photo, original, recognition, asked }) => {
       forgetPhoto();
       photoUrl.current = URL.createObjectURL(photo);
-      setShown({ url: photoUrl.current, finds: toFinds(recognition, asked), asked });
+      setShown({ url: photoUrl.current, original, finds: toFinds(recognition, asked), asked });
       setSelected(null);
+      pictures.leave(true); // what was said about a picture was about the last photo
     },
   });
   const { step } = reader;
@@ -218,6 +252,19 @@ export function ShelfDialog({ ready, onOwnKey, onClose }: ShelfDialogProps) {
   const showNext = ({ number, boxes }: ShelfFind): void =>
     setSelected((now) => ({ number, place: now?.number === number ? (now.place + 1) % boxes.length : 0 }));
 
+  /** For what is in the cart now and has no picture yet, so that the next photo of a shelf finds the very pack (PLAN.md D34). */
+  const keepPicture = (find: ShelfFind): (() => void) | undefined => {
+    const item = itemOf(find);
+    if (!ready.takesPictures || result === null || item?.state !== 'done' || item.picture !== undefined) {
+      return undefined;
+    }
+    const place = selected?.number === find.number ? selected.place : 0;
+    return () => void pictures.cut(item, result.original, withMargin(find.boxes[place]));
+  };
+  /** That it was kept is not said when the server has refused it: the list says so. */
+  const changeOf = ({ itemId }: ShelfFind): PictureChange | null =>
+    pictures.change?.itemId !== itemId || (list !== null && pictures.change.state === 'kept' && isRefused(list, itemId)) ? null : pictures.change;
+
   return (
     <Dialog
       open
@@ -261,7 +308,11 @@ export function ShelfDialog({ ready, onOwnKey, onClose }: ShelfDialogProps) {
             }
           />
         )}
-        {!isAiming && finds.length > 0 && <Typography sx={{ pb: 1 }}>{t('recognition.shelf.found', { count: finds.length })}</Typography>}
+        {!isAiming && finds.length > 0 && (
+          <Typography sx={{ pb: 1 }}>
+            {finds.every((find) => find.pack === 'other') ? t('recognition.shelf.foundOther') : t('recognition.shelf.found', { count: finds.length })}
+          </Typography>
+        )}
       </Box>
       {isAiming ? null : result !== null && finds.length > 0 ? (
         <Box
@@ -293,6 +344,9 @@ export function ShelfDialog({ ready, onOwnKey, onClose }: ShelfDialogProps) {
                   isSelected={find.number === selected?.number}
                   onToggle={(item) => void store.setState(item.id, item.state === 'done' ? 'outstanding' : 'done')}
                   onShow={() => showNext(find)}
+                  onKeep={keepPicture(find)}
+                  isKeeping={pictures.busy}
+                  change={changeOf(find)}
                 />
               ))}
             </List>

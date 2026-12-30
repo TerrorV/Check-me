@@ -7,7 +7,7 @@ export const texts = {
   'recognition.shelf.open': 'Find on the shelf',
   'recognition.shelf.hint': 'Take a photo of the shelf. What it shows of your list gets a mark. Go close enough to tell the packs apart.',
   'recognition.shelf.privacy':
-    'The photo and the names on your list go to the server and to the service that reads photos for it. The photo is not kept there, and this device forgets it when you close this. You tick things off yourself.',
+    'The photo and the names on your list, with small copies of the pictures you saved for them, go to the server and to the service that reads photos for it. The photo and the copies are not kept there, and this device forgets the photo when you close this. You tick things off yourself.',
   'recognition.shelf.looking': {
     one: 'Looking for {count} product on the shelf… This takes about 10 seconds.',
     other: 'Looking for {count} products on the shelf… This takes about 10 seconds.',
@@ -27,6 +27,12 @@ export const texts = {
   'recognition.shelf.mark.place': 'mark {place} of {count}',
   'recognition.shelf.mark.unsure': 'not sure',
   'recognition.shelf.mark.ticked': 'ticked off',
+  // Of an item with a picture: whether a place shows the pack on it. On the mark, so in few words.
+  'recognition.shelf.mark.same': 'This is the one',
+  'recognition.shelf.mark.other': 'Another kind of: {name}',
+  'recognition.shelf.foundOther': 'None of the packs in your pictures was seen here, only others of the kind.',
+  'recognition.shelf.onlyOther': 'Only another kind was seen here, not the pack in your picture.',
+  'recognition.shelf.keep': 'Keep a picture of it',
   'recognition.shelf.notSeen': 'Not seen here: {names}.',
   'recognition.shelf.others': { one: '{count} more', other: '{count} more' },
   'recognition.shelf.nothing': 'Nothing from your list was seen on this photo. Take another one, closer or of the next shelf.',

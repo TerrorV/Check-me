@@ -4,7 +4,7 @@ import { createCheckmeApi } from '../api/client';
 import { FakeCheckmeServer } from '../test/fakeServer';
 import { jpegBytes } from '../test/fakePictures';
 import { openLocalDb } from './localDb';
-import { openPicturesDb } from './picturesDb';
+import { earlierKey, openPicturesDb } from './picturesDb';
 import { SyncedListStore } from './SyncedListStore';
 
 const listId = '254aff23-20dd-4438-a07c-1569d28eb70e';
@@ -25,12 +25,13 @@ afterEach(async () => {
 const newDevice = (): string => `pictures-test-${++devices}`;
 
 /** The app on a device; the same device again is a reload or another tab. */
-async function start(device: string, id: string | null = listId): Promise<SyncedListStore> {
+async function start(device: string, id: string | null = listId, now?: () => string): Promise<SyncedListStore> {
   const store = new SyncedListStore({
     api: createCheckmeApi(server.baseUrl, server.fetch),
     db: openLocalDb(device),
     pictures: openPicturesDb(`${device}-pictures`),
     connectivity: null,
+    now,
     setTimer: (run) => {
       retries.push(run);
       return () => {};
@@ -58,11 +59,19 @@ async function shown(store: SyncedListStore, name: string): Promise<number | str
   return loaded.state === 'ready' ? new Uint8Array(await loaded.picture.arrayBuffer()).at(-1) : loaded.state;
 }
 const calls = (method: string, part: string) => server.requests.filter((x) => x.method === method && x.path.includes(part));
-async function kept(device: string, id = listId): Promise<readonly string[]> {
+async function idsOn(device: string, id: string): Promise<readonly string[]> {
   const db = await openPicturesDb(`${device}-pictures`);
   const ids = await db.idsOf(id);
   db.close();
   return ids;
+}
+/** The pictures of items the device has, without those of removed ones. */
+const kept = async (device: string, id = listId) => (await idsOn(device, id)).filter((x) => earlierKey(x) === null);
+/** The names of removed items the device has a picture of. */
+const keptEarlier = async (device: string, id = listId) => (await idsOn(device, id)).flatMap((x) => earlierKey(x) ?? []).sort();
+async function earlier(store: SyncedListStore, name: string): Promise<number | undefined | null> {
+  const found = await store.findEarlierPicture(name);
+  return found === null ? null : new Uint8Array(await found.arrayBuffer()).at(-1);
 }
 async function goOnline(store: SyncedListStore): Promise<void> {
   await store.idle();
@@ -97,7 +106,7 @@ describe('a picture given to an item', () => {
     expect(calls('GET', '/pictures/')).toHaveLength(1);
   });
 
-  it('is replaced and removed, here and at the server, and nothing of it stays on the device', async () => {
+  it('is replaced and removed, here and at the server, and no item\'s stays on the device longer than the item', async () => {
     server.seed(listId, ['milk', 'bread']);
     const [device, elsewhere] = [newDevice(), newDevice()];
     const store = await start(device);
@@ -347,5 +356,104 @@ describe('the pictures on the device', () => {
     db.close();
     await start(device);
     await expect.poll(() => kept(device, lost)).toEqual([]);
+  });
+});
+
+describe('the picture of a removed item', () => {
+  it('stays on each device that has it for an item of the same name, also after a reload, and not on the server', async () => {
+    server.seed(listId, ['Muesli']);
+    server.givePicture(listId, 'Muesli', jpegBytes(1));
+    const [device, elsewhere, without] = [newDevice(), newDevice(), newDevice()];
+    const store = await start(device);
+    const other = await start(elsewhere);
+    const never = await start(without);
+    await shown(store, 'Muesli');
+    await shown(other, 'Muesli');
+    await store.remove(idOf(store, 'Muesli'));
+    await store.idle();
+    await other.sync();
+    await never.sync();
+    expect(server.pictureIds(listId)).toEqual([]);
+    await store.close();
+
+    const again = await start(device);
+    expect([await earlier(again, ' muesli '), await earlier(other, 'Muesli'), await earlier(again, 'milk')]).toEqual([1, 1, null]);
+    expect(await earlier(never, 'Muesli')).toBeNull(); // it was never shown there
+    expect(await keptEarlier(device)).toEqual(['muesli']);
+  });
+
+  it('is not lost when the removal and the sync pass after it keep it at the same moment', async () => {
+    server.seed(listId, Array.from({ length: 10 }, (_, i) => `item ${i}`));
+    const store = await start(newDevice(), listId, () => '2026-12-30T12:00:00.000Z');
+    for (let i = 0; i < 10; i += 1) {
+      await store.setPicture(idOf(store, `item ${i}`), picture(i));
+      await store.idle();
+      await store.remove(idOf(store, `item ${i}`));
+      await store.idle();
+      expect(await earlier(store, `item ${i}`)).toBe(i);
+    }
+  });
+
+  it('is forgotten once an item of the name has one, or had it removed on purpose', async () => {
+    server.seed(listId, ['milk']);
+    const device = newDevice();
+    const store = await start(device);
+    await store.setPicture(idOf(store, 'milk'), picture(1));
+    await store.remove(idOf(store, 'milk'));
+    await store.idle();
+    expect(await earlier(store, 'milk')).toBe(1);
+    await store.add('milk');
+    await store.setPicture(idOf(store, 'milk'), (await store.findEarlierPicture('milk')) as Blob);
+    await store.idle();
+    expect(server.pictureOf(listId, 'milk')).toEqual(jpegBytes(1));
+    expect(await keptEarlier(device)).toEqual([]);
+    await store.setPicture(idOf(store, 'milk'), null);
+    await store.remove(idOf(store, 'milk'));
+    await store.idle();
+    expect(await idsOn(device, listId)).toEqual([]);
+  });
+
+  it('is the last one of its name, and only the newest twenty names have one', async () => {
+    const names = Array.from({ length: 22 }, (_, i) => `item ${i}`);
+    server.seed(listId, names);
+    const device = newDevice();
+    const store = await start(device);
+    server.online = false;
+    for (const [i, name] of names.entries()) {
+      await store.setPicture(idOf(store, name), picture(i));
+      await store.remove(idOf(store, name));
+      await new Promise((resolve) => setTimeout(resolve, 2)); // they are told apart by the time
+    }
+    expect(await keptEarlier(device)).toHaveLength(20);
+    expect([await earlier(store, 'item 1'), await earlier(store, 'item 2'), await earlier(store, 'item 21')]).toEqual([null, 2, 21]);
+    await store.add('item 21');
+    const id = idOf(store, 'item 21');
+    await store.setPicture(id, picture(50));
+    await store.remove(id);
+    expect(await earlier(store, 'item 21')).toBe(50);
+    expect(await keptEarlier(device)).toHaveLength(20);
+  });
+
+  it('goes at once on a list no server has, and with its list on any other', async () => {
+    server.online = false;
+    const device = newDevice();
+    const store = await start(device, null);
+    const { id } = await store.create();
+    await store.add('milk');
+    await store.setPicture(idOf(store, 'milk'), picture(1));
+    await store.remove(idOf(store, 'milk'));
+    expect(await earlier(store, 'milk')).toBeNull();
+    expect(await idsOn(device, id)).toEqual([]);
+
+    server.seed(listId, ['bread']);
+    server.online = true;
+    await store.open(listId);
+    await store.idle();
+    await store.setPicture(idOf(store, 'bread'), picture(2));
+    await store.remove(idOf(store, 'bread'));
+    await store.idle();
+    expect(await keptEarlier(device)).toEqual(['bread']);
+    await store.forget(listId);
+    expect(await idsOn(device, listId)).toEqual([]);
   });
 });

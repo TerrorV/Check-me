@@ -284,9 +284,9 @@ export class FakeGateway {
       return json(200, stock.map(toItem));
     }
     if (call === 'capabilities') {
-      const { recognition, modes, allowance } = this.recognition.get(partyId)?.capabilities ?? { recognition: stock.length > 0, modes: [], allowance: null };
+      const { recognition, modes, pictures, allowance } = this.recognition.get(partyId)?.capabilities ?? { recognition: stock.length > 0, modes: [], pictures: false, allowance: null };
       const recognitionAllowance = allowance === null ? {} : { recognitionAllowance: { plan: allowance.plan, unlimited: allowance.limit === null, ...allowance.limit } };
-      return json(200, { productLookup: false, recognition, recognitionModes: modes, ...recognitionAllowance });
+      return json(200, { productLookup: false, recognition, recognitionModes: modes, recognitionPictures: pictures, ...recognitionAllowance });
     }
     if (call.startsWith('insights/')) {
       return this.answerInsights(request, call, partyId);

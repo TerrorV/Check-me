@@ -242,6 +242,8 @@ export const texts = {
   'picture.undone': 'Se ha deshecho el último cambio de la foto de {name}.',
   'picture.undo': 'Deshacer',
   'picture.noUndo': 'La anterior no se pudo cargar, así que no se puede recuperar.',
+  'picture.earlier': 'Hay una foto anterior de {name}.',
+  'picture.earlier.use': 'Usarla',
   'picture.lost': 'La foto no llegó porque la página se volvió a cargar mientras tanto. Haz o elige la foto otra vez.',
   'picture.full': 'En esta lista no caben más fotos. Sin guardar: la foto de {names}. Quita otras fotos y añádela de nuevo.',
   'picture.refused': 'El servidor no aceptó la foto de {names}. Añádela de nuevo.',

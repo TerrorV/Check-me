@@ -8,7 +8,7 @@ export const texts = {
   'recognition.shelf.open': 'Buscar en el estante',
   'recognition.shelf.hint': 'Haz una foto del estante. Lo que se vea de tu lista quedará marcado. Acércate lo suficiente para distinguir los envases.',
   'recognition.shelf.privacy':
-    'La foto y los nombres de tu lista se envían al servidor y al servicio que reconoce las fotos para él. Allí la foto no se guarda, y este dispositivo la olvida cuando cierras esta pantalla. Los productos los tachas tú.',
+    'La foto y los nombres de tu lista, con copias pequeñas de las fotos que guardaste para ellos, se envían al servidor y al servicio que reconoce las fotos para él. Allí no se guardan ni la foto ni las copias, y este dispositivo olvida la foto cuando cierras esta pantalla. Los productos los tachas tú.',
   'recognition.shelf.looking': {
     one: 'Buscando {count} producto en el estante… Tarda unos 10 segundos.',
     other: 'Buscando {count} productos en el estante… Tarda unos 10 segundos.',
@@ -28,6 +28,11 @@ export const texts = {
   'recognition.shelf.mark.place': 'marca {place} de {count}',
   'recognition.shelf.mark.unsure': 'no es seguro',
   'recognition.shelf.mark.ticked': 'tachado',
+  'recognition.shelf.mark.same': 'Es este',
+  'recognition.shelf.mark.other': 'Otro tipo de: {name}',
+  'recognition.shelf.foundOther': 'Aquí no se ve ningún envase de tus fotos, solo otros del mismo tipo.',
+  'recognition.shelf.onlyOther': 'Aquí solo se ve otro tipo, no el envase de tu foto.',
+  'recognition.shelf.keep': 'Guardar una foto',
   'recognition.shelf.notSeen': 'Aquí no se ve: {names}.',
   'recognition.shelf.others': { one: '{count} más', other: '{count} más' },
   'recognition.shelf.nothing': 'En esta foto no se ve nada de tu lista. Haz otra, más de cerca o del estante siguiente.',

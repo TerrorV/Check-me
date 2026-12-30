@@ -14,6 +14,8 @@ export interface ShelfFind {
   readonly seen: string | null;
   /** At least one. It can be in other places too. */
   readonly boxes: readonly PhotoBox[];
+  /** `same`: these places show the pack on the item's picture. `other`: another one of the kind. Null for an item without one. */
+  readonly pack: 'same' | 'other' | null;
 }
 
 /** One of the marks of a find. */
@@ -34,9 +36,13 @@ export function toFinds({ answers }: Recognition, asked: readonly Item[]): Shelf
   return (answers ?? [])
     .flatMap(({ index, answer, seen = null, boxes = [] }) => {
       const item = asked.at(index);
-      return item === undefined || answer === 'no' || boxes.length === 0
-        ? []
-        : [{ itemId: item.id, name: item.name, isSure: answer === 'yes', seen, boxes }];
+      if (item === undefined || answer === 'no' || boxes.length === 0) {
+        return [];
+      }
+      // Where the pack itself is, others of the kind are of no interest.
+      const same = boxes.filter((box) => box.pack === 'same');
+      const pack = same.length > 0 ? ('same' as const) : boxes.some((box) => box.pack === 'other') ? ('other' as const) : null;
+      return [{ itemId: item.id, name: item.name, isSure: answer === 'yes', seen, boxes: pack === 'same' ? same : boxes, pack }];
     })
     .map((find, i) => ({ number: i + 1, ...find }));
 }
@@ -55,5 +61,24 @@ export function toMarks(finds: readonly ShelfFind[]): ShelfMark[] {
   return [...marks.values()];
 }
 
+/** The least width of the words on a mark, in parts of the photo's width: they are then in two lines on a phone. */
+const minRoom = 0.35;
+
+/** Where the words on a mark start, at its left side or, near the right edge, at its right one, and how much of the photo's width they may take. */
+export function placeWords(box: PhotoBox, others: readonly PhotoBox[]): { readonly isLeft: boolean; readonly room: number } {
+  const beside = others.filter((other) => Math.abs(other.y1 - box.y1) < 0.15);
+  const isLeft = 1 - box.x1 >= minRoom;
+  const free = isLeft
+    ? Math.min(1, ...beside.map(({ x1 }) => x1).filter((x) => x > box.x1)) - box.x1
+    : box.x2 - Math.max(0, ...beside.map(({ x2 }) => x2).filter((x) => x < box.x2));
+  return { isLeft, room: Math.max(free, minRoom) };
+}
+
 /** The number of a find as it stands on its marks and in front of its name: with "?" when it is not certain. */
 export const numberText = ({ number, isSure }: ShelfFind): string => (isSure ? `${number}` : `${number}?`);
+
+/** What to cut out of the photo for a picture of what is in this place: a little more than the place itself. */
+export function withMargin({ x1, y1, x2, y2 }: PhotoBox, margin = 0.04): PhotoBox {
+  const [x, y] = [(x2 - x1) * margin, (y2 - y1) * margin];
+  return { x1: Math.max(0, x1 - x), y1: Math.max(0, y1 - y), x2: Math.min(1, x2 + x), y2: Math.min(1, y2 + y) };
+}

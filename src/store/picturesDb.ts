@@ -5,6 +5,7 @@ import { brand } from '../brand';
 import { done, finished, openDatabase } from './localDb';
 
 export interface PictureRecord {
+  /** The picture's ID, or for one of a removed item what `earlierId` makes. */
   readonly id: string;
   readonly listId: string;
   /** `image/jpeg` or `image/webp`. */
@@ -23,6 +24,17 @@ export interface PicturesDb {
   drop(ids: readonly string[]): Promise<void>;
   dropList(listId: string): Promise<void>;
   close(): void;
+}
+
+const earlier = 'earlier';
+
+/** The ID a list keeps the picture of a removed item under, for when one of that name is added again. They sort by time. */
+export const earlierId = (listId: string, key: string, at: string): string => [earlier, at, listId, key].join('/');
+
+/** Whose picture it was (`nameKey`); null for one that is not kept as an earlier one. */
+export function earlierKey(id: string): string | null {
+  const [kind, , , ...key] = id.split('/');
+  return kind === earlier ? key.join('/') : null;
 }
 
 const picturesStore = 'pictures';

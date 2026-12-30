@@ -10,10 +10,12 @@ import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import PhotoLibraryRounded from '@mui/icons-material/PhotoLibraryRounded';
 import { useTexts } from '../i18n/context';
 import type { Item, ListView } from '../store/types';
+import { EarlierPicture } from './EarlierPicture';
 import { FileInput } from './FileInput';
 import { isRefused } from './isRefused';
 import { PictureNotice } from './PictureNotice';
 import { RefusedPictures } from './RefusedPictures';
+import { useEarlierPicture } from './useEarlierPicture';
 import { usePicture } from './usePicture';
 import type { PictureKeeper } from './usePictureKeeper';
 
@@ -29,6 +31,7 @@ export function PictureField({ list, item, pictures }: PictureFieldProps) {
   const view = usePicture(item.picture ?? null);
   const cameraInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const earlier = useEarlierPicture(item);
   const { busy } = pictures;
   const change = pictures.change?.itemId === item.id ? pictures.change : null;
 
@@ -67,6 +70,9 @@ export function PictureField({ list, item, pictures }: PictureFieldProps) {
           </Stack>
         )}
       </Box>
+      {earlier !== null && !busy && (
+        <EarlierPicture name={item.name} picture={earlier} onUse={() => void pictures.reuse(item, earlier)} sx={{ my: 1 }} />
+      )}
       <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', mt: 0.5 }}>
         <Button size="small" disabled={busy} startIcon={<PhotoCameraRounded />} onClick={() => open(cameraInput)}>
           {t('picture.take')}

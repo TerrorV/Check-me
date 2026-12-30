@@ -464,3 +464,73 @@ it.each([
   await user.click(await button(save));
   expect(await button(show)).toBeInTheDocument();
 });
+
+describe('an item added again under a name the list has had', () => {
+  const words = {
+    en: ['Edit milk', 'Remove', 'Add or search', 'There is an earlier picture of milk.', 'Use it', 'Show the picture of milk'],
+    bg: ['Редактирай milk', 'Премахни', 'Добави/търси', 'Има предишна снимка на milk.', 'Използвай я', 'Покажи снимката на milk'],
+    es: ['Editar milk', 'Quitar', 'Añadir o buscar', 'Hay una foto anterior de milk.', 'Usarla', 'Ver la foto de milk'],
+  } as const;
+  const onServer = () => gateway.checkme.pictureOf(sharedId, 'milk');
+  /** Milk with a picture is removed and added again. */
+  const addAgain = async ([edit, remove, field, , , show]: (typeof words)[keyof typeof words] = words.en) => {
+    gateway.checkme.seed(sharedId, ['milk']);
+    gateway.checkme.givePicture(sharedId, 'milk', jpegBytes(5));
+    openPage(`#/l/${sharedId}`);
+    await waitFor(async () => expect((await button(show)).querySelector('img')).toBeInTheDocument());
+    await user.click(await button(edit));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: remove }));
+    await noDialog();
+    await waitFor(() => expect(gateway.checkme.pictureIds(sharedId)).toEqual([]));
+    await user.type(await screen.findByLabelText(field), 'milk{Enter}');
+  };
+
+  it.each(['en', 'bg', 'es'] as const)('offers the earlier picture, in %s, and takes it only on a tap', async (language) => {
+    localStorage.setItem(languageKey, language);
+    await addAgain(words[language]);
+    const [, , , text, use, show] = words[language];
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: show })).not.toBeInTheDocument();
+    expect(onServer()).toBeUndefined();
+    await user.click(await button(use));
+    await waitFor(() => expect(onServer()).toEqual(jpegBytes(5))); // as it was, not drawn anew
+    expect(await button(show)).toBeInTheDocument();
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+    expect(drawn).toEqual([]);
+  });
+
+  it('has the offer in its dialog too, after it was closed on the list, until it has a picture', async () => {
+    await addAgain();
+    const text = words.en[3];
+    await screen.findByText(text);
+    await user.click(await button('Close'));
+    await waitFor(() => expect(screen.queryByText(text)).not.toBeInTheDocument());
+    const dialog = await editor('milk');
+    expect(await dialog.findByText(text)).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Use it' }));
+    expect(await dialog.findByText(kept)).toBeInTheDocument();
+    expect(dialog.queryByText(text)).not.toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(onServer()).toBeUndefined());
+  });
+
+  it('has none on a list of this device only', async () => {
+    openPage('');
+    await add('milk');
+    await give('milk');
+    await user.click((await editor('milk')).getByRole('button', { name: 'Remove' }));
+    await noDialog();
+    await add('milk');
+    const dialog = await editor('milk');
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
+    expect(dialog.queryByText(words.en[3])).not.toBeInTheDocument();
+  });
+
+  it('has none in a build without photo recognition', async () => {
+    vi.stubGlobal('__FEATURE_RECOGNITION__', false);
+    await addAgain();
+    await item('milk');
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
+    expect(screen.queryByText(words.en[3])).not.toBeInTheDocument();
+  });
+});

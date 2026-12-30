@@ -241,6 +241,9 @@ export const texts = {
   'picture.undone': 'The last change to the picture of {name} is undone.',
   'picture.undo': 'Undo',
   'picture.noUndo': 'The earlier one could not be loaded, so it cannot be brought back.',
+  // The picture an item of the same name had before it was removed (EarlierPicture).
+  'picture.earlier': 'There is an earlier picture of {name}.',
+  'picture.earlier.use': 'Use it',
   'picture.lost': 'The picture did not arrive, because the page was loaded again meanwhile. Take or choose it again.',
   'picture.full': 'This list has no room for more pictures. Not saved: the picture of {names}. Remove other pictures, then add it again.',
   'picture.refused': 'The server did not take the picture of {names}. Add it again.',

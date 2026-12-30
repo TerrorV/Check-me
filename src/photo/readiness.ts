@@ -10,9 +10,11 @@ export type Readiness = 'ready' | 'pending' | 'missing';
 export interface Ready {
   readonly api: InventoryApi;
   readonly mode: RecognitionMode;
+  /** The pictures of the items that are looked for on a shelf can go along (PLAN.md D34). */
+  readonly takesPictures: boolean;
 }
 
-type Recognition = Pick<Capabilities, 'recognition' | 'modes'>;
+type Recognition = Pick<Capabilities, 'recognition' | 'modes' | 'pictures'>;
 
 /** By the inventory, which is another one for another household or address; until the page is loaded again. */
 const known = new WeakMap<InventoryApi, { readonly answer: Recognition; readonly lists: ReadonlySet<string> }>();
@@ -24,19 +26,25 @@ export function canTake(purpose: PhotoPurpose, { recognition, modes }: Recogniti
 }
 
 /** What to say of a photo: where the server can, it finds out itself what was bought is on (INV-102). */
-export function modeFor(purpose: PhotoPurpose, { modes }: Recognition): RecognitionMode {
+function modeFor(purpose: PhotoPurpose, { modes }: Recognition): RecognitionMode {
   return purpose === 'shelf' ? 'shelf' : modes.includes('auto') ? 'auto' : 'cart';
 }
+
+export const toReady = (api: InventoryApi, purpose: PhotoPurpose, answer: Recognition): Ready => ({
+  api,
+  mode: modeFor(purpose, answer),
+  takesPictures: purpose === 'shelf' && answer.pictures,
+});
 
 /** Nothing is missing for photos of this list. */
 export function rememberReady(api: InventoryApi, listId: string, answer: Recognition): void {
   known.set(api, { answer, lists: new Set([...(known.get(api)?.lists ?? []), listId]) });
 }
 
-/** The mode for a photo that can be taken without asking for anything first; null when that has to be found out. */
-export function recallReady(api: InventoryApi, listId: string, purpose: PhotoPurpose): RecognitionMode | null {
+/** For a photo that can be taken without asking for anything first; null when that has to be found out. */
+export function recallReady(api: InventoryApi, listId: string, purpose: PhotoPurpose): Ready | null {
   const found = known.get(api);
-  return found?.lists.has(listId) && canTake(purpose, found.answer) ? modeFor(purpose, found.answer) : null;
+  return found?.lists.has(listId) && canTake(purpose, found.answer) ? toReady(api, purpose, found.answer) : null;
 }
 
 /**

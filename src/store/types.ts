@@ -119,6 +119,11 @@ export interface ListStore {
   setPicture(itemId: string, picture: Blob | null, listId?: string): Promise<OpResult>;
   /** The picture an item of the open list names. */
   loadPicture(pictureId: string): Promise<LoadedPicture>;
+  /**
+   * The picture that an item of this name had on the open list before it was removed (PLAN.md D34); null when this device
+   * does not have it any more. It is forgotten once an item of this name gets a picture.
+   */
+  findEarlierPicture(name: string): Promise<Blob | null>;
   /** The user has read which pictures were not saved. */
   dismissRefusedPictures(): void;
   remove(itemId: string): Promise<OpResult>;

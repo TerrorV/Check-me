@@ -13,6 +13,7 @@ import type {
   Batch,
   BatchRequest,
   CandidateAnswer,
+  CandidatePicture,
   Capabilities,
   ConsumptionLine,
   ConsumptionProposal,
@@ -207,7 +208,7 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
   /** Where the photo of a shelf shows these names; others are not on it. */
   onShelf: Readonly<Record<string, Pick<CandidateAnswer, 'answer' | 'seen' | 'boxes'>>> = {};
   /** Every recognize call, answered or not. */
-  readonly recognitions: { photo: Blob; mode: RecognitionMode; candidates: readonly string[]; language: string; signal?: AbortSignal }[] = [];
+  readonly recognitions: { photo: Blob; mode: RecognitionMode; candidates: readonly string[]; language: string; signal?: AbortSignal; pictures: readonly CandidatePicture[] }[] = [];
   /** What each rememberAnswers call brought, answered or not. */
   readonly remembered: (readonly MatchAnswer[])[] = [];
   locations: StockLocation[];
@@ -315,7 +316,7 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     this.items = init.items ?? [];
     this.hasDates = init.hasDates ?? this.items.some(({ portions }) => portions !== undefined);
     this.barcodes = init.barcodes ?? {};
-    this.capabilities = { productLookup: false, recognition: false, modes: [], allowance: null, ...init.capabilities };
+    this.capabilities = { productLookup: false, recognition: false, modes: [], pictures: false, allowance: null, ...init.capabilities };
     this.products = init.products ?? {};
     this.recognition = init.recognition;
     this.inPhoto = init.inPhoto ?? [];
@@ -439,10 +440,11 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     candidates: readonly string[],
     language: string,
     signal?: AbortSignal,
+    pictures: readonly CandidatePicture[] = [],
   ): Promise<InventoryResult<Recognition>> {
-    this.recognitions.push({ photo, mode, candidates, language, signal });
+    this.recognitions.push({ photo, mode, candidates, language, signal, pictures });
     const value =
-      mode === 'shelf' ? { items: [], answers: this.foundOnShelf(candidates) } : {
+      mode === 'shelf' ? { items: [], answers: this.foundOnShelf(candidates, pictures) } : {
             ...(this.receipt !== undefined && { kind: 'receipt' as const, receipt: this.receipt }),
             items: [...this.inPhoto],
             answers: this.answersFor(candidates),
@@ -455,8 +457,16 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     return this.injected('rememberAnswers') ?? { ok: true, value: undefined };
   }
 
-  private foundOnShelf(candidates: readonly string[]): CandidateAnswer[] {
-    return candidates.flatMap((name, index) => (name in this.onShelf ? [{ index, item: null, ...this.onShelf[name] }] : []));
+  /** As the server, it says nothing about the pack for a name without a picture, and "other" when `onShelf` does not say. */
+  private foundOnShelf(candidates: readonly string[], pictures: readonly CandidatePicture[]): CandidateAnswer[] {
+    return candidates.flatMap((name, index) => {
+      if (!(name in this.onShelf)) {
+        return [];
+      }
+      const { boxes = [], ...found } = this.onShelf[name];
+      const hasPicture = pictures.some((x) => x.index === index);
+      return [{ index, item: null, ...found, boxes: boxes.map(({ pack, ...box }) => (hasPicture ? { ...box, pack: pack ?? 'other' } : box)) }];
+    });
   }
 
   private answersFor(candidates: readonly string[]): CandidateAnswer[] | null {

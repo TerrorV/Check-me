@@ -14,7 +14,11 @@ export interface paths {
         /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetBatches"];
         put?: never;
-        /** @description Open to staff (X-Member-Role: staff). */
+        /**
+         * @description Open to staff (X-Member-Role: staff).
+         *
+         *     409 (too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["CreateBatch"];
         delete?: never;
         options?: never;
@@ -48,7 +52,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Open to staff (X-Member-Role: staff), with limits: 403 (owner_or_member_only). */
+        /**
+         * @description Open to staff (X-Member-Role: staff), with limits: 403 (owner_or_member_only).
+         *
+         *     409 (too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["UndoBatch"];
         delete?: never;
         options?: never;
@@ -219,7 +227,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        /**
+         * @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff.
+         *
+         *     409 (too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["ConfirmConsumptionProposal"];
         delete?: never;
         options?: never;
@@ -321,7 +333,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        /**
+         * @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff.
+         *
+         *     409 (too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["AnswerForecastQuestion"];
         delete?: never;
         options?: never;
@@ -458,7 +474,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Open to staff (X-Member-Role: staff), with limits: 403 (owner_or_member_only). */
+        /**
+         * @description Open to staff (X-Member-Role: staff), with limits: 403 (owner_or_member_only).
+         *
+         *     409 (too_many_items or too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["AssignIntakeEntry"];
         delete?: never;
         options?: never;
@@ -529,7 +549,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        /**
+         * @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff.
+         *
+         *     409 (too_many_items or too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["ImportItems"];
         delete?: never;
         options?: never;
@@ -547,7 +571,11 @@ export interface paths {
         /** @description Open to staff (X-Member-Role: staff). */
         get: operations["FindItems"];
         put?: never;
-        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        /**
+         * @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff.
+         *
+         *     409 (too_many_items or too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["CreateItem"];
         delete?: never;
         options?: never;
@@ -564,7 +592,11 @@ export interface paths {
         };
         /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetItemById"];
-        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        /**
+         * @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff.
+         *
+         *     409 (too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         put: operations["UpdateItem"];
         post?: never;
         /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
@@ -625,6 +657,8 @@ export interface paths {
         /**
          * @deprecated
          * @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff.
+         *
+         *     409 (too_many_movements) when the party has as many as the installation lets it have; nothing was written.
          */
         patch: operations["AdjustItemAmount"];
         trace?: never;
@@ -639,7 +673,11 @@ export interface paths {
         /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetItemMovements"];
         put?: never;
-        /** @description Open to staff (X-Member-Role: staff). */
+        /**
+         * @description Open to staff (X-Member-Role: staff).
+         *
+         *     409 (too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["RecordItemMovement"];
         delete?: never;
         options?: never;
@@ -656,7 +694,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Open to staff (X-Member-Role: staff). */
+        /**
+         * @description Open to staff (X-Member-Role: staff).
+         *
+         *     409 (too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["DiscardItem"];
         delete?: never;
         options?: never;
@@ -828,7 +870,11 @@ export interface paths {
         /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetReceipts"];
         put?: never;
-        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        /**
+         * @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff.
+         *
+         *     409 (too_many_receipts) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["CreateReceipt"];
         delete?: never;
         options?: never;
@@ -1108,7 +1154,11 @@ export interface paths {
         /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetSales"];
         put?: never;
-        /** @description Open to staff (X-Member-Role: staff). */
+        /**
+         * @description Open to staff (X-Member-Role: staff).
+         *
+         *     409 (too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["CreateSale"];
         delete?: never;
         options?: never;
@@ -1142,7 +1192,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Open to staff (X-Member-Role: staff), with limits: 403 (owner_or_member_only). */
+        /**
+         * @description Open to staff (X-Member-Role: staff), with limits: 403 (owner_or_member_only).
+         *
+         *     409 (too_many_movements) when the party has as many as the installation lets it have; nothing was written.
+         */
         post: operations["UndoSale"];
         delete?: never;
         options?: never;
@@ -2596,6 +2650,15 @@ export interface operations {
                     "text/json": components["schemas"]["Batch"][];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     CreateBatch: {
@@ -2659,6 +2722,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetBatch: {
@@ -2692,6 +2764,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -2773,6 +2854,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetBusinessToday: {
@@ -2817,6 +2907,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetStockFile: {
@@ -2851,6 +2950,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2902,6 +3010,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetBatchesFile: {
@@ -2939,6 +3056,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2989,6 +3115,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetCapabilities: {
@@ -3013,6 +3148,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3057,6 +3201,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3123,6 +3276,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetConsumptionProposal: {
@@ -3165,6 +3327,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -3250,6 +3421,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     ConfirmConsumptionProposal: {
@@ -3327,6 +3507,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     RejectConsumptionProposal: {
@@ -3382,6 +3571,15 @@ export interface operations {
                     "text/json": components["schemas"]["ConsumptionConflictProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetExpiring: {
@@ -3427,6 +3625,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetForecast: {
@@ -3464,6 +3671,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3528,6 +3744,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     SwitchOffForecast: {
@@ -3566,6 +3791,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -3621,6 +3855,24 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -3690,6 +3942,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetTrends: {
@@ -3730,6 +3991,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3784,6 +4054,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     SetFoodGroups: {
@@ -3828,6 +4107,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetInsightsSettings: {
@@ -3852,6 +4140,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3903,6 +4200,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetIntakeEntries: {
@@ -3936,6 +4242,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -4023,6 +4338,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     DismissIntakeEntry: {
@@ -4078,6 +4402,15 @@ export interface operations {
                     "text/json": components["schemas"]["IntakeConflictProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetAllItemTypes: {
@@ -4098,6 +4431,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ItemType"][];
                     "application/json": components["schemas"]["ItemType"][];
                     "text/json": components["schemas"]["ItemType"][];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -4159,6 +4501,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetItemTypeById: {
@@ -4192,6 +4543,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -4266,6 +4626,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     DeleteItemType: {
@@ -4315,6 +4684,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -4389,6 +4767,15 @@ export interface operations {
                     "text/json": components["schemas"]["ItemImportProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     FindItems: {
@@ -4424,6 +4811,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -4474,6 +4870,24 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetItemById: {
@@ -4507,6 +4921,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -4570,6 +4993,24 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     DeleteItem: {
@@ -4608,6 +5049,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -4654,6 +5104,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -4740,6 +5199,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     DeleteItemBarcode: {
@@ -4790,6 +5258,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -4866,6 +5343,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetItemMovements: {
@@ -4908,6 +5394,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -4986,6 +5481,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     DiscardItem: {
@@ -5062,6 +5566,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetItemHistory: {
@@ -5120,6 +5633,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetItemPrices: {
@@ -5162,6 +5684,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -5236,6 +5767,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     ReplaceItemLocations: {
@@ -5297,6 +5837,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetLocations: {
@@ -5317,6 +5866,15 @@ export interface operations {
                     "text/plain": components["schemas"]["Location"][];
                     "application/json": components["schemas"]["Location"][];
                     "text/json": components["schemas"]["Location"][];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -5367,6 +5925,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetLocationById: {
@@ -5400,6 +5967,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -5444,6 +6020,28 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5576,6 +6174,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProductLookupProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Service Unavailable */
             503: {
                 headers: {
@@ -5627,6 +6234,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5695,6 +6311,15 @@ export interface operations {
                     "text/json": components["schemas"]["ReceiptConflictProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetReceipt: {
@@ -5739,6 +6364,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     DeleteReceipt: {
@@ -5777,6 +6411,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -5840,6 +6483,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetRecipes: {
@@ -5860,6 +6512,15 @@ export interface operations {
                     "text/plain": components["schemas"]["Recipe"][];
                     "application/json": components["schemas"]["Recipe"][];
                     "text/json": components["schemas"]["Recipe"][];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -5932,6 +6593,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetRecipe: {
@@ -5965,6 +6635,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -6050,6 +6729,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     DeleteRecipe: {
@@ -6088,6 +6776,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -6143,6 +6840,15 @@ export interface operations {
                     "text/plain": components["schemas"]["RecipeConflictProblem"];
                     "application/json": components["schemas"]["RecipeConflictProblem"];
                     "text/json": components["schemas"]["RecipeConflictProblem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -6226,6 +6932,15 @@ export interface operations {
                     "text/plain": components["schemas"]["UnitNotAllowedProblem"];
                     "application/json": components["schemas"]["UnitNotAllowedProblem"];
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -6391,6 +7106,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetRecognitionSettings: {
@@ -6433,6 +7157,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Implemented */
@@ -6543,6 +7276,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Implemented */
@@ -6668,6 +7410,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Implemented */
             501: {
                 headers: {
@@ -6752,6 +7503,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Implemented */
@@ -6844,6 +7604,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Implemented */
             501: {
                 headers: {
@@ -6934,6 +7703,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Implemented */
             501: {
                 headers: {
@@ -7012,6 +7790,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetReorderSuggestion: {
@@ -7054,6 +7841,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -7111,6 +7907,15 @@ export interface operations {
                     "text/json": components["schemas"]["ReorderConflictProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     DismissReorderSuggestion: {
@@ -7166,6 +7971,15 @@ export interface operations {
                     "text/json": components["schemas"]["ReorderConflictProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetSales: {
@@ -7186,6 +8000,15 @@ export interface operations {
                     "text/plain": components["schemas"]["Sale"][];
                     "application/json": components["schemas"]["Sale"][];
                     "text/json": components["schemas"]["Sale"][];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -7251,6 +8074,15 @@ export interface operations {
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetSale: {
@@ -7284,6 +8116,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -7363,6 +8204,15 @@ export interface operations {
                     "text/plain": components["schemas"]["UnitNotAllowedProblem"];
                     "application/json": components["schemas"]["UnitNotAllowedProblem"];
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

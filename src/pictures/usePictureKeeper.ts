@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { readAwaitedPicture, writeAwaitedPicture } from '../account/deviceStorage';
 import { brand } from '../brand';
+import type { PhotoBox } from '../inventory/client';
 import { useListStore } from '../store/StoreContext';
 import type { Item, ListStore } from '../store/types';
 import { preparePicture } from './preparePicture';
@@ -25,7 +26,11 @@ export interface PictureKeeper {
   /** The camera or the choice of files opens for this item, so that a reload meanwhile does not go unnoticed. */
   readonly expect: (item: Item) => void;
   readonly expectNone: () => void;
-  readonly give: (item: Item, file: File) => Promise<void>;
+  readonly give: (item: Item, file: Blob) => Promise<void>;
+  /** Gives it what is in this place of a photo. */
+  readonly cut: (item: Item, photo: Blob, part: PhotoBox) => Promise<void>;
+  /** Gives it a picture that was one of this list already (`ListStore.findEarlierPicture`). */
+  readonly reuse: (item: Item, picture: Blob) => Promise<void>;
   readonly remove: (item: Item) => Promise<void>;
   /** The item's dialog closes. What the user has not been told yet stays, and so does the undo unless `isDone`. */
   readonly leave: (isDone: boolean) => void;
@@ -82,17 +87,26 @@ export function usePictureKeeper(listId: string): PictureKeeper {
     });
   };
 
-  const give = async (item: Item, file: File): Promise<void> => {
+  const prepareAndSave = async (item: Item, file: Blob, part?: PhotoBox): Promise<void> => {
     const about = { itemId: item.id, name: item.name };
     setChange({ ...about, state: 'preparing' });
     const loading = loadEarlier(store, item);
-    const picture = await preparePicture(file);
+    const picture = await preparePicture(file, part);
     if (picture === null) {
       setChange({ ...about, state: 'unreadable' });
     } else {
       await saveWithUndo(item, picture, await loading);
     }
+  };
+
+  const give = async (item: Item, file: Blob): Promise<void> => {
+    await prepareAndSave(item, file);
     writeAwaitedPicture(null);
+  };
+
+  const reuse = async (item: Item, picture: Blob): Promise<void> => {
+    setChange({ itemId: item.id, name: item.name, state: 'saving' });
+    await saveWithUndo(item, picture, await loadEarlier(store, item));
   };
 
   const remove = async (item: Item): Promise<void> => {
@@ -118,6 +132,8 @@ export function usePictureKeeper(listId: string): PictureKeeper {
     expect: (item) => writeAwaitedPicture({ listId, itemId: item.id }),
     expectNone: () => writeAwaitedPicture(null),
     give,
+    cut: prepareAndSave,
+    reuse,
     remove,
     leave,
     dismiss: () => setChange(null),

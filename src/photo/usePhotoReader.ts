@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { writeAwaitedPicture } from '../account/deviceStorage';
 import { useTexts } from '../i18n/context';
-import type { Recognition } from '../inventory/client';
+import type { CandidatePicture, Recognition } from '../inventory/client';
 import type { Problem } from '../inventory/failures';
 import { recentTicks } from '../scan/recentTicks';
 import { useListStore } from '../store/StoreContext';
@@ -40,6 +40,8 @@ interface PhotoReaderOptions {
   readonly isLost: boolean;
   /** The user can enter a key of the household's own. */
   readonly canEnterKey: boolean;
+  /** What of the items goes along beside their names; it must not take long. */
+  readonly picturesOf?: (asked: readonly Item[]) => Promise<readonly CandidatePicture[]>;
   /** May take a moment longer; the reader is busy until then. */
   readonly onRead: (read: ReadPhoto) => void | Promise<void>;
 }
@@ -57,7 +59,7 @@ export interface PhotoReader {
 }
 
 /** Makes a photo smaller and has it recognised, with the names that are to get on the open list, or were just ticked off by barcode. */
-export function usePhotoReader({ ready, isLost, canEnterKey, onRead }: PhotoReaderOptions): PhotoReader {
+export function usePhotoReader({ ready, isLost, canEnterKey, picturesOf, onRead }: PhotoReaderOptions): PhotoReader {
   const store = useListStore();
   const texts = useTexts();
   const { t, language } = texts;
@@ -94,7 +96,11 @@ export function usePhotoReader({ ready, isLost, canEnterKey, onRead }: PhotoRead
       setStep({ kind: 'choose' }); // the last item was ticked off elsewhere: there is nothing to look for
       return;
     }
-    const result = await api.recognize(photos.photo, mode, asked.map((item) => item.name), language, signal);
+    const pictures = picturesOf === undefined ? [] : await picturesOf(asked);
+    if (signal.aborted) {
+      return;
+    }
+    const result = await api.recognize(photos.photo, mode, asked.map((item) => item.name), language, signal, pictures);
     if (signal.aborted) {
       return;
     }

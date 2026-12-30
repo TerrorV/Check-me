@@ -1,9 +1,9 @@
 import { newId } from './newId';
 import { isRefusedByGateway, waitsForHousehold, type ApiFailure, type CheckmeApi, type OpResultDto } from '../api/client';
 import { brand } from '../brand';
-import { amountFields, applyOp, type ListState } from './applyOp';
+import { amountFields, applyOp, nameKey, type ListState } from './applyOp';
 import type { ListRecord, LocalDb, OutboxRecord } from './localDb';
-import { MemoryPicturesDb, type PictureRecord, type PicturesDb } from './picturesDb';
+import { earlierId, earlierKey, MemoryPicturesDb, type PictureRecord, type PicturesDb } from './picturesDb';
 import { applyChanges, fromList, unknownServerState, type ServerState } from './serverState';
 import { ok, sendOutbox, SyncLoop, untilStored, type Log, type Outcome, type RetryOptions, type Sent, type SetTimer } from './sync';
 import type {
@@ -18,6 +18,9 @@ import type {
   OpResult,
   RefusedPicture,
 } from './types';
+
+/** The pictures of removed items a list keeps here, the newest ones. */
+const maxEarlierPictures = 20;
 
 export interface SyncedListStoreOptions {
   readonly api: CheckmeApi;
@@ -272,14 +275,18 @@ export class SyncedListStore implements ListStore {
     }
     this.forgetRefusal(listId, itemId);
     if (picture === null) {
-      return this.apply({ opId: this.newId(), type: 'setPicture', itemId }, listId);
+      const removed = await this.apply({ opId: this.newId(), type: 'setPicture', itemId }, listId);
+      await this.dropEarlier(listId, itemId);
+      return removed;
     }
     // The picture first: an op without its picture could not be sent.
     const pictures = await this.pictures;
     const id = this.newId();
     await pictures.put({ id, listId, type: picture.type, bytes: await picture.arrayBuffer() });
     const result = await this.apply({ opId: this.newId(), type: 'setPicture', itemId, picture: id }, listId);
-    if (result.status !== 'applied') {
+    if (result.status === 'applied') {
+      await this.dropEarlier(listId, itemId);
+    } else {
       await pictures.drop([id]);
     }
     return result;
@@ -294,6 +301,22 @@ export class SyncedListStore implements ListStore {
     const load = this.findPicture(pictureId).finally(() => this.loading.delete(pictureId));
     this.loading.set(pictureId, load);
     return load;
+  }
+
+  async findEarlierPicture(name: string): Promise<Blob | null> {
+    const listId = this.currentId;
+    if (listId === null) {
+      return null;
+    }
+    try {
+      const pictures = await this.pictures;
+      const id = (await this.earlierIds(listId)).filter((x) => earlierKey(x) === nameKey(name)).at(-1);
+      const held = id === undefined ? undefined : await pictures.get(id);
+      return held === undefined ? null : new Blob([held.bytes], { type: held.type });
+    } catch (error) {
+      this.log('an earlier picture could not be read', error);
+      return null;
+    }
   }
 
   dismissRefusedPictures(): void {
@@ -479,7 +502,11 @@ export class SyncedListStore implements ListStore {
     this.refreshView();
     void this.sync();
     if (op.type === 'setPicture' || op.type === 'remove') {
-      await this.dropUnused(listId, [state.items.find((item) => item.id === op.itemId)?.picture]);
+      const before = state.items.filter((item) => item.id === op.itemId);
+      if (op.type === 'remove') {
+        await this.keepEarlier(listId, before);
+      }
+      await this.dropUnused(listId, before.map((item) => item.picture));
     }
     return result;
   }
@@ -518,6 +545,57 @@ export class SyncedListStore implements ListStore {
       if (!this.loop.closed) {
         this.log('pictures could not be removed', error);
       }
+    }
+  }
+
+  /** The IDs of the pictures of removed items, the newest last. */
+  private async earlierIds(listId: string): Promise<readonly string[]> {
+    return (await (await this.pictures).idsOf(listId)).filter((id) => earlierKey(id) !== null).sort();
+  }
+
+  /**
+   * Keeps the pictures of items that were removed, as far as they are on this device: the server has them no more. One for a
+   * name, and only so many. It is of use where photos are recognised, and a list that no server has is left as it was.
+   */
+  private async keepEarlier(listId: string, removed: readonly Item[]): Promise<void> {
+    if (!__FEATURE_RECOGNITION__ || this.isOnlyHere(listId)) {
+      return;
+    }
+    try {
+      const pictures = await this.pictures;
+      for (const { name, picture } of removed) {
+        const held = picture === undefined ? undefined : await pictures.get(picture);
+        if (held === undefined) {
+          continue;
+        }
+        const key = nameKey(name);
+        // The removal and the sync pass it starts can both be here, in the same millisecond: then it is one and the same record.
+        const id = earlierId(listId, key, this.now());
+        const ids = (await this.earlierIds(listId)).filter((x) => x !== id);
+        const others = ids.filter((x) => earlierKey(x) !== key);
+        const outdated = ids.filter((x) => earlierKey(x) === key);
+        await pictures.put({ ...held, id });
+        await pictures.drop([...outdated, ...others.slice(0, Math.max(0, others.length + 1 - maxEarlierPictures))]);
+      }
+    } catch (error) {
+      this.log('an earlier picture could not be kept', error);
+    }
+  }
+
+  /** The item has got a picture, or its picture was removed on purpose: what an earlier one of its name had is of no use. */
+  private async dropEarlier(listId: string, itemId: string): Promise<void> {
+    const entry = this.lists.get(listId);
+    const item = entry === undefined ? undefined : withOutbox(entry, this.outbox).items.find((x) => x.id === itemId);
+    if (item === undefined) {
+      return;
+    }
+    try {
+      const outdated = (await this.earlierIds(listId)).filter((id) => earlierKey(id) === nameKey(item.name));
+      if (outdated.length > 0) {
+        await (await this.pictures).drop(outdated);
+      }
+    } catch (error) {
+      this.log('an earlier picture could not be removed', error);
     }
   }
 
@@ -681,6 +759,8 @@ export class SyncedListStore implements ListStore {
     if (id === this.currentId) {
       this.refreshView();
     }
+    const live = new Set(next.items.map((item) => item.id));
+    await this.keepEarlier(id, current.items.filter((item) => !live.has(item.id)));
     // Only pictures this list was seen to have: another tab may just be giving it one.
     await this.dropUnused(id, [...current.items.map((item) => item.picture), ...sent]);
     const isClosed = fetched.closed !== undefined;

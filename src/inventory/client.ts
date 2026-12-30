@@ -232,6 +232,8 @@ export interface Capabilities {
   readonly recognition: boolean;
   /** The kinds of photos that can be recognised now; none from a server that does not say. */
   readonly modes: readonly RecognitionMode[];
+  /** For a shelf, pictures of what is looked for can go along (INV-115). */
+  readonly pictures: boolean;
   /** Null when the household uses its own key, or the installation includes no photos (INV-098). */
   readonly allowance: RecognitionAllowance | null;
 }
@@ -290,8 +292,19 @@ export interface CandidateAnswer {
   readonly boxes?: readonly PhotoBox[];
 }
 
-/** A place on a photo: its corners as fractions of the width and height of the photo as it is shown (INV-099). */
+/**
+ * A place on a photo: its corners as fractions of the width and height of the photo as it is shown (INV-099). `pack`, for a
+ * name that was sent with a picture: the very pack on it, or another product that also answers the name (INV-115).
+ */
 export type PhotoBox = Readonly<Schemas['RecognitionBox']>;
+
+/** What the pack looks like that one of the names sent along stands for. */
+export interface CandidatePicture {
+  /** The name's position among those sent. */
+  readonly index: number;
+  /** JPEG, PNG or WebP, at most 200 KB (204,800 bytes). */
+  readonly picture: Blob;
+}
 
 /** What a photo seems to show. */
 export interface Recognition {
@@ -634,7 +647,7 @@ export interface InventoryApi {
   /**
    * What a photo (JPEG, PNG or WebP) shows; nothing is changed or stored. `candidates`: names to answer for, at most 500.
    * `language`: a BCP 47 tag; goods without a name to read on them, such as loose fruit, are named in it (INV-100;
-   * no effect for a shelf).
+   * no effect for a shelf). `pictures`: for a shelf only, at most 12, one for a name, and only when the capabilities say so.
    * 413 photo too large, 415 not such a file, 429 too many requests or the month's limit, 501 not set up, 502 the engine
    * failed, 504 it took too long; `code` says more. The engine may need a minute; an aborted call answers status 0.
    */
@@ -644,6 +657,7 @@ export interface InventoryApi {
     candidates: readonly string[],
     language: string,
     signal?: AbortSignal,
+    pictures?: readonly CandidatePicture[],
   ): Promise<InventoryResult<Recognition>>;
   /**
    * Remembers these for the household and applies them to its next photos, except those of a shelf (INV-101). The newest
@@ -900,14 +914,23 @@ function fromChoices({ modes, monthlyPhotoLimit, monthlyCostLimit, usesKey }: Re
   };
 }
 
-/** The multipart body of POST /api/recognition; `candidates` is repeated for each name. */
-function recognitionForm(photo: Blob, mode: RecognitionMode, candidates: readonly string[], language: string): FormData {
+/** The multipart body of POST /api/recognition; `candidates` is repeated for each name, and `picture`, named by the position of its name. */
+function recognitionForm(
+  photo: Blob,
+  mode: RecognitionMode,
+  candidates: readonly string[],
+  language: string,
+  pictures: readonly CandidatePicture[],
+): FormData {
   const form = new FormData();
   form.append('image', photo, 'photo');
   form.append('mode', mode);
   form.append('language', language);
   for (const name of candidates) {
     form.append('candidates', name);
+  }
+  for (const { index, picture } of pictures) {
+    form.append('picture', picture, `${index}`);
   }
   return form;
 }
@@ -1232,18 +1255,19 @@ export function createInventoryApi(
           productLookup: capabilities.productLookup === true,
           recognition: capabilities.recognition === true,
           modes: ([...recognitionModes, 'auto'] as const).filter((mode) => capabilities.recognitionModes?.includes(mode)),
+          pictures: capabilities.recognitionPictures === true,
           allowance: toAllowance(capabilities.recognitionAllowance),
         }),
       ),
     getProduct: (barcode) =>
       call(() => client.GET('/api/products/{barcode}', { params: { path: { barcode } } }), toProduct),
-    recognize: (photo, mode, candidates, language, signal) =>
+    recognize: (photo, mode, candidates, language, signal, pictures = []) =>
       call(
         () =>
           client.POST('/api/recognition', {
             // The generated type has the file as a string; the form below is what is sent.
             body: { image: '', mode },
-            bodySerializer: () => recognitionForm(photo, mode, candidates, language),
+            bodySerializer: () => recognitionForm(photo, mode, candidates, language, pictures),
             signal,
           }),
         (result) => ({

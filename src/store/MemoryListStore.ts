@@ -1,5 +1,5 @@
 import { newId } from './newId';
-import { amountFields, applyOp, emptyListState, type ListState } from './applyOp';
+import { amountFields, applyOp, emptyListState, nameKey, type ListState } from './applyOp';
 import type { Amount, Item, ItemState, ListStore, ListView, LoadedPicture, Op, OpResult } from './types';
 
 export interface MemoryListStoreOptions {
@@ -16,6 +16,8 @@ export interface MemoryListStoreOptions {
 export class MemoryListStore implements ListStore {
   private readonly lists = new Map<string, ListState>();
   private readonly pictures = new Map<string, Blob>();
+  /** Of removed items, by list and name. */
+  private readonly earlier = new Map<string, Blob>();
   private readonly listeners = new Set<() => void>();
   private readonly newId: () => string;
   private readonly now: () => string;
@@ -98,6 +100,10 @@ export class MemoryListStore implements ListStore {
     return picture === undefined ? { state: 'missing' } : { state: 'ready', picture };
   }
 
+  async findEarlierPicture(name: string): Promise<Blob | null> {
+    return this.earlier.get(`${this.currentId} ${nameKey(name)}`) ?? null;
+  }
+
   dismissRefusedPictures(): void {} // it has no server that refuses any
 
   remove(itemId: string): Promise<OpResult> {
@@ -111,12 +117,27 @@ export class MemoryListStore implements ListStore {
     }
     const { list, result } = applyOp(current, op, this.now());
     if (list !== current) {
+      this.noteEarlier(current, op);
       this.lists.set(list.id, list);
       if (list.id === this.currentId) {
         this.publish(list);
       }
     }
     return result;
+  }
+
+  private noteEarlier({ id, items }: ListState, op: Op): void {
+    const item = items.find((x) => x.id === op.itemId);
+    if (item === undefined || (op.type !== 'remove' && op.type !== 'setPicture')) {
+      return;
+    }
+    const picture = op.type === 'remove' && item.picture !== undefined ? this.pictures.get(item.picture) : undefined;
+    const key = `${id} ${nameKey(item.name)}`;
+    if (picture !== undefined) {
+      this.earlier.set(key, picture);
+    } else if (op.type === 'setPicture') {
+      this.earlier.delete(key);
+    }
   }
 
   private select(listId: string): ListView {
