@@ -15,6 +15,7 @@ import { useTexts } from '../i18n/context';
 import type { InventoryApi, InventoryFailure, StockItem } from './client';
 import { describeFailure } from './failures';
 import { ProblemAlert } from './ProblemAlert';
+import { SellAndMake } from './SellAndMake';
 import { StockItemView } from './StockItemView';
 import { formatQuantity, type LoadPeople } from './stockFormat';
 
@@ -87,6 +88,14 @@ export function StockScreen({ api, loadPeople }: StockScreenProps) {
 
   const setItems = (items: readonly StockItem[]): void =>
     setLoad((current) => (current.kind === 'ready' ? { ...current, items } : current));
+  /** What is on screen stays there meanwhile, and when there is no answer. */
+  const refresh = (): void => {
+    void api.getItems().then((result) => {
+      if (result.ok) {
+        setItems(result.value);
+      }
+    });
+  };
 
   const open = openId === null ? undefined : load.items.find((item) => item.id === openId);
   if (open !== undefined) {
@@ -105,14 +114,7 @@ export function StockScreen({ api, loadPeople }: StockScreenProps) {
           )
         }
         onItems={setItems}
-        onRecipeChange={() => {
-          // What is on screen stays there meanwhile, and when there is no answer.
-          void api.getItems().then((result) => {
-            if (result.ok) {
-              setItems(result.value);
-            }
-          });
-        }}
+        onStockChange={refresh}
         onGone={() => {
           setOpenId(null);
           setNotice(t('inventory.itemGone', { name: open.name }));
@@ -131,6 +133,7 @@ export function StockScreen({ api, loadPeople }: StockScreenProps) {
           {notice}
         </Alert>
       )}
+      {load.items.length > 0 && <SellAndMake api={api} items={load.items} onChanged={refresh} />}
       <TextField
         type="search"
         label={t('inventory.stock.search')}

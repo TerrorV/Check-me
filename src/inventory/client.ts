@@ -52,7 +52,7 @@ export interface StockMovement {
   readonly enteredQuantity: number;
   readonly enteredUnit: Unit | null;
   readonly reason: MovementReason;
-  /** Where it came from: `consumption:<proposal id>` for a confirmed deduction; null when entered by hand. */
+  /** Where it came from: `consumption:<proposal id>` for a confirmed deduction, `sale:<id>`, `batch:<id>`; null when entered by hand. */
   readonly sourceRef: string | null;
   readonly note: string | null;
   readonly createdAt: string;
@@ -119,9 +119,77 @@ export interface RecipeRequest {
   readonly product: RecipeProduct | null;
 }
 
-/** One short line of a 409 insufficient-stock on confirm: stock on hand and what the line takes, in `baseUnit`. */
+/** Something sold (InventoryService INV-105), written in one go. */
+export interface SaleRequest {
+  readonly items: readonly ConsumptionLine[];
+  /** Also when something is short: what is there is taken, and the sale keeps what was missing. */
+  readonly recordShort: boolean;
+}
+
+/** What something sold needed from stock: itself, or what goes into it when it is made to order. */
+export interface SaleLine extends ConsumptionLine {
+  /** Of `taken` and `missing`, which together are what was needed. */
+  readonly baseUnit: string;
+  readonly taken: number;
+  readonly missing: number;
+}
+
+export interface SoldItem extends ConsumptionLine {
+  /** Its name when it was sold. */
+  readonly name: string;
+  /** Made to order by this recipe; null when the item itself was taken. */
+  readonly recipeId: number | null;
+  readonly lines: readonly SaleLine[];
+}
+
+/** What a sale and a batch have in common. */
+interface Recorded {
+  readonly id: number;
+  readonly createdAt: string;
+  /** The account that recorded it; null without accounts. */
+  readonly memberId: string | null;
+  readonly undoneAt: string | null;
+  readonly undoneByMemberId: string | null;
+}
+
+export interface Sale extends Recorded {
+  readonly items: readonly SoldItem[];
+  /** What was not there when it was sold, each item once. */
+  readonly missing: readonly ConsumptionLine[];
+}
+
+/** Something made for stock (InventoryService INV-104). */
+export interface BatchRequest {
+  readonly recipeId: number;
+  /** Go into stock; in the unit of the recipe's product. */
+  readonly good: number;
+  /** Use up material and add nothing. */
+  readonly failed: number;
+  /** YYYY-MM-DD */
+  readonly expiresOn: string | null;
+  /** Everything that was really used; null for the recipe's lines, scaled to good and failed together. */
+  readonly lines: readonly ConsumptionLine[] | null;
+}
+
+export interface Batch extends Recorded {
+  readonly recipeName: string;
+  /** What was made. */
+  readonly itemId: number;
+  readonly good: number;
+  readonly failed: number;
+  readonly unit: string;
+  readonly expiresOn: string | null;
+  /** What was used. */
+  readonly lines: readonly ConsumptionLine[];
+}
+
+/**
+ * One short line of a 409 insufficient-stock: stock left for it after the lines before it, and what it takes, in
+ * `baseUnit`. A short line leaves that stock to the lines after it.
+ */
 export interface Shortfall {
-  readonly lineId: number;
+  /** Of a proposal only. */
+  readonly lineId?: number;
   readonly itemId: number;
   readonly baseUnit: string;
   readonly available: number;
@@ -277,6 +345,12 @@ export interface StockLocation {
   readonly name: string;
 }
 
+export interface UnitConversion {
+  readonly unit: Unit;
+  readonly unitAmount: number;
+  readonly baseAmount: number;
+}
+
 export interface StockItem {
   readonly id: number;
   readonly name: string;
@@ -287,6 +361,8 @@ export interface StockItem {
   readonly defaultConsumptionUnit: Unit | null;
   /** Units a movement into this item may use (InventoryService PLAN D6). */
   readonly allowedUnits: readonly Unit[];
+  /** How much of the base unit an amount in another kind of unit is, such as 1 pcs = 60 g. */
+  readonly conversions?: readonly UnitConversion[];
   readonly locations: readonly StockLocation[];
   /** Stock level, in the base unit, at or below which the item is reordered; null for none (InventoryService PLAN D10). */
   readonly reorderThreshold: number | null;
@@ -345,7 +421,7 @@ export interface InventoryFailure {
   readonly baseUnit?: Unit;
   /** 409 of a proposal: its status on the server. */
   readonly proposalStatus?: ConsumptionStatus;
-  /** 409 insufficient-stock of a proposal: every short line. */
+  /** 409 insufficient-stock of a proposal, a sale or a batch: every short line. */
   readonly shortfalls?: readonly Shortfall[];
   /** 422: the unit that was refused. */
   readonly unit?: string;
@@ -423,6 +499,25 @@ export interface InventoryApi {
   deleteRecipe(recipeId: number): Promise<InventoryResult<void>>;
   /** A new proposal of kind recipe, the recipe's lines scaled to `servings`. */
   proposeRecipe(recipeId: number, servings: number): Promise<InventoryResult<ConsumptionProposal>>;
+  /** Every sale, newest first. */
+  getSales(): Promise<InventoryResult<Sale[]>>;
+  /**
+   * Records a sale, all of it or nothing. Sending the same key and body again writes nothing and answers the first
+   * result. 409 `insufficient-stock` with `shortfalls` unless `recordShort`; `recipe-empty`: something is made to order
+   * of items that were all deleted. 400: not valid, or an item is missing.
+   */
+  createSale(request: SaleRequest, idempotencyKey: string): Promise<InventoryResult<Sale>>;
+  /** Gives back what the sale took; undoing it again writes nothing. */
+  undoSale(saleId: number): Promise<InventoryResult<Sale>>;
+  /** Every batch, newest first. */
+  getBatches(): Promise<InventoryResult<Batch[]>>;
+  /**
+   * Records a batch, all of it or nothing, with a key as for a sale. 409 `insufficient-stock` with `shortfalls`,
+   * `recipe-not-for-stock` or `recipe-empty`. 400: not valid, or the recipe or an item is missing.
+   */
+  createBatch(request: BatchRequest, idempotencyKey: string): Promise<InventoryResult<Batch>>;
+  /** 409 `insufficient-stock`: some of what it made is no longer there; `batch-product-deleted`. Undoing it again writes nothing. */
+  undoBatch(batchId: number): Promise<InventoryResult<Batch>>;
   /** Open reorder suggestions (any status), oldest first. */
   getReorderSuggestions(): Promise<InventoryResult<ReorderSuggestion[]>>;
   /** Puts the item on the shopping list: answers `pushed`, or `queued` when the list could not take it yet. Accepting again adds nothing. */
@@ -447,6 +542,10 @@ function toLocation(location: Schemas['Location']): StockLocation {
   return { id: location.id ?? 0, name: location.name ?? '' };
 }
 
+function toConversion({ unit, unitAmount, baseAmount }: Schemas['ItemUnitConversion']): UnitConversion[] {
+  return isUnit(unit) && unitAmount !== undefined && baseAmount !== undefined ? [{ unit, unitAmount, baseAmount }] : [];
+}
+
 export function toStockItem(item: Schemas['Item']): StockItem {
   const baseUnit = isUnit(item.baseUnit) ? item.baseUnit : 'pcs';
   const allowed = knownUnits(item.allowedUnits);
@@ -457,6 +556,7 @@ export function toStockItem(item: Schemas['Item']): StockItem {
     amount: item.amount ?? 0,
     defaultConsumptionUnit: isUnit(item.defaultConsumptionUnit) ? item.defaultConsumptionUnit : null,
     allowedUnits: allowed.length > 0 ? allowed : [baseUnit],
+    ...(item.conversions != null && item.conversions.length > 0 && { conversions: item.conversions.flatMap(toConversion) }),
     locations: (item.locations ?? []).map(toLocation),
     reorderThreshold: item.reorderThreshold ?? null,
     // InventoryService always answers a mode; its default is suggest with a threshold, else off (PLAN D10).
@@ -636,6 +736,51 @@ function toRecipe({ product, ...recipe }: Schemas['Recipe']): Recipe {
   };
 }
 
+function toRecorded(record: Schemas['Sale'] | Schemas['Batch']): Recorded {
+  return {
+    id: record.id ?? 0,
+    createdAt: record.createdAt ?? '',
+    memberId: text(record.memberId) ?? null,
+    undoneAt: text(record.undoneAt) ?? null,
+    undoneByMemberId: text(record.undoneByMemberId) ?? null,
+  };
+}
+
+function toUsed({ itemId, quantity, unit }: Schemas['BatchLine']): ConsumptionLine {
+  return { itemId: itemId ?? 0, quantity: quantity ?? 0, unit: unit ?? '' };
+}
+
+function toSale(sale: Schemas['Sale']): Sale {
+  return {
+    ...toRecorded(sale),
+    items: (sale.items ?? []).map((item) => ({
+      ...toUsed(item),
+      name: item.itemName ?? '',
+      recipeId: item.recipeId ?? null,
+      lines: (item.lines ?? []).map((line) => ({
+        ...toUsed(line),
+        baseUnit: line.baseUnit ?? '',
+        taken: line.taken ?? 0,
+        missing: line.missing ?? 0,
+      })),
+    })),
+    missing: (sale.missing ?? []).map(({ itemId, quantity, baseUnit }) => toUsed({ itemId, quantity, unit: baseUnit })),
+  };
+}
+
+function toBatch(batch: Schemas['Batch']): Batch {
+  return {
+    ...toRecorded(batch),
+    recipeName: batch.recipeName ?? '',
+    itemId: batch.itemId ?? 0,
+    good: batch.good ?? 0,
+    failed: batch.failed ?? 0,
+    unit: batch.unit ?? '',
+    expiresOn: text(batch.expiresOn) ?? null,
+    lines: (batch.lines ?? []).map(toUsed),
+  };
+}
+
 function toShortfall(value: unknown): Shortfall | undefined {
   if (typeof value !== 'object' || value === null) {
     return undefined;
@@ -645,10 +790,10 @@ function toShortfall(value: unknown): Shortfall | undefined {
   const itemId = number(row.itemId);
   const available = number(row.available);
   const required = number(row.required);
-  if (lineId === undefined || itemId === undefined || available === undefined || required === undefined) {
+  if (itemId === undefined || available === undefined || required === undefined) {
     return undefined;
   }
-  return { lineId, itemId, available, required, baseUnit: typeof row.baseUnit === 'string' ? row.baseUnit : '' };
+  return { ...(lineId !== undefined && { lineId }), itemId, available, required, baseUnit: typeof row.baseUnit === 'string' ? row.baseUnit : '' };
 }
 
 const consumptionStatuses: readonly ConsumptionStatus[] = ['proposed', 'confirmed', 'rejected'];
@@ -913,6 +1058,40 @@ export function createInventoryApi(
         () => client.POST('/api/recipes/{id}/propose', { params: { path: { id: recipeId } }, body: { servings } }),
         toProposal,
       ),
+    getSales: () =>
+      call(
+        () => client.GET('/api/sales'),
+        (sales) => sales.map(toSale),
+      ),
+    createSale: ({ items, recordShort }, idempotencyKey) =>
+      call(
+        () =>
+          client.POST('/api/sales', {
+            params: { header: { 'Idempotency-Key': idempotencyKey } },
+            body: { items: items.map(({ itemId, quantity, unit }) => ({ itemId, quantity, unit })), ...(recordShort && { recordShort }) },
+          }),
+        toSale,
+      ),
+    undoSale: (saleId) => call(() => client.POST('/api/sales/{id}/undo', { params: { path: { id: saleId } } }), toSale),
+    getBatches: () =>
+      call(
+        () => client.GET('/api/batches'),
+        (batches) => batches.map(toBatch),
+      ),
+    createBatch: ({ recipeId, good, failed, expiresOn, lines }, idempotencyKey) =>
+      call(
+        () =>
+          client.POST('/api/batches', {
+            params: { header: { 'Idempotency-Key': idempotencyKey } },
+            body: {
+              ...{ recipeId, good, failed },
+              ...(expiresOn !== null && { expiresOn }),
+              ...(lines !== null && { lines: lines.map(({ itemId, quantity, unit }) => ({ itemId, quantity, unit })) }),
+            },
+          }),
+        toBatch,
+      ),
+    undoBatch: (batchId) => call(() => client.POST('/api/batches/{id}/undo', { params: { path: { id: batchId } } }), toBatch),
     getReorderSuggestions: () =>
       call(
         () => client.GET('/api/reorder/suggestions'),

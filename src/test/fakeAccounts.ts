@@ -28,6 +28,14 @@ interface FakeDocument {
   document: HouseholdDocument;
 }
 
+interface FakeSale {
+  readonly id: number;
+  readonly items: readonly { readonly itemId: number; readonly quantity: number }[];
+  readonly memberId: string;
+  undoneAt: string | null;
+  undoneByMemberId: string | null;
+}
+
 interface FakeStock {
   readonly item: { readonly id: number; readonly name: string; amount: number };
   readonly movements: StockMovement[];
@@ -69,6 +77,8 @@ export class FakeGateway {
   private readonly documents = new Map<string, FakeDocument>();
   /** What each household has in stock. */
   private readonly stock = new Map<string, FakeStock[]>();
+  /** The sales of each household, newest first. */
+  private readonly sales = new Map<string, FakeSale[]>();
   /** The installation has an InventoryService; without one its addresses are unknown. */
   hasInventory = true;
   /** Names of barcodes, the same in every household. */
@@ -258,6 +268,9 @@ export class FakeGateway {
       const recognitionAllowance = allowance === null ? {} : { recognitionAllowance: { plan: allowance.plan, unlimited: allowance.limit === null, ...allowance.limit } };
       return json(200, { productLookup: false, recognition, recognitionModes: modes, ...recognitionAllowance });
     }
+    if (call.startsWith('sales')) {
+      return this.answerSales(request, call, partyId, by);
+    }
     const found = stock.find(({ item }) => (id === 'by-barcode' ? item.name === this.barcodes.get(rest) : String(item.id) === id));
     if (id === undefined) {
       return json(200, []); // intake, locations, proposals, recipes, suggestions: none
@@ -275,6 +288,42 @@ export class FakeGateway {
       return json(200, found.movements.at(-1));
     }
     return json(200, found.movements);
+  }
+
+  /** Sales from stock: whoever is signed in made them. */
+  private async answerSales(request: Request, call: string, partyId: string, by: string): Promise<Response> {
+    const sales = this.sales.get(partyId) ?? [];
+    const move = (sale: FakeSale, direction: 1 | -1): void => {
+      for (const { itemId, quantity } of sale.items) {
+        const found = this.stock.get(partyId)?.find(({ item }) => item.id === itemId);
+        if (found !== undefined) {
+          found.item.amount += direction * quantity;
+        }
+      }
+    };
+    const toSale = ({ items, ...sale }: FakeSale): unknown => ({
+      ...{ ...sale, createdAt: '2026-12-30T08:00:00Z', missing: [] },
+      items: items.map((line) => {
+        const itemName = this.stock.get(partyId)?.find(({ item }) => item.id === line.itemId)?.item.name;
+        return { ...line, unit: 'pcs', itemName, recipeId: null, lines: [{ ...line, unit: 'pcs', baseUnit: 'pcs', taken: line.quantity, missing: 0 }] };
+      }),
+    });
+    if (request.method === 'GET') {
+      return json(200, sales.map(toSale));
+    }
+    const undone = sales.find(({ id }) => call === `sales/${id}/undo`);
+    if (undone !== undefined) {
+      if (undone.undoneAt === null) {
+        Object.assign(undone, { undoneAt: '2026-12-30T09:00:00Z', undoneByMemberId: by });
+        move(undone, 1);
+      }
+      return json(200, toSale(undone));
+    }
+    const { items } = (await request.json()) as Pick<FakeSale, 'items'>;
+    const sale: FakeSale = { id: sales.length + 1, items, memberId: by, undoneAt: null, undoneByMemberId: null };
+    move(sale, -1);
+    this.sales.set(partyId, [sale, ...sales]);
+    return json(201, toSale(sale));
   }
 
   /** Settings and usage as InventoryService passes them on: for the owners of the household, without an admin key. */

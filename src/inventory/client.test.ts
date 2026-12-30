@@ -578,6 +578,67 @@ describe('InventoryService client', () => {
     expect(await requests[4].json()).toEqual({ name: 'Magnet', baseUnit: 'pcs', amount: 0 });
   });
 
+  it('records, lists and undoes a sale, and leaves out recordShort unless it is wanted', async () => {
+    const row = {
+      ...{ id: 4, createdAt: '2026-12-30T08:00:00Z', memberId: 'acc1', undoneAt: null, undoneByMemberId: null },
+      items: [
+        {
+          ...{ itemId: 5, itemName: 'Latte', quantity: 2, unit: 'pcs', recipeId: 21 },
+          lines: [{ itemId: 4, quantity: 500, unit: 'ml', baseUnit: 'l', taken: 0.1, missing: 0.4 }],
+        },
+      ],
+      missing: [{ itemId: 4, quantity: 0.4, baseUnit: 'l' }],
+    };
+    const { requests, api } = recording((request) => json(request.url.endsWith('/sales') && request.method === 'POST' ? 201 : 200, request.method === 'GET' ? [row] : row));
+    const expected = {
+      ...{ id: 4, createdAt: '2026-12-30T08:00:00Z', memberId: 'acc1', undoneAt: null, undoneByMemberId: null },
+      items: [{ itemId: 5, name: 'Latte', quantity: 2, unit: 'pcs', recipeId: 21, lines: row.items[0].lines }],
+      missing: [{ itemId: 4, quantity: 0.4, unit: 'l' }],
+    };
+    const items = [{ itemId: 5, quantity: 2, unit: 'pcs' }] as const;
+
+    expect(await api.createSale({ items, recordShort: false }, 'k-1')).toEqual({ ok: true, value: expected });
+    expect(await api.createSale({ items, recordShort: true }, 'k-2')).toEqual({ ok: true, value: expected });
+    expect(await api.getSales()).toEqual({ ok: true, value: [expected] });
+    expect(await api.undoSale(4)).toEqual({ ok: true, value: expected });
+
+    const root = 'http://inventory.test:5190/api/sales';
+    expect(requests.map(({ method, url }) => `${method} ${url}`)).toEqual([`POST ${root}`, `POST ${root}`, `GET ${root}`, `POST ${root}/4/undo`]);
+    expect(requests.map(({ headers }) => headers.get('Idempotency-Key'))).toEqual(['k-1', 'k-2', null, null]);
+    expect(await requests[0].json()).toEqual({ items });
+    expect(await requests[1].json()).toEqual({ items, recordShort: true });
+  });
+
+  it('records, lists and undoes a batch, and sends lines and a date only when there are any', async () => {
+    const row = {
+      ...{ id: 6, createdAt: '2026-12-30T08:00:00Z', memberId: null, undoneAt: null, undoneByMemberId: null },
+      ...{ recipeId: 20, recipeName: 'Muffins', itemId: 3, good: 20, failed: 2, unit: 'pcs', expiresOn: '2027-01-31' },
+      lines: [{ itemId: 1, quantity: 916.667, unit: 'g' }],
+    };
+    const { requests, api } = recording((request) => json(200, request.method === 'GET' ? [row] : row));
+    const expected = Object.fromEntries(Object.entries(row).filter(([name]) => name !== 'recipeId'));
+
+    const batch = { recipeId: 20, good: 20, failed: 2 };
+    expect(await api.createBatch({ ...batch, expiresOn: null, lines: null }, 'k-1')).toEqual({ ok: true, value: expect.objectContaining(expected) });
+    await api.createBatch({ ...batch, expiresOn: '2027-01-31', lines: [] }, 'k-2');
+    expect(await api.getBatches()).toEqual({ ok: true, value: [expect.objectContaining(expected)] });
+    await api.undoBatch(6);
+
+    const root = 'http://inventory.test:5190/api/batches';
+    expect(requests.map(({ method, url }) => `${method} ${url}`)).toEqual([`POST ${root}`, `POST ${root}`, `GET ${root}`, `POST ${root}/6/undo`]);
+    expect(requests.map(({ headers }) => headers.get('Idempotency-Key'))).toEqual(['k-1', 'k-2', null, null]);
+    expect(await requests[0].json()).toEqual(batch);
+    expect(await requests[1].json()).toEqual({ ...batch, expiresOn: '2027-01-31', lines: [] });
+  });
+
+  it('reads what a sale is short of, though its lines have no number yet', async () => {
+    const shortfalls = [{ itemId: 4, baseUnit: 'ml', available: 100, required: 500 }];
+    const { api } = recording(() => json(409, { status: 409, code: 'insufficient-stock', shortfalls }, 'application/problem+json'));
+    expect(await api.createSale({ items: [{ itemId: 5, quantity: 2, unit: 'pcs' }], recordShort: false }, 'k')).toEqual(
+      expect.objectContaining({ ok: false, status: 409, code: 'insufficient-stock', shortfalls }),
+    );
+  });
+
   it('reads which recipe makes an item already', async () => {
     const { api } = recording(() =>
       json(409, { title: 'Another recipe makes this item.', status: 409, code: 'recipe-product-taken', recipeId: 20, recipeName: 'Muffins' }),

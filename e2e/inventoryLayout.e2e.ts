@@ -43,6 +43,12 @@ const languages = {
     device: 'Photo from this device',
     edit: 'Edit ',
     tryAgain: 'Try again',
+    sold: 'Sold',
+    made: 'Made a batch',
+    recordSale: 'Record the sale',
+    recordBatch: 'Record the batch',
+    someFailed: 'Some failed',
+    undo: 'Undo',
   },
   bg: {
     products: ['Пълнозърнест хляб', 'Прясно мляко с намалена масленост', 'Яйца'],
@@ -73,6 +79,12 @@ const languages = {
     device: 'Снимка от това устройство',
     edit: 'Редактирай ',
     tryAgain: 'Опитай пак',
+    sold: 'Продадено',
+    made: 'Направена партида',
+    recordSale: 'Запиши продажбата',
+    recordBatch: 'Запиши партидата',
+    someFailed: 'Има неуспешни',
+    undo: 'Отмени',
   },
   es: {
     products: ['Pan de molde integral', 'Leche semidesnatada ecológica', 'Huevos'],
@@ -103,6 +115,12 @@ const languages = {
     device: 'Foto de este dispositivo',
     edit: 'Editar ',
     tryAgain: 'Reintentar',
+    sold: 'Vendido',
+    made: 'Tanda hecha',
+    recordSale: 'Registrar la venta',
+    recordBatch: 'Registrar la tanda',
+    someFailed: 'Algo ha salido mal',
+    undo: 'Deshacer',
   },
 } as const;
 
@@ -134,6 +152,18 @@ async function fakeInventory(page: Page, { products: [bread, milk, eggs], places
       { id: 2, itemId: 3, quantity: 12, unit: 'pcs' },
     ],
     product: { itemId: 1, quantity: 1234.5, unit: 'pcs', mode: 'forStock' },
+  };
+  const short = { title: 'Not enough stock.', status: 409, code: 'insufficient-stock' };
+  const sale = (id: number, isUndone = false) => ({
+    ...{ id, createdAt: at, undoneAt: isUndone ? at : null, missing: [{ itemId: 2, quantity: 0.125, baseUnit: 'l' }] },
+    items: [
+      { itemId: 1, itemName: bread, quantity: 1234.5, unit: 'pcs', recipeId: 1, lines: [{ itemId: 2, quantity: 1250.5, unit: 'ml', baseUnit: 'l', taken: 1.125, missing: 0.125 }] },
+      { itemId: 3, itemName: eggs, quantity: 12, unit: 'pcs', recipeId: null, lines: [] },
+    ],
+  });
+  const batch = {
+    ...{ id: 1, createdAt: at, recipeName: recipe.name, itemId: 1, good: 1234.5, failed: 12, unit: 'pcs', expiresOn: '2027-01-31' },
+    lines: recipe.lines,
   };
   const engine = (name: string, models: string[], key: object) => ({ name, kind: 'anthropic', models, needsKey: true, key });
   const answers: Record<string, unknown> = {
@@ -193,6 +223,11 @@ async function fakeInventory(page: Page, { products: [bread, milk, eggs], places
         { lineId: 2, itemId: 2, baseUnit: 'l', available: 1234.5, required: 1250.5 },
       ],
     },
+    'GET /api/sales': [sale(1, true), sale(2)],
+    'POST /api/sales': { ...short, shortfalls: [{ itemId: 1, baseUnit: 'pcs', available: 1, required: 2 }] },
+    'GET /api/batches': [batch],
+    'POST /api/batches': { ...short, shortfalls: [{ itemId: 2, baseUnit: 'l', available: 1234.5, required: 12345.125 }] },
+    'POST /api/batches/1/undo': { ...short, shortfalls: [{ itemId: 1, baseUnit: 'pcs', available: 1, required: 1234.5 }] },
     'POST /api/Items/2/movements': {
       ...{ title: 'Not enough stock.', status: 409, code: 'insufficient-stock' },
       ...{ baseUnit: 'l', available: 1234.5, required: 12345.5 },
@@ -334,6 +369,77 @@ for (const [language, words] of Object.entries(languages)) {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('alertdialog')).toBeVisible();
       await fits(page, 'recipe-unsaved');
+    });
+
+    test(`what was sold and made fits a 360 px screen in ${language}`, async ({ page }) => {
+      const dialog = page.getByRole('dialog');
+      const question = page.getByRole('alertdialog');
+      const [bread, milk] = words.products;
+      await open(page, '#/inventory/stock');
+      await button(page, words.sold).click();
+      await fits(page, 'sale');
+      await button(page, words.recordSale).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await fits(page, 'sale-nothing');
+      for (const name of [bread, milk]) {
+        await dialog.getByRole('group', { name, exact: true }).getByRole('button').click();
+      }
+      const quantities = dialog.getByRole('group').getByRole('textbox');
+      await quantities.last().fill('1,2345');
+      await button(page, words.recordSale).click();
+      await fits(page, 'sale-wrong');
+      await quantities.last().fill('12345,125');
+      await button(page, words.recordSale).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await fits(page, 'sale-short');
+      await page.route('**/api/sales', (route) => route.abort());
+      await button(page, words.recordSale).click();
+      await expect(button(page, words.tryAgain)).toBeVisible();
+      await fits(page, 'sale-unanswered');
+      await page.keyboard.press('Escape');
+      await expect(question).toBeVisible();
+      await fits(page, 'sale-unanswered-close');
+      await page.unroute('**/api/sales');
+
+      await open(page, '#/inventory/stock');
+      const recorded = { id: 9, createdAt: at, items: [{ itemId: 1, itemName: bread, quantity: 1234.5, unit: 'pcs', recipeId: null, lines: [] }], missing: [{ itemId: 2, quantity: 0.125, baseUnit: 'l' }] };
+      await page.route('**/api/sales', (route) => route.fulfill({ status: 201, json: recorded }));
+      await button(page, words.sold).click();
+      await dialog.getByRole('group', { name: bread, exact: true }).getByRole('button').click();
+      await button(page, words.recordSale).click();
+      await expect(dialog).toHaveCount(0);
+      await button(page, words.undo).click(); // which the fake refuses
+      await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+      await fits(page, 'sale-done');
+      await page.unroute('**/api/sales');
+
+      await button(page, words.made).click();
+      await button(page, words.someFailed).click();
+      await fits(page, 'batch');
+      await dialog.getByRole('textbox').first().fill('');
+      await dialog.locator('input[type="date"]').fill('2020-01-31');
+      await button(page, words.recordBatch).click();
+      await fits(page, 'batch-wrong');
+      await dialog.getByRole('textbox').first().fill('1234,5');
+      await dialog.locator('input[type="date"]').fill('2099-01-31');
+      await button(page, words.recordBatch).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await fits(page, 'batch-short');
+      await dialog.getByRole('alert').getByRole('button').first().click();
+      await expect(dialog.getByRole('textbox')).toHaveCount(1); // the dialog over it hides the batch
+      await dialog.getByRole('textbox').fill('1');
+      await button(page, words.save).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await fits(page, 'count');
+
+      await open(page, '#/inventory/sales');
+      await expect(page.getByRole('listitem')).toHaveCount(3);
+      await fits(page, 'sales');
+      await page.getByRole('listitem').getByRole('button').filter({ hasText: words.undo }).last().click();
+      await fits(page, 'undo');
+      await question.getByRole('button').last().click();
+      await expect(question.getByRole('alert')).toBeVisible();
+      await fits(page, 'undo-failed');
     });
 
     test(`the photo dialog fits a 360 px screen in ${language}`, async ({ page }) => {

@@ -142,6 +142,36 @@ describe('the history of an item', () => {
   });
 });
 
+describe('what was sold', () => {
+  it('can be recorded by every member, and the list says who recorded and who undid it', async () => {
+    const { page, home } = await openHome();
+    await user.click(await button('Sold'));
+    await user.click(await button('Milk: more'));
+    await user.click(await button('Record the sale'));
+    await waitFor(() => expect(screen.getByText('Sold: Milk 1 pcs.')).toBeInTheDocument());
+    page.close();
+
+    // Boris owns nothing here, and has both actions all the same.
+    expect(gateway.members(home).Boris).toBe('member');
+    gateway.signIn('Boris');
+    await openPage('').started;
+    await button('Open list'); // somebody else starts at the lists
+    go('#/inventory/stock');
+    expect(await rows()).toEqual(['MilkNo location2 pcs']);
+    expect(await button('Made a batch')).toBeInTheDocument();
+    await user.click(await button('Sold'));
+    await user.click(await button('Milk: more'));
+    await user.click(await button('Record the sale'));
+    await waitFor(() => expect(screen.getByText('Sold: Milk 1 pcs.')).toBeInTheDocument());
+    await user.click(screen.getByRole('link', { name: 'Last sales and batches' }));
+    const log = async () => within(await screen.findByRole('list', { name: 'Sales and batches' })).getAllByRole('listitem').map((x) => x.textContent);
+    await waitFor(async () => expect(await log()).toEqual([expect.stringMatching(/ · by Boris \(you\)Undo$/), expect.stringMatching(/ · by AnaUndo$/)]));
+    await user.click(screen.getAllByRole('button', { name: 'Undo – Sold: Milk 1 pcs.' })[1]);
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Undo' }));
+    await waitFor(async () => expect((await log())[1]).toMatch(/ · by AnaUndone .* · by Boris \(you\)$/));
+  });
+});
+
 describe('switching households', () => {
   it('switches the stock, with nothing left over from the other', async () => {
     const { cabin } = await openHome();

@@ -20,6 +20,7 @@ import { MovementForm } from './MovementForm';
 import { ProblemAlert } from './ProblemAlert';
 import { describeReorder } from './reorderFormat';
 import { ReorderSettingsForm } from './ReorderSettingsForm';
+import { SellAndMake } from './SellAndMake';
 import { formatChange, formatQuantity, formatWhen, movementMaker, movementNote, type LoadPeople, type People } from './stockFormat';
 
 type History =
@@ -39,14 +40,14 @@ interface StockItemViewProps {
   readonly onChange: (item: StockItem) => void;
   /** The items as InventoryService has them now; some may have been added here. */
   readonly onItems: (items: readonly StockItem[]) => void;
-  /** A recipe changed: the items may say something else about what makes them. */
-  readonly onRecipeChange: () => void;
+  /** Something was sold or made, or a recipe changed: the items are to be read again. */
+  readonly onStockChange: () => void;
   /** InventoryService no longer has the item. */
   readonly onGone: () => void;
 }
 
-/** One item: amount, locations, a form to record a movement, what it is made of, its reorder settings and its history, newest first. */
-export function StockItemView({ item, items, api, loadPeople, onBack, onChange, onItems, onRecipeChange, onGone }: StockItemViewProps) {
+/** One item: amount, locations, "Sold" and "Made a batch", a form to record a movement, what it is made of, its reorder settings and its history, newest first. */
+export function StockItemView({ item, items, api, loadPeople, onBack, onChange, onItems, onStockChange, onGone }: StockItemViewProps) {
   const texts = useTexts();
   const { t } = texts;
   const [history, setHistory] = useState<History>({ kind: 'loading' });
@@ -112,6 +113,17 @@ export function StockItemView({ item, items, api, loadPeople, onBack, onChange, 
             : t('inventory.noLocation')}
         </Typography>
       </Box>
+      <SellAndMake
+        key={item.id}
+        api={api}
+        items={items}
+        item={item}
+        onChanged={() => {
+          setNotice(null);
+          setAttempt((n) => n + 1);
+          onStockChange();
+        }}
+      />
       {notice !== null && (
         <Alert severity="success" role="status" onClose={() => setNotice(null)}>
           {notice}
@@ -142,7 +154,7 @@ export function StockItemView({ item, items, api, loadPeople, onBack, onChange, 
               if (message !== null) {
                 setNotice(message);
               }
-              onRecipeChange();
+              onStockChange();
             }}
           />
         </CardContent>

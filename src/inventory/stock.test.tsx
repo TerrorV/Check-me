@@ -180,7 +180,7 @@ describe('stock item', () => {
     expect(rows()).toEqual(['MilkFridge1.75 l']);
   });
 
-  it('records a sale, an intake and a correction either way with the right sign', async () => {
+  it('records use, an intake and a correction either way with the right sign', async () => {
     const api = new FakeInventoryApi({ items: [flour] });
     const { user } = renderStock(api);
     const region = await openItem(user, 'Flour');
@@ -196,13 +196,13 @@ describe('stock item', () => {
       await waitFor(() => expect(within(region).getByRole('status')).toHaveTextContent(new RegExp(`^${reason} `)));
     };
 
-    await record('Sold', '100', 'g');
+    await record('Used', '100', 'g');
     await record('Added', '1,5', 'kg');
     await record('Correction', '50', 'g', 'Remove');
     await record('Correction', '0.2', 'kg', 'Add');
 
     expect(api.recorded.map((r) => r.request)).toEqual([
-      { quantity: -100, unit: 'g', reason: 'sale' },
+      { quantity: -100, unit: 'g', reason: 'consumption' },
       { quantity: 1.5, unit: 'kg', reason: 'intake' },
       { quantity: -50, unit: 'g', reason: 'correction' },
       { quantity: 0.2, unit: 'kg', reason: 'correction' },

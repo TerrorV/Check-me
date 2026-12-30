@@ -14,7 +14,8 @@ import { describeFailure, describeShortStock, describeUnitRefusal, type Problem 
 import { ProblemAlert } from './ProblemAlert';
 import { formatChange, formatQuantity, unitText } from './stockFormat';
 
-const reasons: readonly MovementReason[] = ['consumption', 'sale', 'intake', 'correction'];
+// Not `sale`: "Sold" is an action of its own (SellAndMake), which also knows what is made to order.
+const reasons: readonly MovementReason[] = ['consumption', 'intake', 'correction'];
 const noteLimit = 500;
 
 interface MovementFormProps {
@@ -30,9 +31,9 @@ interface MovementFormProps {
   readonly onGone: () => void;
 }
 
-/** Consumption and sale default to the item's consumption unit, the rest to its base unit (InventoryService PLAN D7). */
+/** Consumption defaults to the item's consumption unit, the rest to its base unit (InventoryService PLAN D7). */
 function defaultUnit(item: StockItem, reason: MovementReason): Unit {
-  const preferred = reason === 'consumption' || reason === 'sale' ? item.defaultConsumptionUnit : null;
+  const preferred = reason === 'consumption' ? item.defaultConsumptionUnit : null;
   if (preferred !== null && item.allowedUnits.includes(preferred)) {
     return preferred;
   }

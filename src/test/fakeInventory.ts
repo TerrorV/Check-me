@@ -3,9 +3,13 @@
 // recipe rules of INV-041/INV-042/INV-103 (a name once, an item made by one recipe and never from itself, edit only while proposed, confirm all lines or none with every shortfall listed,
 // confirm twice writes once, recipes scaled to the servings asked for) and the reorder rules of INV-050..052 (threshold
 // and mode with their 400s, one open suggestion per low item, accept pushes once with a fixed list item id, a failed
-// push stays queued, dismiss only before the push, a closed suggestion refuses both) that the screens rely on.
+// push stays queued, dismiss only before the push, a closed suggestion refuses both) and the sale and batch rules of
+// INV-104/INV-105 (all or nothing, what is made to order takes its recipe's lines, a key counts once, recordShort takes
+// what is there, undo once and not when the product is gone) that the screens rely on.
 import type {
   AssignIntakeRequest,
+  Batch,
+  BatchRequest,
   CandidateAnswer,
   Capabilities,
   ConsumptionLine,
@@ -27,6 +31,8 @@ import type {
   RecipeRequest,
   ReorderSettings,
   ReorderSuggestion,
+  Sale,
+  SaleRequest,
   Shortfall,
   StockItem,
   StockLocation,
@@ -150,7 +156,18 @@ export class FakeInventoryApi implements InventoryApi {
   readonly calls: Method[] = [];
   /** The next call of a method answers this failure instead. */
   readonly failNext = new Map<Method, InventoryFailure>();
+  /** The next call of a method does its work, but its answer is lost. */
+  readonly loseNext = new Set<Method>();
   private nextItemId = 1000;
+  /** Newest first. */
+  sales: Sale[];
+  batches: Batch[];
+  /** Every createSale and createBatch call with its key, accepted or not. */
+  readonly sold: { request: SaleRequest; idempotencyKey: string }[] = [];
+  readonly made: { request: BatchRequest; idempotencyKey: string }[] = [];
+  /** The body and the ID of what each key recorded. */
+  private readonly recordKeys = new Map<string, { body: string; id: number }>();
+  private nextRecordId = 50;
   proposals: ConsumptionProposal[];
   recipes: Recipe[];
   /** Every replaceProposalLines call that was accepted. */
@@ -184,6 +201,8 @@ export class FakeInventoryApi implements InventoryApi {
       proposals?: ConsumptionProposal[];
       recipes?: Recipe[];
       suggestions?: ReorderSuggestion[];
+      sales?: Sale[];
+      batches?: Batch[];
       pushToList?: ShoppingListPush;
     } = {},
   ) {
@@ -199,6 +218,8 @@ export class FakeInventoryApi implements InventoryApi {
     this.proposals = init.proposals ?? [];
     this.recipes = init.recipes ?? [];
     this.suggestions = init.suggestions ?? [];
+    this.sales = init.sales ?? [];
+    this.batches = init.batches ?? [];
     this.pushToList = init.pushToList;
   }
 
@@ -653,6 +674,191 @@ export class FakeInventoryApi implements InventoryApi {
     this.proposals = [...this.proposals, created];
     return { ok: true, value: created };
   }
+
+  private inBase({ itemId, quantity, unit }: ConsumptionLine): number {
+    return toBase(quantity, unit as Unit, this.items.find((x) => x.id === itemId)!.baseUnit);
+  }
+
+  private short(shortfalls: Shortfall[]): InventoryFailure {
+    return { ok: false, status: 409, title: 'Not enough stock.', code: 'insufficient-stock', shortfalls };
+  }
+
+  /** Takes every line from stock, or nothing; a short line leaves what is there to the lines after it. */
+  private take(lines: readonly ConsumptionLine[]): InventoryFailure | undefined {
+    const running = new Map(this.items.map((x) => [x.id, x.amount]));
+    const shortfalls: Shortfall[] = [];
+    for (const line of lines) {
+      const available = running.get(line.itemId) ?? 0;
+      const required = this.inBase(line);
+      if (available < required) {
+        shortfalls.push({ itemId: line.itemId, baseUnit: this.items.find((x) => x.id === line.itemId)!.baseUnit, available, required });
+      } else {
+        running.set(line.itemId, round3(available - required));
+      }
+    }
+    if (shortfalls.length > 0) {
+      return this.short(shortfalls);
+    }
+    this.items = this.items.map((x) => ({ ...x, amount: running.get(x.id) ?? x.amount }));
+    return undefined;
+  }
+
+  private addStock(itemId: number, amount: number): void {
+    this.items = this.items.map((x) => (x.id === itemId ? { ...x, amount: round3(x.amount + amount) } : x));
+  }
+
+  /** What an earlier call with the key recorded: its ID, a conflict, or nothing. */
+  private earlier(key: string, request: SaleRequest | BatchRequest): number | InventoryFailure | undefined {
+    const found = this.recordKeys.get(key);
+    return found === undefined || found.body === JSON.stringify(request)
+      ? found?.id
+      : { ok: false, status: 409, title: 'Idempotency key already used.', code: 'idempotency-key-conflict' };
+  }
+
+  private newRecord(key: string, request: SaleRequest | BatchRequest) {
+    const id = this.nextRecordId++;
+    this.recordKeys.set(key, { body: JSON.stringify(request), id });
+    return { id, createdAt: new Date().toISOString(), memberId: null, undoneAt: null, undoneByMemberId: null };
+  }
+
+  private answer<T>(method: Method, value: T): InventoryResult<T> {
+    return this.loseNext.delete(method) ? { ok: false, status: 0 } : { ok: true, value };
+  }
+
+  async getSales(): Promise<InventoryResult<Sale[]>> {
+    return this.injected('getSales') ?? { ok: true, value: this.sales };
+  }
+
+  async createSale(request: SaleRequest, idempotencyKey: string): Promise<InventoryResult<Sale>> {
+    this.sold.push({ request, idempotencyKey });
+    const before = this.earlier(idempotencyKey, request);
+    const failure = this.injected('createSale') ?? (typeof before === 'object' ? before : undefined);
+    if (failure !== undefined) {
+      return failure;
+    }
+    if (before !== undefined) {
+      return this.answer('createSale', this.sales.find((x) => x.id === before)!);
+    }
+    const refused = this.checkLines(request.items);
+    if (refused !== undefined) {
+      return refused;
+    }
+    const planned: { item: ConsumptionLine; recipe: Recipe | undefined; lines: readonly ConsumptionLine[] }[] = [];
+    for (const item of request.items) {
+      const recipe = this.recipes.find(({ product }) => product?.itemId === item.itemId && product.mode === 'toOrder');
+      if (recipe?.lines.length === 0) {
+        return { ok: false, status: 409, title: 'Recipe has no lines.', detail: `Recipe ${recipe.id} has no lines.`, code: 'recipe-empty' };
+      }
+      const times = recipe?.product == null ? 1 : this.inBase(item) / this.inBase(recipe.product);
+      planned.push({ item, recipe, lines: recipe?.lines.map((x) => ({ ...x, quantity: round3(x.quantity * times) })) ?? [item] });
+    }
+    if (!request.recordShort) {
+      const short = this.take(planned.flatMap(({ lines }) => lines));
+      if (short !== undefined) {
+        return short;
+      }
+    }
+    const missing = new Map<number, ConsumptionLine>();
+    const items = planned.map(({ item, recipe, lines }) => ({
+      ...{ itemId: item.itemId, quantity: item.quantity, unit: item.unit, recipeId: recipe?.id ?? null },
+      name: this.items.find((x) => x.id === item.itemId)!.name,
+      lines: lines.map(({ itemId, quantity, unit }) => {
+        const { amount, baseUnit } = this.items.find((x) => x.id === itemId)!;
+        const needed = this.inBase({ itemId, quantity, unit });
+        const taken = request.recordShort ? Math.min(amount, needed) : needed;
+        if (request.recordShort) {
+          this.addStock(itemId, -taken);
+        }
+        if (taken < needed) {
+          missing.set(itemId, { itemId, unit: baseUnit, quantity: round3((missing.get(itemId)?.quantity ?? 0) + needed - taken) });
+        }
+        return { itemId, quantity, unit, baseUnit, taken, missing: round3(needed - taken) };
+      }),
+    }));
+    const sale: Sale = { ...this.newRecord(idempotencyKey, request), items, missing: [...missing.values()] };
+    this.sales = [sale, ...this.sales];
+    return this.answer('createSale', sale);
+  }
+
+  async undoSale(saleId: number): Promise<InventoryResult<Sale>> {
+    const failure = this.injected('undoSale');
+    const found = this.sales.find((x) => x.id === saleId);
+    if (failure !== undefined || found === undefined) {
+      return failure ?? { ok: false, status: 404, title: 'Sale not found.' };
+    }
+    if (found.undoneAt !== null) {
+      return { ok: true, value: found };
+    }
+    found.items.flatMap(({ lines }) => lines).forEach(({ itemId, taken }) => this.addStock(itemId, taken));
+    const undone = { ...found, undoneAt: new Date().toISOString() };
+    this.sales = this.sales.map((x) => (x === found ? undone : x));
+    return this.answer('undoSale', undone);
+  }
+
+  async getBatches(): Promise<InventoryResult<Batch[]>> {
+    return this.injected('getBatches') ?? { ok: true, value: this.batches };
+  }
+
+  async createBatch(request: BatchRequest, idempotencyKey: string): Promise<InventoryResult<Batch>> {
+    this.made.push({ request, idempotencyKey });
+    const before = this.earlier(idempotencyKey, request);
+    const failure = this.injected('createBatch') ?? (typeof before === 'object' ? before : undefined);
+    if (failure !== undefined) {
+      return failure;
+    }
+    if (before !== undefined) {
+      return this.answer('createBatch', this.batches.find((x) => x.id === before)!);
+    }
+    const { recipeId, good, failed, expiresOn } = request;
+    const recipe = this.recipes.find((x) => x.id === recipeId);
+    if (recipe === undefined || good + failed <= 0) {
+      return { ok: false, status: 400, title: 'Invalid batch.', detail: 'No such recipe, or nothing made.' };
+    }
+    const { product } = recipe;
+    if (product?.mode !== 'forStock') {
+      return { ok: false, status: 409, title: 'Recipe does not make an item for stock.', code: 'recipe-not-for-stock' };
+    }
+    if (recipe.lines.length === 0) {
+      return { ok: false, status: 409, title: 'Recipe has no lines.', code: 'recipe-empty' };
+    }
+    const lines = (request.lines ?? recipe.lines.map((x) => ({ ...x, quantity: round3((x.quantity * (good + failed)) / product.quantity) }))).map(
+      ({ itemId, quantity, unit }) => ({ itemId, quantity, unit }),
+    );
+    const refused = this.checkLines(lines) ?? this.take(lines);
+    if (refused !== undefined) {
+      return refused;
+    }
+    this.addStock(product.itemId, this.inBase({ ...product, quantity: good }));
+    const batch: Batch = {
+      ...this.newRecord(idempotencyKey, request),
+      ...{ recipeName: recipe.name, itemId: product.itemId, good, failed, unit: product.unit, expiresOn, lines },
+    };
+    this.batches = [batch, ...this.batches];
+    return this.answer('createBatch', batch);
+  }
+
+  async undoBatch(batchId: number): Promise<InventoryResult<Batch>> {
+    const failure = this.injected('undoBatch');
+    const found = this.batches.find((x) => x.id === batchId);
+    if (failure !== undefined || found === undefined) {
+      return failure ?? { ok: false, status: 404, title: 'Batch not found.' };
+    }
+    if (found.undoneAt !== null) {
+      return { ok: true, value: found };
+    }
+    if (!this.items.some((x) => x.id === found.itemId)) {
+      return { ok: false, status: 409, title: 'The item this batch made was deleted.', code: 'batch-product-deleted' };
+    }
+    const refused = this.take([{ itemId: found.itemId, quantity: found.good, unit: found.unit }]);
+    if (refused !== undefined) {
+      return refused;
+    }
+    found.lines.filter(({ itemId }) => this.items.some((x) => x.id === itemId)).forEach((line) => this.addStock(line.itemId, this.inBase(line)));
+    const undone = { ...found, undoneAt: new Date().toISOString() };
+    this.batches = this.batches.map((x) => (x === found ? undone : x));
+    return this.answer('undoBatch', undone);
+  }
+
   private storeSuggestion(updated: ReorderSuggestion): ReorderSuggestion {
     this.suggestions = this.suggestions.map((x) => (x.id === updated.id ? updated : x));
     return updated;

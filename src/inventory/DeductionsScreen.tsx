@@ -15,6 +15,7 @@ import { ProblemAlert } from './ProblemAlert';
 import { ProposalCard } from './ProposalCard';
 import { RecipeProposeForm } from './RecipeProposeForm';
 import { inventoryHash } from './route';
+import { SellAndMake } from './SellAndMake';
 
 type Load =
   | { readonly kind: 'loading' }
@@ -77,16 +78,20 @@ export function DeductionsScreen({ api }: { readonly api: InventoryApi }) {
     update((ready) => ({ proposals: ready.proposals.filter((p) => p.id !== proposal.id) }));
   };
 
+  /** Stock changed: take the server's amounts for the cards. */
+  const refreshItems = (): void => {
+    void api.getItems().then((items) => {
+      if (items.ok) {
+        update(() => ({ items: items.value }));
+      }
+    });
+  };
+
   const done = (proposal: ConsumptionProposal, message: string): void => {
     setNotice({ severity: 'success', text: message });
     remove(proposal);
-    // A confirmation changed stock: take the server's amounts for the remaining cards.
     if (proposal.status === 'confirmed') {
-      void api.getItems().then((items) => {
-        if (items.ok) {
-          update(() => ({ items: items.value }));
-        }
-      });
+      refreshItems();
     }
   };
 
@@ -115,6 +120,7 @@ export function DeductionsScreen({ api }: { readonly api: InventoryApi }) {
 
   return (
     <Stack spacing={2} sx={{ p: 2 }}>
+      {load.items.length > 0 && <SellAndMake api={api} items={load.items} onChanged={refreshItems} />}
       {notice !== null && (
         <Alert severity={notice.severity} role="status" onClose={() => setNotice(null)}>
           {notice.text}

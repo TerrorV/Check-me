@@ -324,6 +324,128 @@ test('what something is made of: a muffin from flour and eggs, and a printed par
   await expect(button(page, 'Note what goes into it')).toBeVisible();
 });
 
+// CM-125: a bakery that makes muffins ahead and lattes when they are ordered.
+test('a batch of 20, 3 sold from stock, 2 made to order, a sale short of stock, a lost answer and undoing', async ({ browser }) => {
+  const page = await openPage(browser);
+  const ana = person('Ana');
+  await signIn(page, ana);
+  const home = await createHousehold(page, 'Our bakery');
+  const inventory = `/parties/${home}/inventory/api`;
+  const add = async (item: object): Promise<number> => ((await call(page.context(), 'POST', `${inventory}/Items`, item)) as { id: number }).id;
+  const flour = await add({ name: 'Flour', amount: 1, baseUnit: 'kg', defaultConsumptionUnit: 'g' });
+  const eggs = await add({ name: 'Eggs', amount: 30 });
+  const milk = await add({ name: 'Milk', amount: 1, baseUnit: 'l', defaultConsumptionUnit: 'ml' });
+  const muffin = await add({ name: 'Muffin', amount: 0 });
+  const latte = await add({ name: 'Latte', amount: 0 });
+  await call(page.context(), 'POST', `${inventory}/recipes`, {
+    ...{ name: 'Muffins', servings: 1, product: { itemId: muffin, quantity: 12, unit: 'pcs', mode: 'forStock' } },
+    lines: [
+      { itemId: flour, quantity: 500, unit: 'g' },
+      { itemId: eggs, quantity: 2, unit: 'pcs' },
+    ],
+  });
+  await call(page.context(), 'POST', `${inventory}/recipes`, {
+    ...{ name: 'Latte', servings: 1, product: { itemId: latte, quantity: 1, unit: 'pcs', mode: 'toOrder' } },
+    lines: [{ itemId: milk, quantity: 250, unit: 'ml' }],
+  });
+  const amounts = async (): Promise<unknown> =>
+    Object.fromEntries(((await call(page.context(), 'GET', `${inventory}/Items`)) as { name: string; amount: number }[]).map((x) => [x.name, x.amount]));
+  const count = async (what: string): Promise<number> => ((await call(page.context(), 'GET', `${inventory}/${what}`)) as unknown[]).length;
+  const dialog = page.getByRole('dialog');
+  const status = page.getByRole('status');
+
+  // A batch of 20, two more failed; there is more flour than was thought.
+  await openStock(page);
+  await button(page, 'Made a batch').click();
+  await dialog.getByLabel('How many good ones (pcs)').fill('20');
+  await expect(dialog.getByLabel('Flour (g)')).toHaveValue('833.333');
+  await button(page, 'Some failed').click();
+  await expect(dialog.getByLabel('How many failed (pcs)')).toBeFocused();
+  await page.keyboard.type('10');
+  await button(page, 'Record the batch').click();
+  await expect(dialog.getByRole('alert')).toContainText('Flour: 0.25 kg missing, 1 kg in stock.');
+  await expect(button(page, 'Record it anyway')).toHaveCount(0);
+  await button(page, 'Correct the stock of Flour').click();
+  await page.getByLabel('How much is really there (kg)').fill('5');
+  await button(page, 'Save').click();
+  await expect(page.getByRole('dialog', { name: 'Made a batch' })).toBeVisible();
+  await dialog.getByLabel('How many failed (pcs)').fill('0');
+  await dialog.getByLabel('Expires on (optional)').fill('2099-01-31');
+  await button(page, 'Record the batch').click();
+  await expect(status).toContainText('Made: Muffin 20 pcs. Used: Flour 833.333 g, Eggs 3.333 pcs.');
+  await expect(dialog).toHaveCount(0);
+  await expect(stock(page).filter({ hasText: 'Muffin' })).toContainText('20 pcs');
+  expect(await amounts()).toEqual({ Flour: 4.167, Eggs: 26.667, Milk: 1, Muffin: 20, Latte: 0 });
+
+  // 3 from stock and 2 made to order. The answer is lost on the way back: it counts once all the same.
+  await button(page, 'Sold').click();
+  for (const name of ['Muffin', 'Muffin', 'Muffin', 'Latte', 'Latte']) {
+    await button(page, `${name}: more`).click();
+  }
+  await page.route('**/api/sales', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.fallback();
+      return;
+    }
+    await route.fetch();
+    await route.abort();
+  });
+  await button(page, 'Record the sale').click();
+  await expect(dialog.getByRole('alert')).toContainText('It is not known whether this was recorded.');
+  await expect(button(page, 'Muffin: more')).toBeDisabled();
+  await page.unroute('**/api/sales');
+  await button(page, 'Try again').click();
+  await expect(status).toContainText('Sold: Muffin 3 pcs, Latte 2 pcs. Used: Milk 500 ml.');
+  expect(await amounts()).toEqual({ Flour: 4.167, Eggs: 26.667, Milk: 0.5, Muffin: 17, Latte: 0 });
+  expect(await count('sales')).toBe(1);
+
+  // Three more need 750 ml, and there are 500.
+  await stock(page).filter({ hasText: 'Latte' }).click();
+  await button(page, 'Sold').click();
+  await button(page, 'Latte: more').click();
+  await button(page, 'Latte: more').click();
+  await button(page, 'Record the sale').click();
+  await expect(dialog.getByRole('alert')).toContainText('Milk: 0.25 l missing, 0.5 l in stock.');
+  expect(await count('sales')).toBe(1);
+  await button(page, 'Record it anyway').dblclick();
+  await expect(status).toContainText('Sold: Latte 3 pcs.');
+  await expect(status).toContainText('Missing: Milk 0.25 l.');
+  expect(await count('sales')).toBe(2);
+  expect(await amounts()).toMatchObject({ Milk: 0 });
+  await button(page, 'Undo').click();
+  await expect(status).toContainText('The sale was undone: Latte 3 pcs.');
+  expect(await amounts()).toMatchObject({ Milk: 0.5 });
+
+  // Another member sees who did it, and cannot undo a batch of which some was sold.
+  const { token } = (await call(page.context(), 'POST', `/accounts/v1/parties/${home}/invitations`)) as { token: string };
+  const other = await openPage(browser);
+  const boris = person('Boris');
+  await signIn(other, boris);
+  await call(other.context(), 'POST', '/accounts/v1/invitations/accept', { token });
+  await other.reload();
+  await openStock(other);
+  await expect(button(other, 'Sold')).toBeVisible();
+  await other.getByRole('link', { name: 'Last sales and batches' }).click();
+  const log = other.getByRole('list', { name: 'Sales and batches' }).getByRole('listitem');
+  await expect(log).toHaveCount(3);
+  await expect(log.nth(0)).toContainText('Sold: Latte 3 pcs.');
+  await expect(log.nth(0)).toContainText(new RegExp(`Undone .* by ${ana}$`));
+  await expect(log.nth(1)).toContainText(`by ${ana}`);
+  await expect(log.nth(2)).toContainText('expires Jan 31, 2099');
+  await button(other, 'Undo – Made: Muffin 20 pcs.').click();
+  const question = other.getByRole('alertdialog');
+  await question.getByRole('button', { name: 'Undo' }).click();
+  await expect(question).toContainText('of Muffin only 17 pcs are left, and 20 pcs would be taken back.');
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await button(other, 'Undo – Sold: Muffin 3 pcs, Latte 2 pcs.').click();
+  await question.getByRole('button', { name: 'Undo' }).click();
+  await expect(log.nth(1)).toContainText(new RegExp(`Undone .* by ${boris} \\(you\\)$`));
+  await button(other, 'Undo – Made: Muffin 20 pcs.').click();
+  await question.getByRole('button', { name: 'Undo' }).click();
+  await expect(log.nth(2)).toContainText('Undone');
+  expect(await amounts()).toEqual({ Flour: 5, Eggs: 30, Milk: 1, Muffin: 0, Latte: 0 });
+});
+
 test('a member may not read or change the settings of photo recognition, and the app does not try', async ({ browser }) => {
   test.skip(!features.recognition, 'this brand has photo recognition switched off');
   const page = await openPage(browser);
