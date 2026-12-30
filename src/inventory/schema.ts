@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/api/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetBatches"];
+        put?: never;
+        post: operations["CreateBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/batches/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UndoBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/capabilities": {
         parameters: {
             query?: never;
@@ -597,6 +645,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSales"];
+        put?: never;
+        post: operations["CreateSale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSale"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UndoSale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -624,6 +720,54 @@ export interface components {
             itemName?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        Batch: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            recipeId?: number;
+            recipeName?: string | null;
+            /** Format: int64 */
+            itemId?: number;
+            /** Format: decimal */
+            good?: number;
+            /** Format: decimal */
+            failed?: number;
+            unit?: string | null;
+            /** Format: date */
+            expiresOn?: string | null;
+            note?: string | null;
+            actualAmounts?: boolean;
+            lines?: components["schemas"]["BatchLine"][] | null;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            memberId?: string | null;
+            /** Format: date-time */
+            undoneAt?: string | null;
+            /** Format: uuid */
+            undoneByMemberId?: string | null;
+        };
+        BatchConflictProblem: {
+            type?: string | null;
+            title?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            detail?: string | null;
+            instance?: string | null;
+            code?: string | null;
+            shortfalls?: components["schemas"]["ItemShortfall"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        BatchLine: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            itemId?: number;
+            /** Format: decimal */
+            quantity?: number;
+            unit?: string | null;
         };
         /** @enum {string} */
         CandidateAnswer: "yes" | "no" | "unsure";
@@ -695,10 +839,27 @@ export interface components {
         };
         /** @enum {string} */
         ConsumptionStatus: "proposed" | "confirmed" | "rejected";
+        CreateBatchRequest: {
+            /** Format: int64 */
+            recipeId: number;
+            /** Format: decimal */
+            good: number;
+            /** Format: decimal */
+            failed?: number | null;
+            /** Format: date */
+            expiresOn?: string | null;
+            note?: string | null;
+            lines?: components["schemas"]["ConsumptionLineBody"][] | null;
+        };
         CreateConsumptionProposalRequest: {
             kind?: components["schemas"]["ConsumptionKind"];
             note?: string | null;
             lines: components["schemas"]["ConsumptionLineBody"][];
+        };
+        CreateSaleRequest: {
+            items: components["schemas"]["ConsumptionLineBody"][];
+            note?: string | null;
+            recordShort?: boolean | null;
         };
         Health: {
             status: string | null;
@@ -765,6 +926,7 @@ export interface components {
             reorderMode?: components["schemas"]["ReorderMode"] | null;
             readonly allowedUnits?: string[] | null;
             readonly barcodes?: components["schemas"]["ItemBarcode"][] | null;
+            madeBy?: components["schemas"]["ItemRecipe"];
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
@@ -780,6 +942,21 @@ export interface components {
             /** Format: decimal */
             packQuantity?: number | null;
             packUnit?: string | null;
+        };
+        ItemRecipe: {
+            /** Format: int64 */
+            recipeId?: number;
+            recipeName?: string | null;
+            mode?: components["schemas"]["ProductionMode"];
+        };
+        ItemShortfall: {
+            /** Format: int64 */
+            itemId?: number;
+            baseUnit?: string | null;
+            /** Format: decimal */
+            available?: number;
+            /** Format: decimal */
+            required?: number;
         };
         ItemType: {
             /** Format: int64 */
@@ -808,6 +985,13 @@ export interface components {
         MatchAnswersRequest: {
             answers: components["schemas"]["MatchAnswerEntry"][];
         };
+        MissingStock: {
+            /** Format: int64 */
+            itemId?: number;
+            baseUnit?: string | null;
+            /** Format: decimal */
+            quantity?: number;
+        };
         MovementConflictProblem: {
             type?: string | null;
             title?: string | null;
@@ -825,7 +1009,7 @@ export interface components {
             [key: string]: unknown;
         };
         /** @enum {string} */
-        MovementReason: "intake" | "consumption" | "sale" | "correction";
+        MovementReason: "intake" | "consumption" | "sale" | "correction" | "production";
         NewIntakeItemRequest: {
             name: string;
             baseUnit: string;
@@ -861,6 +1045,8 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** @enum {string} */
+        ProductionMode: "toOrder" | "forStock";
         ProposeRecipeRequest: {
             /** Format: int32 */
             servings?: number | null;
@@ -876,12 +1062,14 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
             lines?: components["schemas"]["RecipeLine"][] | null;
+            product?: components["schemas"]["RecipeProduct"];
         };
         RecipeBody: {
             name: string;
             /** Format: int32 */
             servings: number;
             lines: components["schemas"]["ConsumptionLineBody"][];
+            product?: components["schemas"]["RecipeProductBody"];
         };
         RecipeConflictProblem: {
             type?: string | null;
@@ -891,6 +1079,9 @@ export interface components {
             detail?: string | null;
             instance?: string | null;
             code?: string | null;
+            /** Format: int64 */
+            recipeId?: number | null;
+            recipeName?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -902,6 +1093,22 @@ export interface components {
             /** Format: decimal */
             quantity?: number;
             unit?: string | null;
+        };
+        RecipeProduct: {
+            /** Format: int64 */
+            itemId?: number;
+            /** Format: decimal */
+            quantity?: number;
+            unit?: string | null;
+            mode?: components["schemas"]["ProductionMode"];
+        };
+        RecipeProductBody: {
+            /** Format: int64 */
+            itemId: number;
+            /** Format: decimal */
+            quantity: number;
+            unit?: string | null;
+            mode: components["schemas"]["ProductionMode"];
         };
         RecognitionAllowance: {
             plan: string | null;
@@ -1133,6 +1340,61 @@ export interface components {
         ReplaceConsumptionLinesRequest: {
             lines: components["schemas"]["ConsumptionLineBody"][];
         };
+        Sale: {
+            /** Format: int64 */
+            id?: number;
+            items?: components["schemas"]["SaleItem"][] | null;
+            missing?: components["schemas"]["MissingStock"][] | null;
+            recordShort?: boolean;
+            note?: string | null;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            memberId?: string | null;
+            /** Format: date-time */
+            undoneAt?: string | null;
+            /** Format: uuid */
+            undoneByMemberId?: string | null;
+        };
+        SaleConflictProblem: {
+            type?: string | null;
+            title?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            detail?: string | null;
+            instance?: string | null;
+            code?: string | null;
+            shortfalls?: components["schemas"]["ItemShortfall"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        SaleItem: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            itemId?: number;
+            itemName?: string | null;
+            /** Format: decimal */
+            quantity?: number;
+            unit?: string | null;
+            /** Format: int64 */
+            recipeId?: number | null;
+            lines?: components["schemas"]["SaleLine"][] | null;
+        };
+        SaleLine: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            itemId?: number;
+            /** Format: decimal */
+            quantity?: number;
+            unit?: string | null;
+            baseUnit?: string | null;
+            /** Format: decimal */
+            taken?: number;
+            /** Format: decimal */
+            missing?: number;
+        };
         SetItemBarcodeRequest: {
             /** Format: decimal */
             packQuantity?: number | null;
@@ -1193,6 +1455,194 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    GetBatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Batch"][];
+                    "application/json": components["schemas"]["Batch"][];
+                    "text/json": components["schemas"]["Batch"][];
+                };
+            };
+        };
+    };
+    CreateBatch: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateBatchRequest"];
+                "text/json": components["schemas"]["CreateBatchRequest"];
+                "application/*+json": components["schemas"]["CreateBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Batch"];
+                    "application/json": components["schemas"]["Batch"];
+                    "text/json": components["schemas"]["Batch"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["BatchConflictProblem"];
+                    "application/json": components["schemas"]["BatchConflictProblem"];
+                    "text/json": components["schemas"]["BatchConflictProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
+    GetBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Batch"];
+                    "application/json": components["schemas"]["Batch"];
+                    "text/json": components["schemas"]["Batch"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UndoBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Batch"];
+                    "application/json": components["schemas"]["Batch"];
+                    "text/json": components["schemas"]["Batch"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["BatchConflictProblem"];
+                    "application/json": components["schemas"]["BatchConflictProblem"];
+                    "text/json": components["schemas"]["BatchConflictProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
     GetCapabilities: {
         parameters: {
             query?: never;
@@ -3928,6 +4378,194 @@ export interface operations {
                     "text/plain": components["schemas"]["ReorderConflictProblem"];
                     "application/json": components["schemas"]["ReorderConflictProblem"];
                     "text/json": components["schemas"]["ReorderConflictProblem"];
+                };
+            };
+        };
+    };
+    GetSales: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Sale"][];
+                    "application/json": components["schemas"]["Sale"][];
+                    "text/json": components["schemas"]["Sale"][];
+                };
+            };
+        };
+    };
+    CreateSale: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateSaleRequest"];
+                "text/json": components["schemas"]["CreateSaleRequest"];
+                "application/*+json": components["schemas"]["CreateSaleRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Sale"];
+                    "application/json": components["schemas"]["Sale"];
+                    "text/json": components["schemas"]["Sale"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["SaleConflictProblem"];
+                    "application/json": components["schemas"]["SaleConflictProblem"];
+                    "text/json": components["schemas"]["SaleConflictProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
+    GetSale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Sale"];
+                    "application/json": components["schemas"]["Sale"];
+                    "text/json": components["schemas"]["Sale"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UndoSale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Sale"];
+                    "application/json": components["schemas"]["Sale"];
+                    "text/json": components["schemas"]["Sale"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["SaleConflictProblem"];
+                    "application/json": components["schemas"]["SaleConflictProblem"];
+                    "text/json": components["schemas"]["SaleConflictProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UnitNotAllowedProblem"];
+                    "application/json": components["schemas"]["UnitNotAllowedProblem"];
+                    "text/json": components["schemas"]["UnitNotAllowedProblem"];
                 };
             };
         };

@@ -21,6 +21,7 @@ import type { InventoryApi } from './client';
 import { DeductionsScreen } from './DeductionsScreen';
 import { NoInventory } from './NoInventory';
 import { PutAwayScreen } from './PutAwayScreen';
+import { RecipesScreen } from './RecipesScreen';
 import { ReorderScreen } from './ReorderScreen';
 import { inventoryHash, type InventoryPage } from './route';
 import {
@@ -58,17 +59,20 @@ interface InventorySectionProps {
 }
 
 /**
- * Inventory screens (PLAN.md D11): "Put away", stock, deductions, reorder and photo recognition. Without accounts also the
+ * Inventory screens (PLAN.md D11): "Put away", stock, deductions, reorder, recipes and photo recognition. Without accounts also the
  * settings; with accounts (D21) it is the household's inventory.
  */
 export function InventorySection({ page: asked, apiFor, accounts }: InventorySectionProps) {
   const household = accounts?.household ?? null;
-  // With accounts there are no settings of the connection, and photo recognition is a household's: else the first page opens.
-  const page = accounts !== undefined && (asked === 'settings' || (asked === 'recognition' && household === null)) ? 'putAway' : asked;
   const { t } = useTexts();
   const [settings, setSettings] = useState<InventorySettings | null>(readInventorySettings);
   const ownApi = useMemo(() => (accounts !== undefined || settings === null ? null : apiFor(settings)), [accounts, settings, apiFor]);
   const api = accounts === undefined ? ownApi : (household?.api ?? null);
+  // With accounts there are no settings of the connection, and photo recognition is a household's; recipes need an
+  // inventory: else the first page opens.
+  const isMissing =
+    (accounts !== undefined && (asked === 'settings' || (asked === 'recognition' && household === null))) || (asked === 'recipes' && api === null);
+  const page = isMissing ? 'putAway' : asked;
   const go = (next: InventoryPage): void => {
     window.location.hash = inventoryHash(next);
   };
@@ -98,7 +102,9 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
               ? { back: t('recognition.settings.back'), to: inventoryHash('settings') }
               : { back: t('recognition.settings.toHousehold'), to: householdHash }),
           }
-        : null;
+        : page === 'recipes'
+          ? { title: t('inventory.recipes.title'), back: t('inventory.recipes.back'), to: inventoryHash('deductions') }
+          : null;
 
   return (
     <>
@@ -191,6 +197,8 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
           <StockScreen api={api} loadPeople={household?.loadPeople} />
         ) : page === 'deductions' ? (
           <DeductionsScreen api={api} />
+        ) : page === 'recipes' ? (
+          <RecipesScreen api={api} />
         ) : page === 'reorder' ? (
           <ReorderScreen api={api} />
         ) : (

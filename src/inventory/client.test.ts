@@ -422,6 +422,7 @@ describe('InventoryService client', () => {
           locations: [],
           reorderThreshold: null,
           reorderMode: 'off',
+          madeBy: null,
         },
       ],
     });
@@ -530,7 +531,7 @@ describe('InventoryService client', () => {
 
     expect(await api.getRecipes()).toEqual({
       ok: true,
-      value: [{ id: 20, name: 'Pancakes', servings: 4, lines: [{ id: 1, itemId: 3, quantity: 300, unit: 'ml' }] }],
+      value: [{ id: 20, name: 'Pancakes', servings: 4, lines: [{ id: 1, itemId: 3, quantity: 300, unit: 'ml' }], product: null }],
     });
     expect(await api.proposeRecipe(20, 6)).toEqual({
       ok: true,
@@ -540,6 +541,50 @@ describe('InventoryService client', () => {
     expect(requests[1].method).toBe('POST');
     expect(requests[1].url).toBe('http://inventory.test:5190/api/recipes/20/propose');
     expect(await requests[1].json()).toEqual({ servings: 6 });
+  });
+
+  it('reads, saves and deletes a recipe with what it makes, and adds an item', async () => {
+    const product = { itemId: 5, quantity: 12, unit: 'pcs', mode: 'forStock' } as const;
+    const stored = {
+      ...{ id: 20, name: 'Muffins', servings: 1, createdAt: '2026-12-14T08:00:00Z', updatedAt: '2026-12-14T08:00:00Z' },
+      lines: [{ id: 1, itemId: 3, quantity: 500, unit: 'g' }],
+      product,
+    };
+    const { requests, api } = recording((request) =>
+      request.method === 'DELETE'
+        ? new Response(null, { status: 204 })
+        : request.url.endsWith('/Items')
+          ? json(201, { id: 5, name: 'Magnet', baseUnit: 'pcs', amount: 0, allowedUnits: ['pcs'], locations: [], reorderMode: 'off', madeBy: null })
+          : json(200, stored),
+    );
+    const recipe = { id: 20, name: 'Muffins', servings: 1, lines: stored.lines, product };
+    const request = { name: 'Muffins', servings: 1, lines: [{ itemId: 3, quantity: 500, unit: 'g' }], product };
+
+    expect(await api.getRecipe(20)).toEqual({ ok: true, value: recipe });
+    expect(await api.createRecipe(request)).toEqual({ ok: true, value: recipe });
+    expect((await api.replaceRecipe(20, { ...request, product: null })).ok).toBe(true);
+    expect(await api.deleteRecipe(20)).toEqual({ ok: true, value: undefined });
+    expect(await api.createItem('Magnet', 'pcs')).toMatchObject({ ok: true, value: { id: 5, name: 'Magnet', madeBy: null } });
+
+    expect(requests.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual([
+      'GET /api/recipes/20',
+      'POST /api/recipes',
+      'PUT /api/recipes/20',
+      'DELETE /api/recipes/20',
+      'POST /api/Items',
+    ]);
+    expect(await requests[1].json()).toEqual(request);
+    expect(await requests[2].json()).toEqual({ name: 'Muffins', servings: 1, lines: request.lines });
+    expect(await requests[4].json()).toEqual({ name: 'Magnet', baseUnit: 'pcs', amount: 0 });
+  });
+
+  it('reads which recipe makes an item already', async () => {
+    const { api } = recording(() =>
+      json(409, { title: 'Another recipe makes this item.', status: 409, code: 'recipe-product-taken', recipeId: 20, recipeName: 'Muffins' }),
+    );
+    expect(await api.createRecipe({ name: 'Buns', servings: 1, lines: [], product: null })).toEqual({
+      ...{ ok: false, status: 409, title: 'Another recipe makes this item.', code: 'recipe-product-taken', recipeName: 'Muffins' },
+    });
   });
 
   it('reports no response as status 0 and a refused key as 401', async () => {
@@ -564,6 +609,7 @@ describe('InventoryService client', () => {
       locations: [],
       reorderThreshold: null,
       reorderMode: 'off',
+      madeBy: null,
     });
   });
 
@@ -679,6 +725,7 @@ describe('InventoryService client', () => {
       conversions: [],
       reorderThreshold: null,
       reorderMode: 'off',
+      madeBy: { recipeId: 20, recipeName: 'Milk', mode: 'forStock' },
       allowedUnits: ['ml', 'l'],
       barcodes: [{ code: '4006381333931', packQuantity: 1, packUnit: 'l' }],
       createdAt: '2026-12-01T08:00:00Z',
@@ -687,7 +734,7 @@ describe('InventoryService client', () => {
       locations: [{ id: 10, name: 'Fridge' }],
     };
     const { requests, api } = recording(async (request) =>
-      request.method === 'GET' ? json(200, item) : json(200, { ...(await request.clone().json()), allowedUnits: ['ml', 'l'] }),
+      request.method === 'GET' ? json(200, item) : json(200, { ...(await request.clone().json()), allowedUnits: ['ml', 'l'], madeBy: item.madeBy }),
     );
 
     const result = await api.updateReorderSettings(1, { threshold: 0.75, mode: 'auto' });
@@ -696,7 +743,7 @@ describe('InventoryService client', () => {
       'GET http://inventory.test:5190/api/Items/1',
       'PUT http://inventory.test:5190/api/Items/1',
     ]);
-    const writable = Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'allowedUnits' && key !== 'barcodes'));
+    const writable = Object.fromEntries(Object.entries(item).filter(([key]) => !['allowedUnits', 'barcodes', 'madeBy'].includes(key)));
     expect(await requests[1].json()).toEqual({ ...writable, reorderThreshold: 0.75, reorderMode: 'auto' });
     expect(result).toEqual({
       ok: true,
@@ -710,6 +757,7 @@ describe('InventoryService client', () => {
         locations: [{ id: 10, name: 'Fridge' }],
         reorderThreshold: 0.75,
         reorderMode: 'auto',
+        madeBy: { recipeId: 20, recipeName: 'Milk', mode: 'forStock' },
       },
     });
   });

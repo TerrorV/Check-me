@@ -37,6 +37,11 @@ export function describeShortStock(name: string, itemUnit: string, failure: Inve
       });
 }
 
+/** A 404 from InventoryService itself: what the call was for is gone. The gateway's own is about the household. */
+export function isGone({ status, code, title, detail }: InventoryFailure): boolean {
+  return status === 404 && code !== 'not_found' && (title !== undefined || detail !== undefined);
+}
+
 /** One sentence about a failed call, for whatever the screen has no words of its own for. */
 export function describeFailure(failure: InventoryFailure, texts: Texts): Problem {
   const { t } = texts;
@@ -50,8 +55,7 @@ export function describeFailure(failure: InventoryFailure, texts: Texts): Proble
       return { text: t('account.problem.signedOut') };
     }
     if (status === 404) {
-      const isGateways = code === 'not_found' || (failure.title === undefined && failure.detail === undefined);
-      return isGateways ? { text: t('inventory.failure.noHousehold') } : general(t('inventory.failure.other', { status: String(status) }), failure);
+      return isGone(failure) ? general(t('inventory.failure.other', { status: String(status) }), failure) : { text: t('inventory.failure.noHousehold') };
     }
   }
   if (status === 0) {

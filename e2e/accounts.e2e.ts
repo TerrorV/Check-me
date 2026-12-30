@@ -100,7 +100,9 @@ test('says first what is unsent before signing out', async ({ browser }) => {
   await choose(page, 'Sign out');
   await expect(page.getByText('2 changes have not been sent yet and will be lost.')).toBeVisible();
   await button(page, 'Sign out').click();
-  await expect(page.getByText('The server cannot be reached. Check the connection and try again.')).toBeVisible();
+  // The household's page behind the dialog says the same: it cannot be read either.
+  const dialog = page.getByRole('alertdialog', { name: 'Sign out?' });
+  await expect(dialog.getByText('The server cannot be reached. Check the connection and try again.')).toBeVisible();
   await button(page, 'Cancel').click();
   await goTo(page, 'Lists');
   await expect(rows(page, 'eggs')).toHaveCount(1);

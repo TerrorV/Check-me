@@ -127,11 +127,19 @@ async function fakeInventory(page: Page, { products: [bread, milk, eggs], places
     ...{ id, itemId: 2, reason, enteredQuantity, enteredUnit: 'ml', amountAfter: 1234.5, createdAt: at },
     ...extra,
   });
+  const recipe = {
+    ...{ id: 1, name: `${bread} – ${milk}`, servings: 4 },
+    lines: [
+      { id: 1, itemId: 2, quantity: 12345.125, unit: 'ml' },
+      { id: 2, itemId: 3, quantity: 12, unit: 'pcs' },
+    ],
+    product: { itemId: 1, quantity: 1234.5, unit: 'pcs', mode: 'forStock' },
+  };
   const engine = (name: string, models: string[], key: object) => ({ name, kind: 'anthropic', models, needsKey: true, key });
   const answers: Record<string, unknown> = {
     'GET /api/Locations': locations,
     'GET /api/Items': [
-      item(1, bread, 'pcs', 1, ['pcs', 'g', 'kg'], low(2, 'suggest')),
+      item(1, bread, 'pcs', 1, ['pcs', 'g', 'kg'], { ...low(2, 'suggest'), madeBy: { recipeId: 1, recipeName: bread, mode: 'forStock' } }),
       item(2, milk, 'l', 1234.5, ['pcs', 'ml', 'l'], low(0.125, 'auto')),
       item(3, eggs, 'pcs', 12, ['pcs']),
     ],
@@ -152,7 +160,8 @@ async function fakeInventory(page: Page, { products: [bread, milk, eggs], places
         ],
       },
     ],
-    'GET /api/recipes': [{ id: 1, name: bread, servings: 4, lines: [] }],
+    'GET /api/recipes': [recipe, { id: 2, name: milk, servings: 4, lines: [], product: null }],
+    'GET /api/recipes/1': recipe,
     'GET /api/reorder/suggestions': [
       suggestion(1, bread, 'suggested'),
       suggestion(2, milk, 'queued', { lastPushError: 'list_not_found' }),
@@ -287,6 +296,44 @@ for (const [language, words] of Object.entries(languages)) {
       await button(page, words.dismiss).first().click();
       await expect(page.getByRole('alert')).toBeVisible();
       await fits(page, 'reorder-failed');
+    });
+
+    test(`what something is made of fits a 360 px screen in ${language}`, async ({ page }) => {
+      const dialog = page.getByRole('dialog');
+      const save = button(page, words.save);
+      await open(page, '#/inventory/stock');
+      await page.getByRole('button', { name: words.products[0] }).click();
+      const history = page.getByRole('alert'); // the fake has none for this item
+      await expect(history).toBeVisible();
+      await expect(page.getByText(words.products[2])).toBeVisible();
+      await fits(page, 'made-of');
+
+      await open(page, '#/inventory/recipes');
+      const rows = page.getByRole('main').getByRole('list').getByRole('button');
+      await expect(rows).toHaveCount(2);
+      await fits(page, 'recipes');
+      await rows.first().click();
+      await expect(dialog.getByRole('radio')).toHaveCount(2);
+      await fits(page, 'recipe');
+      await save.click();
+      await dialog.getByText(words.details).click();
+      await fits(page, 'recipe-failed');
+      await dialog.getByRole('button').filter({ hasNotText: words.save }).last().click(); // cancel
+      await expect(dialog).toHaveCount(0);
+
+      // New, with everything wrong that can be, and an item that is not there yet.
+      await page.getByRole('main').getByRole('button').first().click();
+      await dialog.getByRole('combobox').first().fill('Strawberryraspberryblackcurrantjam');
+      await page.getByRole('option').first().click();
+      await fits(page, 'recipe-new-item');
+      await dialog.getByRole('combobox').last().fill(words.products[0]);
+      await page.getByRole('option').first().click();
+      await save.click();
+      await expect(dialog.getByRole('alert')).toHaveCount(2);
+      await fits(page, 'recipe-wrong');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('alertdialog')).toBeVisible();
+      await fits(page, 'recipe-unsaved');
     });
 
     test(`the photo dialog fits a 360 px screen in ${language}`, async ({ page }) => {

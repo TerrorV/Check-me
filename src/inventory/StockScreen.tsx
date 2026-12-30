@@ -85,11 +85,15 @@ export function StockScreen({ api, loadPeople }: StockScreenProps) {
     );
   }
 
+  const setItems = (items: readonly StockItem[]): void =>
+    setLoad((current) => (current.kind === 'ready' ? { ...current, items } : current));
+
   const open = openId === null ? undefined : load.items.find((item) => item.id === openId);
   if (open !== undefined) {
     return (
       <StockItemView
         item={open}
+        items={load.items}
         api={api}
         loadPeople={loadPeople}
         onBack={() => setOpenId(null)}
@@ -100,6 +104,15 @@ export function StockScreen({ api, loadPeople }: StockScreenProps) {
               : current,
           )
         }
+        onItems={setItems}
+        onRecipeChange={() => {
+          // What is on screen stays there meanwhile, and when there is no answer.
+          void api.getItems().then((result) => {
+            if (result.ok) {
+              setItems(result.value);
+            }
+          });
+        }}
         onGone={() => {
           setOpenId(null);
           setNotice(t('inventory.itemGone', { name: open.name }));

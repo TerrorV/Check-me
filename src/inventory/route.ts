@@ -1,12 +1,13 @@
 // Inventory pages live under `#/inventory`; list share links stay `#/l/{id}` (routing/shareLink.ts).
 
-export type InventoryPage = 'putAway' | 'stock' | 'deductions' | 'reorder' | 'settings' | 'recognition';
+export type InventoryPage = 'putAway' | 'stock' | 'deductions' | 'reorder' | 'recipes' | 'settings' | 'recognition';
 
 const hashes: Record<InventoryPage, string> = {
   putAway: '#/inventory',
   stock: '#/inventory/stock',
   deductions: '#/inventory/deductions',
   reorder: '#/inventory/reorder',
+  recipes: '#/inventory/recipes',
   settings: '#/inventory/settings',
   recognition: '#/inventory/recognition',
 };
@@ -29,6 +30,9 @@ export function inventoryPageFromHash(hash: string): InventoryPage | null {
   }
   if (path === hashes.reorder) {
     return 'reorder';
+  }
+  if (path === hashes.recipes) {
+    return 'recipes';
   }
   if (path === hashes.settings) {
     return 'settings';

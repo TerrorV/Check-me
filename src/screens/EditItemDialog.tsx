@@ -1,9 +1,8 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
-import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
 import { useTexts } from '../i18n/context';
@@ -14,6 +13,7 @@ import { normalizeName } from '../store/applyOp';
 import { maxNameLength, type Amount, type Item, type ListView, type OpResult, type Unit } from '../store/types';
 import { AmountFields } from './AmountFields';
 import { parseAmount, quantityText, type AmountError } from './amount';
+import { UnsavedDialog } from './UnsavedDialog';
 
 interface EditItemDialogProps {
   readonly list: ListView;
@@ -130,6 +130,7 @@ export function EditItemDialog({ list, item, onRename, onSetQuantity, pictures, 
       </Dialog>
       {asking && (
         <UnsavedDialog
+          text={t('edit.unsaved.text')}
           onBack={() => setAsking(false)}
           onDiscard={() => close(closeUnsaved)}
           onSave={() => {
@@ -139,36 +140,5 @@ export function EditItemDialog({ list, item, onRename, onSetQuantity, pictures, 
         />
       )}
     </>
-  );
-}
-
-interface UnsavedDialogProps {
-  readonly onBack: () => void;
-  readonly onDiscard: () => void;
-  readonly onSave: () => void;
-}
-
-/** Asks what to do with a name or an amount that was typed and not saved. */
-function UnsavedDialog({ onBack, onDiscard, onSave }: UnsavedDialogProps) {
-  const { t } = useTexts();
-  const id = useId();
-  return (
-    <Dialog open onClose={onBack} fullWidth maxWidth="xs" role="alertdialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-text`}>
-      <DialogTitle id={`${id}-title`}>{t('edit.unsaved')}</DialogTitle>
-      <DialogContent>
-        <DialogContentText id={`${id}-text`}>{t('edit.unsaved.text')}</DialogContentText>
-      </DialogContent>
-      <DialogActions sx={{ flexWrap: 'wrap', rowGap: 1 }}>
-        <Button onClick={onBack} sx={{ mr: 'auto' }}>
-          {t('edit.unsaved.back')}
-        </Button>
-        <Button color="error" onClick={onDiscard}>
-          {t('edit.unsaved.discard')}
-        </Button>
-        <Button autoFocus variant="contained" onClick={onSave}>
-          {t('edit.save')}
-        </Button>
-      </DialogActions>
-    </Dialog>
   );
 }

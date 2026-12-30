@@ -28,13 +28,14 @@ const pancakes: Recipe = {
   id: 20,
   name: 'Pancakes',
   servings: 4,
+  product: null,
   lines: [
     { id: 1, itemId: 1, quantity: 300, unit: 'ml' },
     { id: 2, itemId: 2, quantity: 125, unit: 'g' },
     { id: 3, itemId: 3, quantity: 1, unit: 'pcs' },
   ],
 };
-const omelette: Recipe = { id: 21, name: 'Omelette', servings: 1, lines: [{ id: 4, itemId: 3, quantity: 3, unit: 'pcs' }] };
+const omelette: Recipe = { id: 21, name: 'Omelette', servings: 1, product: null, lines: [{ id: 4, itemId: 3, quantity: 3, unit: 'pcs' }] };
 
 function renderDeductions(api: FakeInventoryApi, hash = '#/inventory/deductions') {
   localStorage.setItem(inventorySettingsKey, JSON.stringify(saved));

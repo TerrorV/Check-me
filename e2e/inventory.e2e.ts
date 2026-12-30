@@ -165,6 +165,134 @@ test('what is ticked on a list goes to the inventory of its household once that 
   await expect(other.getByText('bread')).toHaveCount(0);
 });
 
+// CM-124: a bakery with a mouse, a workshop with the keyboard alone.
+test('what something is made of: a muffin from flour and eggs, and a printed part of filament and a magnet', async ({ browser }) => {
+  const page = await openPage(browser);
+  await signIn(page, person('Ana'));
+  const home = await createHousehold(page, 'Our workshop');
+  await call(page.context(), 'POST', `/parties/${home}/inventory/api/Items`, { name: 'Flour', amount: 5, baseUnit: 'kg', defaultConsumptionUnit: 'g' });
+  await createItem(page.context(), home, 'Eggs', 30);
+  await createItem(page.context(), home, 'Muffin', 0);
+  type Saved = { name: string; servings: number; lines: { quantity: number; unit: string }[]; product: { quantity: number; unit: string; mode: string } | null };
+  const recipes = async (): Promise<unknown[]> =>
+    ((await call(page.context(), 'GET', `/parties/${home}/inventory/api/recipes`)) as Saved[]).map(({ name, lines, product }) => [
+      name,
+      lines.map(({ quantity, unit }) => `${quantity} ${unit}`),
+      product === null ? null : `${product.quantity} ${product.unit} ${product.mode}`,
+    ]);
+  const dialog = page.getByRole('dialog');
+  const pick = async (group: string, name: string, option = name): Promise<void> => {
+    await dialog.getByRole('group', { name: group, exact: true }).getByRole('combobox').fill(name);
+    await page.getByRole('option', { name: option, exact: true }).click();
+  };
+  const amount = async (group: string, quantity: string): Promise<void> =>
+    dialog.getByRole('group', { name: group, exact: true }).getByLabel('Quantity').fill(quantity);
+
+  // From the item itself.
+  await openStock(page);
+  await stock(page).filter({ hasText: 'Muffin' }).click();
+  await button(page, 'Note what goes into it').click();
+  await expect(dialog.getByLabel('Name')).toHaveValue('Muffin');
+  await pick('Line 1', 'Flour');
+  await amount('Flour', '500');
+  await button(page, 'Add another item').click();
+  await pick('Line 2', 'Eggs');
+  await amount('Eggs', '2');
+  await dialog.getByLabel('How many').fill('12');
+  await dialog.getByRole('radio', { name: 'I make it ahead, for stock' }).check();
+  await button(page, 'Save').click();
+  await expect(dialog).toHaveCount(0);
+  const madeOf = page.getByRole('region', { name: 'What it is made of' });
+  await expect(madeOf).toContainText('Flour 500 g, Eggs 2 pcs');
+  await expect(madeOf).toContainText('Makes Muffin: 12 pcs · made ahead, for stock');
+  expect(await recipes()).toEqual([['Muffin', ['500 g', '2 pcs'], '12 pcs forStock']]);
+
+  // From the recipes, with items that are not there yet.
+  await page.getByRole('tab', { name: 'Deductions' }).click();
+  await page.getByRole('link', { name: 'Add or change recipes' }).click();
+  await expect(page.getByRole('list', { name: 'Recipes' })).toContainText('Muffin');
+  await button(page, 'New recipe').focus();
+  const press = async (...keys: string[]): Promise<void> => {
+    for (const key of keys) {
+      await page.keyboard.press(key);
+    }
+  };
+  await press('Enter');
+  await expect(dialog.getByLabel('Name')).toBeFocused();
+  await page.keyboard.type('Phone stand');
+  await press('Tab');
+  await page.keyboard.type('Filament');
+  await expect(page.getByRole('option', { name: 'Add “Filament” as a new item' })).toBeVisible();
+  await press('Enter');
+  const filament = dialog.getByRole('group', { name: 'Filament', exact: true });
+  const tabTo = async (what: ReturnType<Page['getByLabel']>): Promise<void> => {
+    for (let i = 0; i < 12 && !(await what.evaluate((x) => x === document.activeElement)); i++) {
+      await press('Tab');
+    }
+    await expect(what).toBeFocused();
+  };
+  await tabTo(filament.getByLabel('Quantity'));
+  await page.keyboard.type('45');
+  await tabTo(filament.getByRole('button', { name: 'pcs', exact: true }));
+  await press('ArrowRight', 'Space');
+  await expect(filament.getByRole('button', { name: 'g', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await tabTo(button(page, 'Add another item'));
+  await press('Enter');
+  await page.keyboard.type('Magnet');
+  await expect(page.getByRole('option', { name: 'Add “Magnet” as a new item' })).toBeVisible();
+  await press('Enter');
+  const magnet = dialog.getByRole('group', { name: 'Magnet', exact: true });
+  await tabTo(magnet.getByLabel('Quantity'));
+  await page.keyboard.type('1');
+  await tabTo(magnet.getByRole('button', { name: 'pcs', exact: true }));
+  await press('Space');
+  const product = dialog.getByRole('region', { name: 'What it makes (optional)' });
+  await tabTo(product.getByRole('combobox'));
+  await press('ArrowDown');
+  await expect(page.getByRole('option', { name: 'Add “Phone stand” as a new item' })).toBeVisible();
+  await page.keyboard.type('Phone');
+  await page.keyboard.type(' stand');
+  await press('Enter');
+  await tabTo(product.getByLabel('How many'));
+  await page.keyboard.type('1');
+  await tabTo(dialog.getByRole('radio').first());
+  await press('Space');
+  await press('Enter');
+  await expect(page.getByRole('status')).toHaveText('Saved the recipe “Phone stand”.');
+  await expect(page.getByRole('list', { name: 'Recipes' })).toContainText('Filament 45 g, Magnet 1 pcsMakes Phone stand: 1 pcs · made when it is ordered');
+  expect(await recipes()).toEqual([
+    ['Muffin', ['500 g', '2 pcs'], '12 pcs forStock'],
+    ['Phone stand', ['45 g', '1 pcs'], '1 pcs toOrder'],
+  ]);
+
+  // The service itself refuses a second recipe for the muffin, and a name that is taken.
+  await button(page, 'New recipe').click();
+  await dialog.getByLabel('Name').fill('muffin');
+  await pick('Line 1', 'Flour');
+  await amount('Flour', '1');
+  await button(page, 'Save').click();
+  await expect(dialog.getByText('There is already a recipe called “muffin”.')).toBeVisible();
+  await dialog.getByLabel('Name').fill('Big muffin');
+  await product.getByRole('combobox').fill('Muffin');
+  await page.getByRole('option', { name: 'Muffin', exact: true }).click();
+  await dialog.getByLabel('How many').fill('6');
+  await dialog.getByRole('radio').first().check();
+  await button(page, 'Save').click();
+  await expect(dialog.getByText('The recipe “Muffin” already makes Muffin. Change that one, or pick another item here.')).toBeVisible();
+  await page.goBack();
+  await button(page, 'Do not save').click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole('button', { name: /^Muffin/ }).click();
+  await button(page, 'Delete').click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('status')).toHaveText('Deleted the recipe “Muffin”.');
+  await openStock(page);
+  await expect(stock(page)).toHaveText(['EggsNo location30 pcs', 'FilamentNo location0 g', 'FlourNo location5 kg', 'MagnetNo location0 pcs', 'MuffinNo location0 pcs', 'Phone standNo location0 pcs']);
+  await stock(page).filter({ hasText: 'Muffin' }).click();
+  await expect(button(page, 'Note what goes into it')).toBeVisible();
+});
+
 test('a member may not read or change the settings of photo recognition, and the app does not try', async ({ browser }) => {
   test.skip(!features.recognition, 'this brand has photo recognition switched off');
   const page = await openPage(browser);

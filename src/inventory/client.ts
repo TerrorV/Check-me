@@ -24,6 +24,8 @@ export type MovementReason = Schemas['MovementReason'];
 export type ConsumptionKind = Schemas['ConsumptionKind'];
 export type ConsumptionStatus = Schemas['ConsumptionStatus'];
 export type ReorderMode = Schemas['ReorderMode'];
+/** `toOrder`: a sale takes what goes in; `forStock`: a batch does, and adds the product to the stock (InventoryService PLAN D20). */
+export type ProductionMode = Schemas['ProductionMode'];
 export type ReorderSuggestionStatus = Schemas['ReorderSuggestionStatus'];
 export type RecognitionMode = Schemas['RecognitionMode'];
 /** The kinds of photos that have a model of their own; `auto`, where the photo says itself what it is, goes with `cart` (INV-102). */
@@ -95,12 +97,26 @@ export interface ConsumptionProposal {
   readonly lines: readonly ProposalLine[];
 }
 
-/** A named recipe: its lines make `servings` servings. */
+/** The item a recipe makes, and how much of it all of its lines together make (InventoryService PLAN D20). */
+export interface RecipeProduct extends ConsumptionLine {
+  readonly mode: ProductionMode;
+}
+
+/** A named recipe: its lines make `servings` servings, and `product` where it says so. */
 export interface Recipe {
   readonly id: number;
   readonly name: string;
   readonly servings: number;
   readonly lines: readonly ProposalLine[];
+  readonly product: RecipeProduct | null;
+}
+
+/** A recipe as it is saved; that replaces all of an earlier one. */
+export interface RecipeRequest {
+  readonly name: string;
+  readonly servings: number;
+  readonly lines: readonly ConsumptionLine[];
+  readonly product: RecipeProduct | null;
 }
 
 /** One short line of a 409 insufficient-stock on confirm: stock on hand and what the line takes, in `baseUnit`. */
@@ -275,6 +291,8 @@ export interface StockItem {
   /** Stock level, in the base unit, at or below which the item is reordered; null for none (InventoryService PLAN D10). */
   readonly reorderThreshold: number | null;
   readonly reorderMode: ReorderMode;
+  /** The recipe that makes it, if one does. */
+  readonly madeBy: { readonly recipeId: number; readonly recipeName: string; readonly mode: ProductionMode } | null;
 }
 
 /** An item's reorder settings as the user edits them; suggest and auto need a threshold. */
@@ -334,6 +352,8 @@ export interface InventoryFailure {
   /** 409 barcode-taken: the barcode and the item it belongs to. */
   readonly barcode?: string;
   readonly itemName?: string;
+  /** 409 recipe-product-taken: the recipe that makes the item. */
+  readonly recipeName?: string;
   /** 409 of a reorder suggestion: its status and whether it is still open. */
   readonly suggestionStatus?: ReorderSuggestionStatus;
   readonly isOpen?: boolean;
@@ -344,6 +364,8 @@ export type InventoryResult<T> = { readonly ok: true; readonly value: T } | Inve
 export interface InventoryApi {
   getPendingIntake(): Promise<InventoryResult<IntakeEntry[]>>;
   getItems(): Promise<InventoryResult<StockItem[]>>;
+  /** A new item with nothing in stock. InventoryService takes a second one with the same name too. */
+  createItem(name: string, baseUnit: Unit): Promise<InventoryResult<StockItem>>;
   /** The item a barcode is linked to (InventoryService PLAN D14); 404 when there is none. */
   getItemByBarcode(barcode: string): Promise<InventoryResult<StockItem>>;
   getCapabilities(): Promise<InventoryResult<Capabilities>>;
@@ -389,6 +411,16 @@ export interface InventoryApi {
   rejectProposal(proposalId: number): Promise<InventoryResult<ConsumptionProposal>>;
   /** Every recipe, by name. */
   getRecipes(): Promise<InventoryResult<Recipe[]>>;
+  getRecipe(recipeId: number): Promise<InventoryResult<Recipe>>;
+  /**
+   * 400: not valid, or an item is missing. 409 `recipe-name-taken`; `recipe-product-taken`: another recipe makes the
+   * item. 422: an item cannot be measured in its unit; the answer does not say which.
+   */
+  createRecipe(request: RecipeRequest): Promise<InventoryResult<Recipe>>;
+  /** Fails as `createRecipe` does, and with 404 when the recipe is gone. */
+  replaceRecipe(recipeId: number, request: RecipeRequest): Promise<InventoryResult<Recipe>>;
+  /** The item it makes stays, and so do deductions made from it. */
+  deleteRecipe(recipeId: number): Promise<InventoryResult<void>>;
   /** A new proposal of kind recipe, the recipe's lines scaled to `servings`. */
   proposeRecipe(recipeId: number, servings: number): Promise<InventoryResult<ConsumptionProposal>>;
   /** Open reorder suggestions (any status), oldest first. */
@@ -429,6 +461,10 @@ export function toStockItem(item: Schemas['Item']): StockItem {
     reorderThreshold: item.reorderThreshold ?? null,
     // InventoryService always answers a mode; its default is suggest with a threshold, else off (PLAN D10).
     reorderMode: item.reorderMode ?? (item.reorderThreshold != null ? 'suggest' : 'off'),
+    madeBy:
+      item.madeBy == null
+        ? null
+        : { recipeId: item.madeBy.recipeId ?? 0, recipeName: item.madeBy.recipeName ?? '', mode: item.madeBy.mode ?? 'forStock' },
   };
 }
 
@@ -519,6 +555,15 @@ function recognitionForm(photo: Blob, mode: RecognitionMode, candidates: readonl
   return form;
 }
 
+function fromRecipe({ name, servings, lines, product }: RecipeRequest): Schemas['RecipeBody'] {
+  return {
+    name,
+    servings,
+    lines: lines.map(({ itemId, quantity, unit }) => ({ itemId, quantity, unit })),
+    ...(product !== null && { product }),
+  };
+}
+
 /** InventoryService takes no more of them in one call. */
 const maxAnswers = 100;
 
@@ -581,12 +626,13 @@ function toProposal(proposal: Schemas['ConsumptionProposal']): ConsumptionPropos
   };
 }
 
-function toRecipe(recipe: Schemas['Recipe']): Recipe {
+function toRecipe({ product, ...recipe }: Schemas['Recipe']): Recipe {
   return {
     id: recipe.id ?? 0,
     name: recipe.name ?? '',
     servings: recipe.servings ?? 1,
     lines: (recipe.lines ?? []).map(toLine),
+    product: product == null ? null : { itemId: product.itemId ?? 0, quantity: product.quantity ?? 0, unit: product.unit ?? '', mode: product.mode ?? 'forStock' },
   };
 }
 
@@ -651,6 +697,7 @@ export function failureFrom(status: number, body: unknown): InventoryFailure {
     ...(text(problem.unit) !== undefined && { unit: text(problem.unit) }),
     ...(text(problem.barcode) !== undefined && { barcode: text(problem.barcode) }),
     ...(text(problem.itemName) !== undefined && { itemName: text(problem.itemName) }),
+    ...(text(problem.recipeName) !== undefined && { recipeName: text(problem.recipeName) }),
     ...(suggestionStatus !== undefined && { suggestionStatus }),
     ...(typeof problem.isOpen === 'boolean' && { isOpen: problem.isOpen }),
   };
@@ -722,6 +769,7 @@ export function createInventoryApi(
         () => client.GET('/api/Items'),
         (items) => items.map(toStockItem),
       ),
+    createItem: (name, baseUnit) => call(() => client.POST('/api/Items', { body: { name, baseUnit, amount: 0 } }), toStockItem),
     getItemByBarcode: (barcode) =>
       call(
         () => client.GET('/api/Items/by-barcode/{code}', { params: { path: { code: barcode } } }),
@@ -855,6 +903,11 @@ export function createInventoryApi(
         () => client.GET('/api/recipes'),
         (recipes) => recipes.map(toRecipe),
       ),
+    getRecipe: (recipeId) => call(() => client.GET('/api/recipes/{id}', { params: { path: { id: recipeId } } }), toRecipe),
+    createRecipe: (request) => call(() => client.POST('/api/recipes', { body: fromRecipe(request) }), toRecipe),
+    replaceRecipe: (recipeId, request) =>
+      call(() => client.PUT('/api/recipes/{id}', { params: { path: { id: recipeId } }, body: fromRecipe(request) }), toRecipe),
+    deleteRecipe: (recipeId) => callEmpty(() => client.DELETE('/api/recipes/{id}', { params: { path: { id: recipeId } } })),
     proposeRecipe: (recipeId, servings) =>
       call(
         () => client.POST('/api/recipes/{id}/propose', { params: { path: { id: recipeId } }, body: { servings } }),
@@ -877,7 +930,7 @@ export function createInventoryApi(
       ),
     updateReorderSettings: async (itemId, settings) => {
       // PUT replaces the whole item (a changed amount even becomes a correction), so send back exactly what was just
-      // read; only the reorder fields differ. allowedUnits and barcodes are read-only.
+      // read; only the reorder fields differ. allowedUnits, barcodes and madeBy are read-only.
       const current = await call(
         () => client.GET('/api/Items/{id}', { params: { path: { id: itemId } } }),
         (item) => item,
@@ -885,7 +938,8 @@ export function createInventoryApi(
       if (!current.ok) {
         return current;
       }
-      const item = Object.fromEntries(Object.entries(current.value).filter(([key]) => key !== 'allowedUnits' && key !== 'barcodes')) as Schemas['Item'];
+      const readOnly = ['allowedUnits', 'barcodes', 'madeBy'];
+      const item = Object.fromEntries(Object.entries(current.value).filter(([key]) => !readOnly.includes(key))) as Schemas['Item'];
       return call(
         () =>
           client.PUT('/api/Items/{id}', {

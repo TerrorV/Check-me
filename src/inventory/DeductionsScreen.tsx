@@ -14,6 +14,7 @@ import { describeFailure } from './failures';
 import { ProblemAlert } from './ProblemAlert';
 import { ProposalCard } from './ProposalCard';
 import { RecipeProposeForm } from './RecipeProposeForm';
+import { inventoryHash } from './route';
 
 type Load =
   | { readonly kind: 'loading' }
@@ -136,6 +137,9 @@ export function DeductionsScreen({ api }: { readonly api: InventoryApi }) {
               update((ready) => ({ recipes: ready.recipes.filter((r) => r.id !== recipe.id) }));
             }}
           />
+          <Button component="a" href={inventoryHash('recipes')} sx={{ mt: 1 }}>
+            {t('inventory.recipes.open')}
+          </Button>
         </CardContent>
       </Card>
       <Typography variant="subtitle1" component="h2">

@@ -1,6 +1,6 @@
 // In-memory InventoryService for component tests: the intake rules of INV-033, the movement rules of
 // INV-022/INV-023 (sign per reason, unit check with 422, no negative stock, idempotency keys) and the consumption and
-// recipe rules of INV-041/INV-042 (edit only while proposed, confirm all lines or none with every shortfall listed,
+// recipe rules of INV-041/INV-042/INV-103 (a name once, an item made by one recipe and never from itself, edit only while proposed, confirm all lines or none with every shortfall listed,
 // confirm twice writes once, recipes scaled to the servings asked for) and the reorder rules of INV-050..052 (threshold
 // and mode with their 400s, one open suggestion per low item, accept pushes once with a fixed list item id, a failed
 // push stays queued, dismiss only before the push, a closed suggestion refuses both) that the screens rely on.
@@ -24,6 +24,7 @@ import type {
   Recognition,
   RecognizedItem,
   Recipe,
+  RecipeRequest,
   ReorderSettings,
   ReorderSuggestion,
   Shortfall,
@@ -70,6 +71,7 @@ export function stockItem(id: number, name: string, extra: Partial<StockItem> = 
     locations: [],
     reorderThreshold: null,
     reorderMode: 'off',
+    madeBy: null,
     ...extra,
   };
 }
@@ -113,6 +115,8 @@ function round3(value: number): number {
   return (Math.sign(value) * Math.round(Math.abs(value) * 1000)) / 1000;
 }
 
+const recipeNotFound: InventoryFailure = { ok: false, status: 404, title: 'Recipe not found.' };
+
 type Method = keyof InventoryApi;
 
 export class FakeInventoryApi implements InventoryApi {
@@ -153,6 +157,7 @@ export class FakeInventoryApi implements InventoryApi {
   readonly replaced: { proposalId: number; lines: readonly ConsumptionLine[] }[] = [];
   /** Every proposeRecipe call, accepted or not. */
   readonly proposed: { recipeId: number; servings: number }[] = [];
+  private nextRecipeId = 400;
   private nextProposalId = 700;
   private nextLineId = 9000;
   /** Every suggestion, closed ones included; the API lists the open ones. */
@@ -249,7 +254,22 @@ export class FakeInventoryApi implements InventoryApi {
   }
 
   async getItems(): Promise<InventoryResult<StockItem[]>> {
-    return this.injected('getItems') ?? { ok: true, value: [...this.items] };
+    return this.injected('getItems') ?? { ok: true, value: this.items.map((item) => ({ ...item, madeBy: this.makerOf(item.id) })) };
+  }
+
+  private makerOf(itemId: number): StockItem['madeBy'] {
+    const maker = this.recipes.find((recipe) => recipe.product?.itemId === itemId);
+    return maker?.product == null ? null : { recipeId: maker.id, recipeName: maker.name, mode: maker.product.mode };
+  }
+
+  async createItem(name: string, baseUnit: Unit): Promise<InventoryResult<StockItem>> {
+    const failure = this.injected('createItem');
+    if (failure !== undefined) {
+      return failure;
+    }
+    const created = stockItem(this.nextItemId++, name.trim(), { baseUnit });
+    this.items = [...this.items, created];
+    return { ok: true, value: created };
   }
 
   async getItemByBarcode(barcode: string): Promise<InventoryResult<StockItem>> {
@@ -537,6 +557,68 @@ export class FakeInventoryApi implements InventoryApi {
 
   async getRecipes(): Promise<InventoryResult<Recipe[]>> {
     return this.injected('getRecipes') ?? { ok: true, value: [...this.recipes].sort((a, b) => a.name.localeCompare(b.name)) };
+  }
+
+  async getRecipe(recipeId: number): Promise<InventoryResult<Recipe>> {
+    const recipe = this.recipes.find((r) => r.id === recipeId);
+    return this.injected('getRecipe') ?? (recipe === undefined ? recipeNotFound : { ok: true, value: recipe });
+  }
+
+  /** What InventoryService refuses, in its order: the body, the items and units, then what another recipe has. */
+  private checkRecipe(recipeId: number | null, { name, servings, lines, product }: RecipeRequest): InventoryFailure | undefined {
+    const invalid = (detail: string): InventoryFailure => ({ ok: false, status: 400, title: 'Invalid recipe.', detail });
+    const isQuantity = ({ quantity }: ConsumptionLine): boolean => quantity > 0 && round3(quantity) === quantity;
+    if (name.trim() === '' || name.length > 200 || !Number.isInteger(servings) || servings < 1 || lines.length === 0) {
+      return invalid('A name, servings of at least 1 and at least one line are required.');
+    }
+    if (![...lines, ...(product === null ? [] : [product])].every(isQuantity)) {
+      return invalid('The quantity must be positive with at most three decimal places.');
+    }
+    if (product !== null && lines.some((line) => line.itemId === product.itemId)) {
+      return invalid(`The recipe makes item ${product.itemId}, so none of its lines can use it.`);
+    }
+    const refused = this.checkLines(product === null ? lines : [...lines, product]);
+    if (refused !== undefined) {
+      return refused;
+    }
+    const others = this.recipes.filter((r) => r.id !== recipeId);
+    if (others.some((r) => r.name.toLowerCase() === name.trim().toLowerCase())) {
+      return { ok: false, status: 409, title: 'Recipe name already used.', code: 'recipe-name-taken' };
+    }
+    const maker = product === null ? undefined : others.find((r) => r.product?.itemId === product.itemId);
+    return maker === undefined
+      ? undefined
+      : { ok: false, status: 409, title: 'Another recipe makes this item.', code: 'recipe-product-taken', recipeName: maker.name };
+  }
+
+  private storeRecipe(id: number, request: RecipeRequest): Recipe {
+    const stored: Recipe = { ...request, id, name: request.name.trim(), lines: this.withNewIds(request.lines) };
+    this.recipes = [...this.recipes.filter((r) => r.id !== id), stored];
+    return stored;
+  }
+
+  async createRecipe(request: RecipeRequest): Promise<InventoryResult<Recipe>> {
+    return this.injected('createRecipe') ?? this.checkRecipe(null, request) ?? { ok: true, value: this.storeRecipe(this.nextRecipeId++, request) };
+  }
+
+  async replaceRecipe(recipeId: number, request: RecipeRequest): Promise<InventoryResult<Recipe>> {
+    const failure = this.injected('replaceRecipe') ?? this.checkRecipe(recipeId, request);
+    if (failure !== undefined) {
+      return failure;
+    }
+    return this.recipes.some((r) => r.id === recipeId) ? { ok: true, value: this.storeRecipe(recipeId, request) } : recipeNotFound;
+  }
+
+  async deleteRecipe(recipeId: number): Promise<InventoryResult<void>> {
+    const failure = this.injected('deleteRecipe');
+    if (failure !== undefined) {
+      return failure;
+    }
+    if (!this.recipes.some((r) => r.id === recipeId)) {
+      return recipeNotFound;
+    }
+    this.recipes = this.recipes.filter((r) => r.id !== recipeId);
+    return { ok: true, value: undefined };
   }
 
   async proposeRecipe(recipeId: number, servings: number): Promise<InventoryResult<ConsumptionProposal>> {

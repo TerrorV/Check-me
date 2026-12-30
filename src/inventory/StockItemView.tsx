@@ -15,6 +15,7 @@ import { useTexts } from '../i18n/context';
 import type { Unit } from '../store/types';
 import type { InventoryApi, InventoryFailure, StockItem, StockMovement } from './client';
 import { describeFailure } from './failures';
+import { MadeOfCard } from './MadeOfCard';
 import { MovementForm } from './MovementForm';
 import { ProblemAlert } from './ProblemAlert';
 import { describeReorder } from './reorderFormat';
@@ -28,18 +29,24 @@ type History =
 
 interface StockItemViewProps {
   readonly item: StockItem;
+  /** Every item, for what this one is made of. */
+  readonly items: readonly StockItem[];
   readonly api: InventoryApi;
   /** Who can have made a movement; undefined without accounts. */
   readonly loadPeople?: LoadPeople;
   readonly onBack: () => void;
   /** The item changed here (new amount, narrowed units, reorder settings). */
   readonly onChange: (item: StockItem) => void;
+  /** The items as InventoryService has them now; some may have been added here. */
+  readonly onItems: (items: readonly StockItem[]) => void;
+  /** A recipe changed: the items may say something else about what makes them. */
+  readonly onRecipeChange: () => void;
   /** InventoryService no longer has the item. */
   readonly onGone: () => void;
 }
 
-/** One item: amount, locations, a form to record a movement, its reorder settings and its history, newest first. */
-export function StockItemView({ item, api, loadPeople, onBack, onChange, onGone }: StockItemViewProps) {
+/** One item: amount, locations, a form to record a movement, what it is made of, its reorder settings and its history, newest first. */
+export function StockItemView({ item, items, api, loadPeople, onBack, onChange, onItems, onRecipeChange, onGone }: StockItemViewProps) {
   const texts = useTexts();
   const { t } = texts;
   const [history, setHistory] = useState<History>({ kind: 'loading' });
@@ -120,6 +127,23 @@ export function StockItemView({ item, api, loadPeople, onBack, onChange, onGone 
             onAllowedUnits={(allowed: readonly Unit[]) => onChange({ ...item, allowedUnits: allowed })}
             onAmount={(amount) => onChange({ ...item, amount })}
             onGone={onGone}
+          />
+        </CardContent>
+      </Card>
+      <Card variant="outlined">
+        <CardContent>
+          <MadeOfCard
+            key={item.id}
+            item={item}
+            items={items}
+            api={api}
+            onItems={onItems}
+            onChanged={(message) => {
+              if (message !== null) {
+                setNotice(message);
+              }
+              onRecipeChange();
+            }}
           />
         </CardContent>
       </Card>

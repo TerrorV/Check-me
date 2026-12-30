@@ -15,7 +15,7 @@ const code = '4006381333931';
 const fridge = { id: 10, name: 'Хладилник' };
 const milk = stockItem(1, 'Мляко', { baseUnit: 'l', amount: 2, defaultConsumptionUnit: 'ml', locations: [fridge] });
 const eggs = stockItem(2, 'Яйца', { amount: 6 });
-const pancakes: Recipe = { id: 20, name: 'Палачинки', servings: 4, lines: [{ id: 1, itemId: 1, quantity: 300, unit: 'ml' }] };
+const pancakes: Recipe = { id: 20, name: 'Палачинки', servings: 4, product: null, lines: [{ id: 1, itemId: 1, quantity: 300, unit: 'ml' }] };
 
 const entry = (extra: Partial<IntakeEntry> = {}): IntakeEntry => ({
   id: 1,
