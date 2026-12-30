@@ -42,19 +42,21 @@ export async function createFallbackDetector(wanted: readonly string[]): Promise
   }
 
   return {
-    async detect(video) {
-      const { videoWidth, videoHeight } = video;
-      if (videoWidth === 0 || videoHeight === 0) {
+    async detect(source) {
+      const isVideo = source instanceof HTMLVideoElement;
+      const [fullWidth, fullHeight] = isVideo ? [source.videoWidth, source.videoHeight] : [source.width, source.height];
+      if (fullWidth === 0 || fullHeight === 0) {
         return [];
       }
-      const scale = Math.min(1, longestSide / Math.max(videoWidth, videoHeight));
-      const width = Math.round(videoWidth * scale);
-      const height = Math.round(videoHeight * scale);
+      // Whoever brings a picture of their own has chosen its size.
+      const scale = isVideo ? Math.min(1, longestSide / Math.max(fullWidth, fullHeight)) : 1;
+      const width = Math.round(fullWidth * scale);
+      const height = Math.round(fullHeight * scale);
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
       }
-      context.drawImage(video, 0, 0, width, height);
+      context.drawImage(source, 0, 0, width, height);
       const results = await readBarcodes(context.getImageData(0, 0, width, height), { formats });
       return results.map((result) => ({
         rawValue: result.text,

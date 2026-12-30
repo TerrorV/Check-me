@@ -5,7 +5,7 @@
 # A second origin is Checkme.Gateway with accounts and test sign-in in front of the same API (CM-097) and of
 # InventoryService with a database for each household (CM-100), which has photos recognised by RecognitionService with its
 # fake engine: that looks at no photo and calls nobody (CM-111). A second engine of it asks e2e/fakeProvider.ts, which says
-# what the first cannot: that a product is an item of the list with another name (CM-110).
+# what the first cannot: that a product is an item of the list with another name (CM-110), and what a receipt cost (CM-128).
 # The first engine has a key of the installation, which it includes for households: two photos a month on the plan `free`,
 # which every household here has (CM-113).
 # Everything runs on 127.0.0.1 and in a temporary directory; nothing talks to production.
@@ -184,6 +184,7 @@ if [[ -n "$recognition_dir" ]]; then
     Recognition__Engines__provider__Kind=openai-compatible \
     Recognition__Engines__provider__BaseUrl="$provider_url/v1" \
     Recognition__Engines__provider__Models__0=words \
+    Recognition__Engines__provider__Models__1=receipt \
     exec dotnet "$work/recognition-bin/RecognitionService.dll"
   ) >"$work/recognition.log" 2>&1 &
   pids+=($!)

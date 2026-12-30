@@ -5,10 +5,11 @@ import { findDocument, type AccountSession } from '../account/AccountSession';
 import { useAccountIfAny } from '../account/useAccount';
 import { useTexts } from '../i18n/context';
 import type { Capabilities, InventoryApi } from '../inventory/client';
-import type { InventorySettings } from '../inventory/settings';
+import { readInventorySettings, type InventorySettings } from '../inventory/settings';
+import type { ReceiptOutbox } from '../receipts/ReceiptOutbox';
 import { listHash } from '../routing/shareLink';
 import { photoTexts, readsBarcodes, type PhotoPurpose } from './modes';
-import { PhotoDialog } from './PhotoDialog';
+import { PhotoDialog, type ReceiptPlace } from './PhotoDialog';
 import { canTake, modeFor, recallReady, rememberReady, type Ready } from './readiness';
 import { FindHousehold, HouseholdStep, SignInStep, UnknownAccount, type MissingHousehold } from './setup/AccountSteps';
 import { ConnectionStep, RecognitionStep } from './setup/RecognitionSteps';
@@ -27,6 +28,8 @@ interface PhotoTaskProps {
   /** The inventory of the list on screen, as it is now; null when there is none. */
   readonly inventory: () => InventoryApi | null;
   readonly inventoryApi: (settings: InventorySettings) => InventoryApi;
+  /** Takes the receipts whose prices are kept; undefined where there is none. */
+  readonly receipts: ReceiptOutbox | undefined;
   /** The dialog for the photo is open, or its camera. */
   readonly onReady: () => void;
   /** What is missing is being asked for, which can lead away from the page. */
@@ -43,7 +46,7 @@ interface PhotoTaskProps {
  * A camera that also reads barcodes opens first of all, because those need none of this: what is missing is asked for
  * when a photo is wanted (D29).
  */
-export function PhotoTask({ listId, purpose, isResumed, openId, account, inventory, inventoryApi, onReady, onMissing, onClose }: PhotoTaskProps) {
+export function PhotoTask({ listId, purpose, isResumed, openId, account, inventory, inventoryApi, receipts, onReady, onMissing, onClose }: PhotoTaskProps) {
   const { t } = useTexts();
   const titleId = useId();
   const who = useAccountIfAny(account);
@@ -144,12 +147,17 @@ export function PhotoTask({ listId, purpose, isResumed, openId, account, invento
       setIsRefused(false);
       setIsAsking(true);
     };
+    // As `inventory`: that of the household, else the one whose address this device has.
+    const place = withAccounts ? household?.id : readInventorySettings()?.baseUrl;
+    const receiptPlace: ReceiptPlace | undefined =
+      receipts === undefined || place === undefined ? undefined : { id: place, save: (receipt) => receipts.save(place, receipt) };
     return (
       <PhotoDialog
         ready={recognition}
         isMissing={!canAsk || isRefused}
         onMissing={askForMissing}
         barcodeInventory={inventory}
+        receipts={receiptPlace}
         onOwnKey={onOwnKey}
         onClose={onClose}
       />

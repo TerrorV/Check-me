@@ -6,7 +6,7 @@ export interface DetectedCode {
 
 /** The part of the browser's BarcodeDetector the scanner uses; the fallback and the tests' fake have it too. */
 export interface CodeDetector {
-  detect(source: HTMLVideoElement): Promise<readonly DetectedCode[]>;
+  detect(source: HTMLVideoElement | HTMLCanvasElement): Promise<readonly DetectedCode[]>;
 }
 
 export type LoadDetector = () => Promise<CodeDetector>;

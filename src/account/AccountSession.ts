@@ -1038,7 +1038,7 @@ export class AccountSession {
   private async forgetHousehold(householdId: string): Promise<void> {
     const { data, documents } = this.state;
     if (data !== null) {
-      await Promise.all((documents[householdId] ?? []).map(({ id }) => data.forget(id)));
+      await Promise.all([data.forgetHousehold(householdId), ...(documents[householdId] ?? []).map(({ id }) => data.forget(id))]);
       const left = Object.fromEntries(Object.entries(this.state.documents).filter(([id]) => id !== householdId));
       this.publishDocuments(data, left);
     }

@@ -1,8 +1,9 @@
 // In-memory gateway with accounts (docs/accounts-v1.md in Checkme.API) in front of FakeCheckmeServer: test sign-in,
 // sessions, households with their lists, stores and stock, and who may open those.
 import type { Household, HouseholdDocument, Me, Party, Role } from '../account/api';
-import type { FoodGroup, InventoryResult, RecognitionChoices, StockMovement } from '../inventory/client';
+import type { FoodGroup, InventoryResult, ReceiptRequest, RecognitionChoices, StockMovement } from '../inventory/client';
 import type { FakeBasket } from './fakeBasket';
+import type { FakeInventoryApi } from './fakeInventory';
 import type { FakeRecognitionService } from './fakeRecognition';
 import { FakeCheckmeServer } from './fakeServer';
 
@@ -90,6 +91,8 @@ export class FakeGateway {
   readonly recognition = new Map<string, FakeRecognitionService>();
   /** What each household ticked off lately. */
   readonly baskets = new Map<string, FakeBasket>();
+  /** The receipts of each household, and what its photos show, all of them receipts; without one it keeps none. */
+  readonly receipts = new Map<string, FakeInventoryApi>();
   /** API keys and admin keys that came from the browser; there must be none. */
   readonly keysSent: string[] = [];
   /** Open invitations by token. */
@@ -257,6 +260,11 @@ export class FakeGateway {
       return this.answerRecognition(request, call, partyId, role);
     }
     if (call === 'recognition') {
+      const seen = this.receipts.get(partyId);
+      if (seen !== undefined) {
+        const { inPhoto: items, receipt } = seen;
+        return json(200, { kind: 'receipt', items, candidates: null, receipt });
+      }
       const refusal = this.recognition.get(partyId)?.refusal ?? null;
       return refusal === null ? json(200, { items: [], candidates: [] }) : problem(429, refusal);
     }
@@ -273,6 +281,9 @@ export class FakeGateway {
     }
     if (call.startsWith('insights/')) {
       return this.answerInsights(request, call, partyId);
+    }
+    if (call.startsWith('receipts')) {
+      return this.answerReceipts(request, call, partyId, by);
     }
     if (call.startsWith('sales')) {
       return this.answerSales(request, call, partyId, by);
@@ -310,6 +321,26 @@ export class FakeGateway {
     }
     groups.forEach(({ name, group }) => basket?.sort(name, group));
     return new Response(null, { status: 204 });
+  }
+
+  /** Receipts, for a household that has them: whoever is signed in saved them. */
+  private async answerReceipts(request: Request, call: string, partyId: string, by: string): Promise<Response> {
+    const api = this.receipts.get(partyId);
+    if (api === undefined) {
+      return new Response(null, { status: 404 });
+    }
+    const id = Number(call.split('/')[1]);
+    const result =
+      request.method === 'POST'
+        ? await api.createReceipt((await request.json()) as ReceiptRequest, request.headers.get('Idempotency-Key') ?? '')
+        : request.method === 'DELETE'
+          ? await api.deleteReceipt(id)
+          : await (Number.isNaN(id) ? api.findReceipts() : api.getReceipt(id));
+    if (!result.ok) {
+      return result.status === 0 ? Response.error() : json(result.status, { ...result, ok: undefined });
+    }
+    api.receipts = api.receipts?.map((x) => ({ ...x, memberId: x.memberId ?? by }));
+    return request.method === 'DELETE' ? new Response(null, { status: 204 }) : json(200, { ...(result.value ?? {}), memberId: api.receipts?.find((x) => x.id === result.value?.id)?.memberId });
   }
 
   /** Sales from stock: whoever is signed in made them. */

@@ -42,6 +42,7 @@ import { readInventorySettings } from './inventory/settings';
 import type { LoadPeople } from './inventory/stockFormat';
 import { BarButton } from './navigation/BarButton';
 import { Navigation, type Place, type PlaceId } from './navigation/Navigation';
+import type { ReceiptOutbox } from './receipts/ReceiptOutbox';
 import { forgetLastListId, readLastListId, writeLastListId } from './routing/lastList';
 import { listHash, listIdFromHash, shareLink } from './routing/shareLink';
 import { HelpLink } from './screens/HelpLink';
@@ -67,6 +68,10 @@ const StoresSection = __FEATURE_STORES__
 // What the photo button opens. Its own chunk: most lists are used without photos.
 const PhotoTask = __FEATURE_RECOGNITION__
   ? lazy(() => import('./photo/PhotoTask').then((module) => ({ default: module.PhotoTask })))
+  : null;
+
+const ReceiptNotice = __FEATURE_RECOGNITION__
+  ? lazy(() => import('./receipts/ReceiptNotice').then((module) => ({ default: module.ReceiptNotice })))
   : null;
 
 function subscribeToHash(onChange: () => void): () => void {
@@ -236,11 +241,12 @@ function usePhotoWish(): PhotoWish {
 interface ShellProps {
   readonly inventoryApi: MakeInventoryApi;
   readonly stores: SyncedStores | undefined;
+  readonly receipts: ReceiptOutbox | undefined;
   readonly account: AccountSession | undefined;
   readonly photo: PhotoWish;
 }
 
-function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
+function Shell({ inventoryApi, stores, receipts, account, photo }: ShellProps) {
   const store = useListStore();
   const list = useOpenList();
   const texts = useTexts();
@@ -514,6 +520,7 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
             account={account}
             inventory={listInventory}
             inventoryApi={inventoryApi}
+            receipts={receipts}
             onReady={photo.ready}
             onMissing={photo.missing}
             onClose={photo.close}
@@ -586,6 +593,8 @@ export interface AppProps {
   readonly inventoryApi?: MakeInventoryApi;
   /** The stores this device knows; without them the app has no stores section. */
   readonly stores?: SyncedStores;
+  /** Takes the receipts that are read from photos; without it their prices are not kept. */
+  readonly receipts?: ReceiptOutbox;
   /** Who is signed in; without it the app has no accounts. */
   readonly account?: AccountSession;
 }
@@ -597,17 +606,22 @@ const defaultInventoryApi: MakeInventoryApi = (connection) => {
   return createInventoryApi(connection);
 };
 
-export default function App({ store, updates, inventoryApi = defaultInventoryApi, stores, account }: AppProps) {
+export default function App({ store, updates, inventoryApi = defaultInventoryApi, stores, receipts, account }: AppProps) {
   const photo = usePhotoWish();
   return (
     <LanguageProvider>
       <BrandTheme>
         <ListStoreProvider store={store}>
           {account !== undefined && <SessionNotice account={account} />}
-          <Shell inventoryApi={inventoryApi} stores={stores} account={account} photo={photo} />
+          <Shell inventoryApi={inventoryApi} stores={stores} receipts={receipts} account={account} photo={photo} />
           {account !== undefined && <JoinDialog account={account} />}
           {/* After the photo: it takes its own list to a household, if that is needed. */}
           {account !== undefined && photo.wanted === null && <CopyListsDialog account={account} />}
+          {ReceiptNotice !== null && receipts !== undefined && (
+            <Suspense fallback={null}>
+              <ReceiptNotice receipts={receipts} />
+            </Suspense>
+          )}
           {updates !== undefined && <UpdatePrompt updates={updates} />}
         </ListStoreProvider>
       </BrandTheme>

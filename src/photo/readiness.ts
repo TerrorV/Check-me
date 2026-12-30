@@ -1,5 +1,6 @@
 // What is known of photo recognition since it was last asked, so that only the first photo has to wait for that (PLAN.md D29).
 import type { Capabilities, InventoryApi, RecognitionMode } from '../inventory/client';
+import { isUnsupported } from '../inventory/failures';
 import type { PhotoPurpose } from './modes';
 
 /** Whether a photo can be recognised: it is known that it can, it is being asked, or something is missing. */
@@ -52,4 +53,31 @@ export async function askAgain(api: InventoryApi): Promise<Capabilities | null> 
     known.set(api, { ...before, answer: answer.value });
   }
   return answer.value;
+}
+
+/** Whether an inventory keeps receipts, as it said. */
+const receiptsKnown = new WeakMap<InventoryApi, boolean>();
+
+/**
+ * Whether what was paid can be saved there. Only an InventoryService from before INV-110 says no; one that says nothing
+ * in time is taken for a newer one, because a receipt can wait on this device.
+ */
+export async function keepsReceipts(api: InventoryApi, withinMs = 4_000): Promise<boolean> {
+  const before = receiptsKnown.get(api);
+  if (before !== undefined) {
+    return before;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const answer = await Promise.race([
+    api.findReceipts(),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), withinMs);
+    }),
+  ]);
+  clearTimeout(timer);
+  const isKept = answer === null || answer.ok || !isUnsupported(answer);
+  if (answer !== null && (answer.ok || !isKept)) {
+    receiptsKnown.set(api, isKept);
+  }
+  return isKept;
 }

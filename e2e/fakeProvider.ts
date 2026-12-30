@@ -11,18 +11,35 @@ const answers: Readonly<Record<string, { readonly answer: string; readonly item:
   'тоалетна хартия': { answer: 'yes', item: 1 },
 };
 
+/** What every photo shows to the model `receipt` (CM-128): a made-up receipt, whose lines add up to its total. */
+const receipt = {
+  kind: 'receipt',
+  items: [
+    { name: 'Прясно мляко Горски извор 3.6%', quantity: 2, unit: 'l', paid: '3.58', barcode: null, confidence: 0.95 },
+    { name: 'Хляб пълнозърнест', quantity: 1, unit: 'pcs', paid: '1.09', barcode: null, confidence: 0.9 },
+    { name: 'Дъвки', quantity: 1, unit: 'pcs', paid: '0.98', barcode: null, confidence: 0.3 },
+  ],
+  receipt: { shop: 'Sample market', date: '2026-12-28', currency: 'EUR', total: '5.65' },
+};
+const onReceipt: Readonly<Record<string, number>> = { мляко: 0, хляб: 1 };
+
 interface Question {
+  readonly model?: string;
   readonly messages: readonly { readonly role: string; readonly content: string | readonly { readonly type: string; readonly text?: string }[] }[];
 }
 
 /** The answer to one question: RecognitionService ends it with a line for each entry of the list, `0: "milk"`. */
-function reply({ messages }: Question): string {
+function reply({ model, messages }: Question): string {
   const parts = messages.find(({ role }) => role === 'user')?.content ?? [];
   const text = typeof parts === 'string' ? parts : parts.map((part) => part.text ?? '').join('\n');
-  const list = [...text.matchAll(/^(\d+): (".*")$/gm)].flatMap(([, number, name]) => {
-    const found = answers[JSON.parse(name) as string];
+  const list = [...text.matchAll(/^(\d+): (".*")$/gm)].flatMap(([, number, quoted]) => {
+    const name = JSON.parse(quoted) as string;
+    const found = model !== 'receipt' ? answers[name] : name in onReceipt ? { answer: 'yes', item: onReceipt[name] } : undefined;
     return found === undefined ? [] : [{ number: Number(number), ...found }];
   });
+  if (model === 'receipt') {
+    return JSON.stringify({ ...receipt, list });
+  }
   return JSON.stringify({ items: products.map((name) => ({ name, quantity: 1, unit: 'pcs', barcode: null, confidence: 0.9 })), list });
 }
 

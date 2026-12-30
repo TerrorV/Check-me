@@ -233,6 +233,18 @@ export interface RecognizedItem {
   readonly barcode: string | null;
   /** The engine's own estimate, from 0 (a guess) to 1 (certain). */
   readonly confidence: number;
+  /** On a receipt: what was paid for all of it, less a discount printed for it. Absent when it was not read (INV-109). */
+  readonly paid?: number;
+}
+
+/** What a receipt says about itself (INV-109); what was not read is absent. */
+export interface RecognizedReceipt {
+  readonly shop?: string;
+  /** YYYY-MM-DD. */
+  readonly date?: string;
+  /** ISO 4217, such as EUR. */
+  readonly currency?: string;
+  readonly total?: number;
 }
 
 /** Whether a photo shows what one of the names sent along asks for (INV-097); `unsure`: a person has to decide. */
@@ -258,6 +270,39 @@ export interface Recognition {
   readonly items: readonly RecognizedItem[];
   /** One for each name sent along, for a shelf only those that were found; null when the server is too old to answer for them. */
   readonly answers: readonly CandidateAnswer[] | null;
+  /** Only for a receipt, and only from a server that reads what was paid (INV-109). */
+  readonly receipt?: RecognizedReceipt;
+}
+
+/** A line of a receipt to save. */
+export interface ReceiptLineRequest {
+  readonly name: string;
+  readonly quantity?: number;
+  readonly unit?: Unit;
+  /** For all of it. */
+  readonly paid?: number;
+  /** The entry of a list that it ticked off. */
+  readonly listId?: string;
+  readonly sourceItemId?: string;
+}
+
+/** A receipt to save for the household (INV-110). Amounts have at most 2 decimals. */
+export interface ReceiptRequest {
+  readonly shop?: string;
+  /** YYYY-MM-DD. */
+  readonly day: string;
+  readonly currency: string;
+  readonly total: number;
+  /** The text of its fiscal QR code: it is the same receipt when that is the same. */
+  readonly fiscalId?: string;
+  readonly lines: readonly ReceiptLineRequest[];
+}
+
+/** A receipt that is saved. */
+export interface SavedReceipt {
+  readonly id: number;
+  /** The account that saved it; null without accounts. */
+  readonly memberId: string | null;
 }
 
 /** What the user said: whether a product on a photo is what an entry of the list asks for. */
@@ -461,6 +506,9 @@ export interface InventoryFailure {
   readonly itemName?: string;
   /** 409 recipe-product-taken: the recipe that makes the item. */
   readonly recipeName?: string;
+  /** 409 `receipt-exists`: the receipt that has the same fiscal code, and when it was saved. */
+  readonly receiptId?: number;
+  readonly savedAt?: string;
   /** 409 of a reorder suggestion: its status and whether it is still open. */
   readonly suggestionStatus?: ReorderSuggestionStatus;
   readonly isOpen?: boolean;
@@ -573,6 +621,16 @@ export interface InventoryApi {
   getTrends(by: PeriodLength, from: string): Promise<InventoryResult<SentTrends>>;
   /** From the item's first movement to now. */
   getItemHistory(itemId: number, by: PeriodLength): Promise<InventoryResult<SentHistory>>;
+  /** Succeeds when this InventoryService keeps receipts; one from before INV-110 answers 404. */
+  findReceipts(): Promise<InventoryResult<void>>;
+  getReceipt(receiptId: number): Promise<InventoryResult<SavedReceipt>>;
+  /**
+   * Saves a receipt, with a key as for a sale. 409 `receipt-exists` with `receiptId` and `savedAt`: the household has the
+   * one with this fiscal code already. 400: not valid.
+   */
+  createReceipt(request: ReceiptRequest, idempotencyKey: string): Promise<InventoryResult<SavedReceipt>>;
+  /** For good, with its lines; 404 when it is gone. */
+  deleteReceipt(receiptId: number): Promise<InventoryResult<void>>;
 }
 
 export function isUnit(value: unknown): value is Unit {
@@ -632,8 +690,16 @@ function toRecognizedItem(item: Schemas['RecognitionItem']): RecognizedItem {
     unit: quantity !== null && isUnit(item.unit) ? item.unit : null,
     barcode: text(item.barcode) ?? null,
     confidence: item.confidence ?? 0,
+    ...picked(item, ['paid'], number),
   };
 }
+
+const toReceipt = (receipt: Schemas['RecognitionReceipt']): RecognizedReceipt => ({
+  ...picked(receipt, ['shop', 'date', 'currency'], text),
+  ...picked(receipt, ['total'], number),
+});
+
+const toSavedReceipt = ({ id, memberId }: Schemas['Receipt']): SavedReceipt => ({ id: id ?? 0, memberId: memberId ?? null });
 
 function toChoice(choice: Schemas['RecognitionModeEngine'] | null | undefined): RecognitionChoice | null {
   const engine = text(choice?.engine);
@@ -868,7 +934,7 @@ function text(value: unknown): string | undefined {
 }
 
 /** The fields that `read` can read; the others are left out. */
-function picked<Key extends string, T>(from: Record<string, unknown>, keys: readonly Key[], read: (value: unknown) => T | undefined): Partial<Record<Key, T>> {
+function picked<Key extends string, T>(from: Readonly<Partial<Record<Key, unknown>>>, keys: readonly Key[], read: (value: unknown) => T | undefined): Partial<Record<Key, T>> {
   const fields = keys.map((key) => [key, read(from[key])] as const);
   return Object.fromEntries(fields.filter(([, value]) => value !== undefined)) as Partial<Record<Key, T>>;
 }
@@ -893,8 +959,8 @@ export function failureFrom(status: number, body: unknown): InventoryFailure {
   return {
     ok: false,
     status,
-    ...picked(problem, ['title', 'detail', 'code', 'unit', 'barcode', 'itemName', 'recipeName'], text),
-    ...picked(problem, ['available', 'required'], number),
+    ...picked(problem, ['title', 'detail', 'code', 'unit', 'barcode', 'itemName', 'recipeName', 'savedAt'], text),
+    ...picked(problem, ['available', 'required', 'receiptId'], number),
     ...(allowed !== undefined && { allowedUnits: allowed }),
     ...((entryStatus === 'pending' || entryStatus === 'assigned' || entryStatus === 'dismissed') && { entryStatus }),
     ...(isUnit(problem.baseUnit) && { baseUnit: problem.baseUnit }),
@@ -1012,6 +1078,7 @@ export function createInventoryApi(
           ...(result.kind != null && { kind: result.kind }),
           items: (result.items ?? []).map(toRecognizedItem),
           answers: result.candidates?.map(toAnswer) ?? null,
+          ...(result.receipt != null && { receipt: toReceipt(result.receipt) }),
         }),
       ),
     rememberAnswers: async (answers) => {
@@ -1206,5 +1273,13 @@ export function createInventoryApi(
     getTrends: (by, from) => inOwnZone((zone) => call(() => client.GET('/api/insights/trends', { params: { query: { by, from, ...zone } } }), asSent)),
     getItemHistory: (id, by) =>
       inOwnZone((zone) => call(() => client.GET('/api/Items/{id}/history', { params: { path: { id }, query: { by, ...zone } } }), asSent)),
+    findReceipts: () => call(() => client.GET('/api/receipts', { params: { query: { pageSize: 1 } } }), () => undefined),
+    getReceipt: (id) => call(() => client.GET('/api/receipts/{id}', { params: { path: { id } } }), toSavedReceipt),
+    createReceipt: ({ lines, ...receipt }, idempotencyKey) =>
+      call(
+        () => client.POST('/api/receipts', { params: { header: { 'Idempotency-Key': idempotencyKey } }, body: { ...receipt, lines: [...lines] } }),
+        toSavedReceipt,
+      ),
+    deleteReceipt: (id) => callEmpty(() => client.DELETE('/api/receipts/{id}', { params: { path: { id } } })),
   };
 }

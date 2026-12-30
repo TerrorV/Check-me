@@ -25,3 +25,14 @@ it.each([
   expect(context.drawImage).toHaveBeenCalledWith(video, 0, 0, width, height);
   expect(context.getImageData).toHaveBeenCalledWith(0, 0, width, height);
 });
+
+it('reads a picture that is given to it in full', async () => {
+  const context = { drawImage: vi.fn(), getImageData: vi.fn(() => 'pixels') };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+  const picture = Object.assign(document.createElement('canvas'), { width: 4032, height: 3024 });
+  const detector = await createFallbackDetector(['qr_code']);
+  await detector.detect(picture);
+  expect(context.drawImage).toHaveBeenCalledWith(picture, 0, 0, 4032, 3024);
+  expect(await detector.detect(document.createElement('canvas'))).not.toEqual([]);
+  expect(await detector.detect(Object.assign(picture, { width: 0 }))).toEqual([]);
+});

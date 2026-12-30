@@ -4,6 +4,7 @@ import { brand } from '../brand';
 import { ownedName } from '../deviceOwner';
 import type { PhotoPurpose } from '../photo/modes';
 import { forgetLastListId } from '../routing/lastList';
+import { openReceiptsDb } from '../receipts/receiptsDb';
 import { openLocalDb, type OutboxRecord } from '../store/localDb';
 import { openPicturesDb, type PictureRecord } from '../store/picturesDb';
 import { withOutbox, type KnownList } from '../store/SyncedListStore';
@@ -32,6 +33,7 @@ const awaitedPictureKey = 'checkme.awaitedPicture';
 export const listsDatabase = 'checkme';
 export const picturesDatabase = 'checkme-pictures';
 export const storesDatabase = 'checkme-stores';
+export const receiptsDatabase = 'checkme-receipts';
 
 function readJson(storage: () => Storage, key: string): unknown {
   try {
@@ -224,6 +226,11 @@ export async function countUnsent(accountId: string): Promise<number> {
     count += outbox.length + stores.filter((store) => store.needsCreate).length;
     db.close();
   }
+  if (__FEATURE_RECOGNITION__) {
+    const db = await openReceiptsDb(ownedName(receiptsDatabase, accountId));
+    count += (await db.all()).length;
+    db.close();
+  }
   return count;
 }
 
@@ -286,6 +293,9 @@ export async function finishRemovals(): Promise<void> {
         await removeDatabase(ownedName(picturesDatabase, accountId));
         if (__FEATURE_STORES__) {
           await removeDatabase(ownedName(storesDatabase, accountId));
+        }
+        if (__FEATURE_RECOGNITION__) {
+          await removeDatabase(ownedName(receiptsDatabase, accountId));
         }
       }
       unmarkForRemoval(accountId);

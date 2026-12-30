@@ -57,7 +57,7 @@ for (const value of [brand.name, ...palettes.flatMap((palette) => [main(palette.
 const featureParts = {
   inventory: { chunks: [/InventorySection-.*\.js$/, /InsightsScreen-.*\.js$/], texts: ['X-Api-Key', 'checkme.inventory.settings', '#/inventory'] },
   scan: { chunks: [/fallbackDetector-.*\.js$/, /zxing_reader-.*\.wasm$/], texts: ['checkme.knownBarcodes', 'qr_code'] },
-  recognition: { chunks: [/PhotoTask-.*\.js$/, /RecognitionSettingsScreen-.*\.js$/], texts: ['X-Admin-Key', '/api/recognition/settings'] },
+  recognition: { chunks: [/PhotoTask-.*\.js$/, /RecognitionSettingsScreen-.*\.js$/], texts: ['X-Admin-Key', '/api/recognition/settings', 'checkme-receipts'] },
   stores: { chunks: [/StoresSection-.*\.js$/], texts: ['checkme-stores', '/api/v2/stores', '#/stores', '#\\/s\\/', 'checkme.listStores'] },
 };
 

@@ -2,6 +2,7 @@
 // list but `applyLines`, which gets the lines the user confirmed.
 import type { Texts } from '../i18n/messages';
 import type { MatchAnswer, Recognition, RecognizedItem } from '../inventory/client';
+import { sumOf } from '../receipts/money';
 import { parseAmount, quantityText, type AmountError } from '../screens/amount';
 import { sameBarcode } from '../scan/barcode';
 import { recallBarcode } from '../scan/knownBarcodes';
@@ -36,6 +37,8 @@ export interface PhotoLine {
 
 /** A confirmed line. */
 export interface ReadyLine {
+  /** That of its `PhotoLine`. */
+  readonly key: number;
   readonly itemId: string | null;
   readonly name: string;
   readonly amount: Amount | null;
@@ -113,6 +116,29 @@ function distinct(found: readonly RecognizedItem[], outstanding: readonly Item[]
   return { products, keys };
 }
 
+/** The products as they decide anything: the numbers on a receipt are often the shop's own, or misread, so none is kept. */
+function decisive({ kind, items }: Recognition): readonly RecognizedItem[] {
+  return kind === 'receipt' ? items.map((one) => ({ ...one, barcode: null })) : items;
+}
+
+/** A product of a receipt, with what was paid for it. */
+export interface PaidProduct {
+  /** What `PhotoLine.products` calls it. */
+  readonly key: string;
+  readonly seen: RecognizedItem;
+  /** For all that has this name; undefined when that of one was not read. */
+  readonly paid: number | undefined;
+}
+
+/** The products of a receipt, each once, as `toLines` has them, in their order on it. */
+export function paidProducts(recognition: Recognition, items: readonly Item[]): readonly PaidProduct[] {
+  const { products } = distinct(decisive(recognition), items.filter((item) => item.state === 'outstanding'));
+  return [...products].map(([key, { seen }]) => {
+    const paid = seen.flatMap((one) => one.paid ?? []);
+    return { key, seen: together(seen), paid: paid.length === seen.length ? sumOf(paid) : undefined };
+  });
+}
+
 /** A product that was ticked off by its barcode a short while ago, or may have been. */
 interface Counted {
   readonly item: Item;
@@ -185,9 +211,8 @@ export function toLines(
   texts: Texts,
   ticked: ReadonlyMap<string, string> = new Map(),
 ): PhotoLine[] {
-  const { kind, answers } = recognition;
-  // The numbers on a receipt are often the shop's own, or misread: they decide nothing and are not kept.
-  const found = kind === 'receipt' ? recognition.items.map((one) => ({ ...one, barcode: null })) : recognition.items;
+  const { answers } = recognition;
+  const found = decisive(recognition);
   const outstanding = items.filter((item) => item.state === 'outstanding');
   const { products, keys } = distinct(found, outstanding);
   const counted = countedBefore(found, answers, asked, keys, items, ticked);
@@ -365,22 +390,28 @@ export function checkLines(
         ...(!amount.ok && { amount: amount.error }),
       });
     }
-    ready.push({ itemId: line.itemId, name, amount: amount.ok ? amount.amount : null, barcode: line.barcode });
+    ready.push({ key: line.key, itemId: line.itemId, name, amount: amount.ok ? amount.amount : null, barcode: line.barcode });
   }
   return errors.size > 0 ? { errors } : { ready };
 }
 
-/** Ticks off and adds the confirmed lines. A barcode goes to an item that has none; one it has stays. */
-export async function applyLines(store: ListStore, lines: readonly ReadyLine[]): Promise<void> {
-  for (const { itemId, name, amount, barcode } of lines) {
+/**
+ * Ticks off and adds the confirmed lines. A barcode goes to an item that has none; one it has stays.
+ * @returns The IDs of the items by the keys of their lines.
+ */
+export async function applyLines(store: ListStore, lines: readonly ReadyLine[]): Promise<ReadonlyMap<number, string>> {
+  const applied = new Map<number, string>();
+  for (const { key, itemId, name, amount, barcode } of lines) {
     const items = store.getList()?.items ?? [];
     if (itemId === null) {
       // An add with the name of an item that is on the list goes into that item (api-v2.md rule 4).
       const before = items.find((item) => sameName(item.name, name));
       const added = await store.add(name, amount ?? undefined, before?.barcode === undefined ? (barcode ?? undefined) : undefined);
       await store.setState(added.itemId, 'done');
+      applied.set(key, added.itemId);
       continue;
     }
+    applied.set(key, itemId);
     const item = items.find((x) => x.id === itemId);
     if (item === undefined || item.state === 'done') {
       continue;
@@ -394,4 +425,5 @@ export async function applyLines(store: ListStore, lines: readonly ReadyLine[]):
     }
     await store.setState(itemId, 'done');
   }
+  return applied;
 }

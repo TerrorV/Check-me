@@ -386,6 +386,7 @@ describe('an invitation that was opened', () => {
     const { token } = invited();
     const page = openPage(`#/join/${token}`);
     await page.started;
+    await waitFor(() => expect(window.location.hash).not.toBe('')); // the list of the device is being stored until then
     page.account.signIn('test');
     page.close();
     openPage('?signin=cancelled');

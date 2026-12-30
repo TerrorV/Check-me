@@ -517,6 +517,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetReceipts"];
+        put?: never;
+        post: operations["CreateReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/receipts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetReceipt"];
+        put?: never;
+        post?: never;
+        delete: operations["DeleteReceipt"];
+        options?: never;
+        head?: never;
+        patch: operations["UpdateReceipt"];
+        trace?: never;
+    };
     "/api/recipes": {
         parameters: {
             query?: never;
@@ -952,6 +984,16 @@ export interface components {
             note?: string | null;
             lines: components["schemas"]["ConsumptionLineBody"][];
         };
+        CreateReceiptRequest: {
+            shop?: string | null;
+            /** Format: date */
+            day: string;
+            currency: string;
+            /** Format: decimal */
+            total: number;
+            fiscalId?: string | null;
+            lines: components["schemas"]["ReceiptLineBody"][];
+        };
         CreateSaleRequest: {
             items: components["schemas"]["ConsumptionLineBody"][];
             note?: string | null;
@@ -1191,6 +1233,110 @@ export interface components {
             /** Format: int32 */
             servings?: number | null;
         };
+        Receipt: {
+            /** Format: int64 */
+            id?: number;
+            shop?: string | null;
+            /** Format: date */
+            day?: string;
+            currency?: string | null;
+            /** Format: decimal */
+            total?: number;
+            /** Format: decimal */
+            other?: number;
+            fiscalId?: string | null;
+            lines?: components["schemas"]["ReceiptLine"][] | null;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            memberId?: string | null;
+        };
+        ReceiptConflictProblem: {
+            type?: string | null;
+            title?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            detail?: string | null;
+            instance?: string | null;
+            code?: string | null;
+            /** Format: int64 */
+            receiptId?: number | null;
+            /** Format: date-time */
+            savedAt?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        ReceiptLine: {
+            /** Format: int64 */
+            id?: number;
+            name?: string | null;
+            /** Format: decimal */
+            quantity?: number | null;
+            unit?: string | null;
+            /** Format: decimal */
+            paid?: number | null;
+            /** Format: int64 */
+            itemId?: number | null;
+            /** Format: uuid */
+            listId?: string | null;
+            /** Format: uuid */
+            sourceItemId?: string | null;
+        };
+        ReceiptLineBody: {
+            name: string;
+            /** Format: decimal */
+            quantity?: number | null;
+            unit?: string | null;
+            /** Format: decimal */
+            paid?: number | null;
+            /** Format: int64 */
+            itemId?: number | null;
+            /** Format: uuid */
+            listId?: string | null;
+            /** Format: uuid */
+            sourceItemId?: string | null;
+        };
+        /** @enum {string} */
+        ReceiptLineField: "itemId" | "quantity" | "unit" | "paid";
+        ReceiptLineUpdate: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            itemId?: number | null;
+            /** Format: decimal */
+            quantity?: number | null;
+            unit?: string | null;
+            /** Format: decimal */
+            paid?: number | null;
+            clear?: components["schemas"]["ReceiptLineField"][] | null;
+        };
+        ReceiptPage: {
+            receipts?: components["schemas"]["ReceiptSummary"][] | null;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            pageSize?: number;
+            /** Format: int32 */
+            count?: number;
+        };
+        ReceiptSummary: {
+            /** Format: int64 */
+            id?: number;
+            shop?: string | null;
+            /** Format: date */
+            day?: string;
+            currency?: string | null;
+            /** Format: decimal */
+            total?: number;
+            /** Format: decimal */
+            other?: number;
+            /** Format: int32 */
+            lineCount?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            memberId?: string | null;
+        };
         Recipe: {
             /** Format: int64 */
             id?: number;
@@ -1320,6 +1466,8 @@ export interface components {
             /** Format: decimal */
             quantity?: number | null;
             unit?: string | null;
+            /** Format: decimal */
+            paid?: number | null;
             barcode?: string | null;
             /** Format: double */
             confidence?: number;
@@ -1385,9 +1533,18 @@ export interface components {
             /** Format: int64 */
             photosWithoutCost: number;
         };
+        RecognitionReceipt: {
+            shop?: string | null;
+            /** Format: date */
+            date?: string | null;
+            currency?: string | null;
+            /** Format: decimal */
+            total?: number | null;
+        };
         RecognitionResult: {
             kind?: components["schemas"]["RecognitionKind"] | null;
             items?: components["schemas"]["RecognitionItem"][] | null;
+            receipt?: components["schemas"]["RecognitionReceipt"];
             candidates?: components["schemas"]["RecognitionCandidate"][] | null;
         };
         RecognitionSettings: {
@@ -1590,6 +1747,14 @@ export interface components {
             allowedUnits?: string[] | null;
         } & {
             [key: string]: unknown;
+        };
+        UpdateReceiptRequest: {
+            shop?: string | null;
+            /** Format: date */
+            day?: string | null;
+            /** Format: decimal */
+            total?: number | null;
+            lines?: components["schemas"]["ReceiptLineUpdate"][] | null;
         };
         ValidationProblemDetails: {
             type?: string | null;
@@ -3571,6 +3736,214 @@ export interface operations {
                     "text/plain": components["schemas"]["ProductLookupProblem"];
                     "application/json": components["schemas"]["ProductLookupProblem"];
                     "text/json": components["schemas"]["ProductLookupProblem"];
+                };
+            };
+        };
+    };
+    GetReceipts: {
+        parameters: {
+            query?: {
+                month?: string;
+                shop?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ReceiptPage"];
+                    "application/json": components["schemas"]["ReceiptPage"];
+                    "text/json": components["schemas"]["ReceiptPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateReceipt: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateReceiptRequest"];
+                "text/json": components["schemas"]["CreateReceiptRequest"];
+                "application/*+json": components["schemas"]["CreateReceiptRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Receipt"];
+                    "application/json": components["schemas"]["Receipt"];
+                    "text/json": components["schemas"]["Receipt"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ReceiptConflictProblem"];
+                    "application/json": components["schemas"]["ReceiptConflictProblem"];
+                    "text/json": components["schemas"]["ReceiptConflictProblem"];
+                };
+            };
+        };
+    };
+    GetReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Receipt"];
+                    "application/json": components["schemas"]["Receipt"];
+                    "text/json": components["schemas"]["Receipt"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UpdateReceiptRequest"];
+                "text/json": components["schemas"]["UpdateReceiptRequest"];
+                "application/*+json": components["schemas"]["UpdateReceiptRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Receipt"];
+                    "application/json": components["schemas"]["Receipt"];
+                    "text/json": components["schemas"]["Receipt"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

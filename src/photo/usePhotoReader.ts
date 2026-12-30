@@ -24,9 +24,13 @@ export type ReaderStep =
 export interface ReadPhoto {
   /** The photo as it was sent: smaller, and turned the way it is shown. */
   readonly photo: Blob;
+  /** The same as the camera or the file had it. */
+  readonly original: Blob;
   readonly recognition: Recognition;
   /** The items whose names went along, in that order, as they were then. For a shelf only those to get. */
   readonly asked: readonly Item[];
+  /** Aborted once the user does not wait for this photo any more. */
+  readonly signal: AbortSignal;
 }
 
 interface PhotoReaderOptions {
@@ -36,7 +40,8 @@ interface PhotoReaderOptions {
   readonly isLost: boolean;
   /** The user can enter a key of the household's own. */
   readonly canEnterKey: boolean;
-  readonly onRead: (read: ReadPhoto) => void;
+  /** May take a moment longer; the reader is busy until then. */
+  readonly onRead: (read: ReadPhoto) => void | Promise<void>;
 }
 
 export interface PhotoReader {
@@ -58,8 +63,8 @@ export function usePhotoReader({ ready, isLost, canEnterKey, onRead }: PhotoRead
   const { t, language } = texts;
   const [step, setStep] = useState<ReaderStep>(() => (isLost ? { kind: 'choose', error: { text: t('recognition.lost') } } : { kind: 'choose' }));
   const [hasPhoto, setHasPhoto] = useState(false);
-  /** The smaller photo, in memory only, until InventoryService has answered: "Try again" sends it once more. */
-  const photo = useRef<Blob | null>(null);
+  /** The photo and the smaller one, in memory only, until InventoryService has answered: "Try again" sends that once more. */
+  const photo = useRef<Pick<ReadPhoto, 'photo' | 'original'> | null>(null);
   const running = useRef<AbortController | null>(null);
 
   useEffect(() => () => running.current?.abort(), []);
@@ -78,7 +83,7 @@ export function usePhotoReader({ ready, isLost, canEnterKey, onRead }: PhotoRead
     return running.current.signal;
   };
 
-  const recognize = async (toSend: Blob, { api, mode }: Ready): Promise<void> => {
+  const recognize = async (photos: Pick<ReadPhoto, 'photo' | 'original'>, { api, mode }: Ready): Promise<void> => {
     const signal = start('looking');
     const items = store.getList()?.items ?? [];
     // What was just ticked off by its barcode goes along too: the photo can have another name for it, and must not add it again.
@@ -89,7 +94,7 @@ export function usePhotoReader({ ready, isLost, canEnterKey, onRead }: PhotoRead
       setStep({ kind: 'choose' }); // the last item was ticked off elsewhere: there is nothing to look for
       return;
     }
-    const result = await api.recognize(toSend, mode, asked.map((item) => item.name), language, signal);
+    const result = await api.recognize(photos.photo, mode, asked.map((item) => item.name), language, signal);
     if (signal.aborted) {
       return;
     }
@@ -97,7 +102,7 @@ export function usePhotoReader({ ready, isLost, canEnterKey, onRead }: PhotoRead
     const state = askAgain(api);
     if (!result.ok) {
       const { problem, again } = describePhotoFailure(result, texts);
-      photo.current = again ? toSend : null;
+      photo.current = again ? photos : null;
       // The limit may be the household's own, or that of what is included.
       const allowance = result.code === 'limit_reached' ? ((await state)?.allowance ?? null) : null;
       if (signal.aborted) {
@@ -111,7 +116,13 @@ export function usePhotoReader({ ready, isLost, canEnterKey, onRead }: PhotoRead
       return;
     }
     photo.current = null;
-    onRead({ photo: toSend, recognition: result.value, asked });
+    const reading = onRead({ ...photos, recognition: result.value, asked, signal });
+    if (reading !== undefined) {
+      await reading;
+      if (signal.aborted) {
+        return;
+      }
+    }
     setStep({ kind: 'read' });
   };
 
@@ -139,7 +150,7 @@ export function usePhotoReader({ ready, isLost, canEnterKey, onRead }: PhotoRead
         setStep({ kind: 'choose', error: { text: t('recognition.notPhoto') } });
         return;
       }
-      await recognize(smaller, ready);
+      await recognize({ photo: smaller, original: file }, ready);
     },
     tryAgain: () => {
       if (photo.current !== null && ready !== null) {

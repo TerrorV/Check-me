@@ -28,8 +28,8 @@ if (apiBase === '') {
   app = <AccountApp account={account} updates={updates} />;
 } else {
   // An API elsewhere is reached without the gateway, which is what has the accounts.
-  const { store, stores } = openDeviceData(apiBase, null, (request) => fetch(request));
-  app = <App store={store} updates={updates} stores={stores} />;
+  const { store, stores, receipts } = openDeviceData(apiBase, null, (request) => fetch(request));
+  app = <App store={store} updates={updates} stores={stores} receipts={receipts} />;
 }
 
 createRoot(root).render(<StrictMode>{app}</StrictMode>);

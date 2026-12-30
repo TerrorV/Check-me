@@ -609,6 +609,50 @@ describe('InventoryService client', () => {
     expect(await requests[1].json()).toEqual({ items, recordShort: true });
   });
 
+  it('reads what was paid on a receipt, and leaves out what was not read', async () => {
+    const post = vi.spyOn(globalThis, 'Request').mockImplementation(function (url: RequestInfo | URL, init?: RequestInit) {
+      return new RealRequest(url, { method: init?.method, headers: init?.headers });
+    } as never);
+    const receipts = [{ shop: 'dm', date: '2026-12-29', currency: 'EUR', total: 29.75 }, { shop: null, total: 0 }, {}];
+    const { api } = recording(() =>
+      json(200, { kind: 'receipt', items: [{ name: 'Milk', paid: 2.58, confidence: 1 }, { name: 'Bread', paid: null, confidence: 1 }], receipt: receipts.shift() }),
+    );
+    const read = () => api.recognize(new Blob(['photo']), 'auto', [], 'en');
+    const bare = { quantity: null, unit: null, barcode: null, confidence: 1 };
+    expect(await read()).toEqual({
+      ok: true,
+      value: {
+        ...{ kind: 'receipt', answers: null, items: [{ ...bare, name: 'Milk', paid: 2.58 }, { ...bare, name: 'Bread' }] },
+        receipt: { shop: 'dm', date: '2026-12-29', currency: 'EUR', total: 29.75 },
+      },
+    });
+    expect(await read()).toMatchObject({ value: { receipt: { total: 0 } } });
+    expect(await read()).toMatchObject({ value: { receipt: {} } });
+    post.mockRestore();
+  });
+
+  it('saves a receipt with its key, reads and deletes it, and says when it is there already', async () => {
+    const receipt = { shop: 'dm', day: '2026-12-29', currency: 'EUR', total: 2.58, fiscalId: 'f', lines: [{ name: 'Milk', quantity: 2, unit: 'l', paid: 2.58 }] } as const;
+    const conflict = { status: 409, title: 'Saved.', code: 'receipt-exists', receiptId: 7, savedAt: '2026-12-29T18:10:00Z' };
+    const saved = { id: 7, ...receipt, createdAt: conflict.savedAt, memberId: 'ana' };
+    const answers = [json(200, { receipts: [], page: 1 }), json(201, saved), json(409, conflict, 'application/problem+json'), json(200, saved), new Response(null, { status: 204 })];
+    const { requests, api } = recording(() => answers.shift() ?? new Response(null, { status: 404 }));
+
+    expect(await api.findReceipts()).toEqual({ ok: true, value: undefined });
+    expect(await api.createReceipt(receipt, 'k-1')).toEqual({ ok: true, value: { id: 7, memberId: 'ana' } });
+    expect(await api.createReceipt(receipt, 'k-2')).toEqual({ ok: false, ...conflict });
+    expect(await api.getReceipt(7)).toEqual({ ok: true, value: { id: 7, memberId: 'ana' } });
+    expect(await api.deleteReceipt(7)).toEqual({ ok: true, value: undefined });
+    expect(await api.findReceipts()).toEqual({ ok: false, status: 404 });
+
+    const root = 'http://inventory.test:5190/api/receipts';
+    expect(requests.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      ...[`GET ${root}?pageSize=1`, `POST ${root}`, `POST ${root}`, `GET ${root}/7`, `DELETE ${root}/7`, `GET ${root}?pageSize=1`],
+    ]);
+    expect(requests.map(({ headers }) => headers.get('Idempotency-Key'))).toEqual([null, 'k-1', 'k-2', null, null, null]);
+    expect(await requests[1].json()).toEqual(receipt);
+  });
+
   it('records, lists and undoes a batch, and sends lines and a date only when there are any', async () => {
     const row = {
       ...{ id: 6, createdAt: '2026-12-30T08:00:00Z', memberId: null, undoneAt: null, undoneByMemberId: null },

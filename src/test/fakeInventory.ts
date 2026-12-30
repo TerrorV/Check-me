@@ -32,9 +32,12 @@ import type {
   RecognizedItem,
   Recipe,
   RecipeRequest,
+  ReceiptRequest,
+  RecognizedReceipt,
   ReorderSettings,
   ReorderSuggestion,
   Sale,
+  SavedReceipt,
   SaleRequest,
   SentHistory,
   SentTrends,
@@ -198,6 +201,15 @@ export class FakeInventoryApi implements InventoryApi {
   /** Stock and sales over time; undefined for an InventoryService from before INV-107. */
   readonly trends: FakeTrends | undefined;
 
+  /** What every photo is, and what it says as a receipt; absent for a server that reads no amounts (before INV-109). */
+  receipt: RecognizedReceipt | undefined;
+  /** What the household keeps, oldest first; undefined for an InventoryService from before INV-110. */
+  receipts: (SavedReceipt & { readonly savedAt: string; readonly request: ReceiptRequest })[] | undefined;
+  /** Every createReceipt call with its key, answered or not. */
+  readonly receiptCalls: { request: ReceiptRequest; idempotencyKey: string }[] = [];
+  private readonly receiptKeys = new Map<string, { body: string; id: number }>();
+  private nextReceiptId = 80;
+
   constructor(
     init: {
       entries?: IntakeEntry[];
@@ -217,9 +229,12 @@ export class FakeInventoryApi implements InventoryApi {
       pushToList?: ShoppingListPush;
       basket?: FakeBasket;
       trends?: FakeTrends;
+      receipt?: RecognizedReceipt;
     } = {},
   ) {
     this.entries = init.entries ?? [];
+    this.receipt = init.receipt;
+    this.receipts = init.receipt === undefined ? undefined : [];
     this.items = init.items ?? [];
     this.barcodes = init.barcodes ?? {};
     this.capabilities = { productLookup: false, recognition: false, modes: [], allowance: null, ...init.capabilities };
@@ -345,7 +360,11 @@ export class FakeInventoryApi implements InventoryApi {
   ): Promise<InventoryResult<Recognition>> {
     this.recognitions.push({ photo, mode, candidates, language, signal });
     const value =
-      mode === 'shelf' ? { items: [], answers: this.foundOnShelf(candidates) } : { items: [...this.inPhoto], answers: this.answersFor(candidates) };
+      mode === 'shelf' ? { items: [], answers: this.foundOnShelf(candidates) } : {
+            ...(this.receipt !== undefined && { kind: 'receipt' as const, receipt: this.receipt }),
+            items: [...this.inPhoto],
+            answers: this.answersFor(candidates),
+          };
     return this.injected('recognize') ?? { ok: true, value };
   }
 
@@ -1028,5 +1047,52 @@ export class FakeInventoryApi implements InventoryApi {
       return failure ?? { ok: false, status: 404 };
     }
     return this.items.some((x) => x.id === itemId) ? { ok: true, value: this.trends.history(itemId, by) } : { ok: false, status: 404, title: 'Item not found.' };
+  }
+
+  async findReceipts(): Promise<InventoryResult<void>> {
+    return this.injected('findReceipts') ?? (this.receipts === undefined ? { ok: false, status: 404 } : { ok: true, value: undefined });
+  }
+
+  async getReceipt(receiptId: number): Promise<InventoryResult<SavedReceipt>> {
+    const found = this.receipts?.find((x) => x.id === receiptId);
+    return this.injected('getReceipt') ?? (found === undefined ? { ok: false, status: 404, title: 'Not Found' } : { ok: true, value: found });
+  }
+
+  /** INV-110: the key is looked at first, then the fiscal code; deleting a receipt makes both free again. */
+  async createReceipt(request: ReceiptRequest, idempotencyKey: string): Promise<InventoryResult<SavedReceipt>> {
+    this.receiptCalls.push({ request, idempotencyKey });
+    const failure = this.injected('createReceipt');
+    if (failure !== undefined || this.receipts === undefined) {
+      return failure ?? { ok: false, status: 404 };
+    }
+    const body = JSON.stringify(request);
+    const earlier = this.receiptKeys.get(idempotencyKey);
+    if (earlier !== undefined) {
+      return earlier.body === body
+        ? this.answer('createReceipt', this.receipts.find((x) => x.id === earlier.id)!)
+        : { ok: false, status: 409, title: 'Used before.', code: 'idempotency-key-conflict' };
+    }
+    const same = this.receipts.find((x) => request.fiscalId !== undefined && x.request.fiscalId === request.fiscalId);
+    if (same !== undefined) {
+      return { ok: false, status: 409, title: 'This receipt is saved already.', code: 'receipt-exists', receiptId: same.id, savedAt: same.savedAt };
+    }
+    this.nextReceiptId += 1;
+    const saved = { id: this.nextReceiptId, memberId: null, savedAt: new Date().toISOString(), request };
+    this.receipts.push(saved);
+    this.receiptKeys.set(idempotencyKey, { body, id: saved.id });
+    return this.answer('createReceipt', saved);
+  }
+
+  async deleteReceipt(receiptId: number): Promise<InventoryResult<void>> {
+    const failure = this.injected('deleteReceipt');
+    if (failure !== undefined) {
+      return failure;
+    }
+    if (this.receipts?.some((x) => x.id === receiptId) !== true) {
+      return { ok: false, status: 404, title: 'Not Found' };
+    }
+    this.receipts = this.receipts.filter((x) => x.id !== receiptId);
+    [...this.receiptKeys].filter(([, { id }]) => id === receiptId).forEach(([key]) => this.receiptKeys.delete(key));
+    return this.answer('deleteReceipt', undefined);
   }
 }
