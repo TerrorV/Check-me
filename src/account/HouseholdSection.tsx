@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import AppBar from '@mui/material/AppBar';
 import Button from '@mui/material/Button';
@@ -10,6 +10,7 @@ import LoginRounded from '@mui/icons-material/LoginRounded';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import { useTexts } from '../i18n/context';
 import { LanguageMenu } from '../i18n/LanguageMenu';
+import { lazyPart } from '../inventory/lazyPart';
 import { inventoryHash } from '../inventory/route';
 import { HelpLink } from '../screens/HelpLink';
 import type { AccountSession } from './AccountSession';
@@ -17,6 +18,10 @@ import { AccountSettings } from './AccountSettings';
 import { HouseholdScreen } from './HouseholdScreen';
 import { SignInDialog } from './SignInDialog';
 import { useAccount } from './useAccount';
+
+const QuestionsSwitch = __FEATURE_INVENTORY__
+  ? lazyPart(() => import('../inventory/QuestionsSwitch').then((module) => module.QuestionsSwitch))
+  : null;
 
 interface HouseholdSectionProps {
   readonly account: AccountSession;
@@ -26,7 +31,7 @@ interface HouseholdSectionProps {
 
 /**
  * The chosen household (`#/household`) and everything that is set once (PLAN.md D26): members and invitations, photo
- * recognition, the account and the language. When it turns out that the user is no longer in it, the next one shows.
+ * recognition, the questions about what is left, the account and the language. When it turns out that the user is no longer in it, the next one shows.
  */
 export function HouseholdSection({ account, onLeft }: HouseholdSectionProps) {
   const { t } = useTexts();
@@ -76,6 +81,11 @@ export function HouseholdSection({ account, onLeft }: HouseholdSectionProps) {
                 {t(household.role === 'owner' ? 'recognition.settings.open' : 'recognition.settings.look')}
               </Button>
             </section>
+          )}
+          {QuestionsSwitch !== null && household !== null && (
+            <Suspense fallback={null}>
+              <QuestionsSwitch key={household.id} householdId={household.id} />
+            </Suspense>
           )}
           {me !== null && <AccountSettings account={account} me={me} />}
           <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1 }}>

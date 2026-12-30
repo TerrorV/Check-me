@@ -10,6 +10,7 @@ import type { InventoryApi, InventoryFailure, ReorderSuggestion, StockItem } fro
 import { describeFailure } from './failures';
 import { ProblemAlert } from './ProblemAlert';
 import { describeReorder } from './reorderFormat';
+import { inventoryHash } from './route';
 import { SuggestionCard } from './SuggestionCard';
 
 type Load =
@@ -141,7 +142,8 @@ export function ReorderScreen({ api }: { readonly api: InventoryApi }) {
           );
         })
       )}
-      <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center' }}>
+        <Button href={inventoryHash('forecast')}>{t('inventory.forecast.title')}</Button>
         <Button
           onClick={() => {
             setNotice(null);

@@ -14,10 +14,15 @@ const ham = { meat: ['Ham'] };
 freshBrowserPerTest();
 
 // Loaded on first use by the app; here already, so that no test waits for it on a busy machine.
-beforeAll(() => Promise.all([import('../inventory/InventorySection'), import('../inventory/BasketCard')]));
+beforeAll(() => Promise.all([import('../inventory/InventorySection'), import('../inventory/InventoryLines')]));
 
 const go = (hash: string) => act(() => void (window.location.hash = hash));
-const card = () => screen.findByRole('region', { name: 'Our basket' });
+/** The line of the block above the lists, opened by a tap. */
+const card = async (title = 'Our basket') => {
+  const line = await screen.findByRole('region', { name: title });
+  await user.click(within(line).getByRole('button', { expanded: false }));
+  return line;
+};
 const insights = () => gateway.calls.filter(({ path }) => path.includes('/insights/')).map(({ path }) => path.split('/insights/')[1]);
 /** Long enough for a card that is not to come. */
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -107,7 +112,7 @@ describe('the card on the page with the lists', () => {
     localStorage.setItem(languageKey, language);
     expect(languages).toContain(language);
     await openHome();
-    const found = await screen.findByRole('region', { name: title });
+    const found = await card(title);
     expect(within(found).getByRole('link', { name: look })).toBeInTheDocument();
   });
 });

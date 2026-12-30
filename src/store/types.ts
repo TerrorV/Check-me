@@ -90,6 +90,11 @@ export const maxNameLength = 200;
 
 /** What every screen needs from a list store. All actions apply to the open list. */
 export interface ListStore {
+  /**
+   * The items of a list as it is now, without opening it: asked of the server, else as this device knows it. None when
+   * neither has it, or the user may not open it.
+   */
+  readItems(listId: string): Promise<readonly Item[]>;
   /** Subscribe to changes of the open list (for useSyncExternalStore). Returns an unsubscribe function. */
   subscribe(listener: () => void): () => void;
   /** The open list, or null before the first open/create. Same object until something changes. */

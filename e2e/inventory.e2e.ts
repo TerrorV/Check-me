@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
-import { button, call, choose, createHousehold, goTo, openHousehold, openLists, openPage, origin, person, signIn, storage } from './accountPages.ts';
+import { button, call, choose, createHousehold, goTo, openHousehold, openLine, openLists, openPage, origin, person, signIn, storage } from './accountPages.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-100: the inventory of a household, against the real gateway and the real InventoryService (scripts/e2e.sh).
@@ -623,6 +623,7 @@ test('"Our basket": switched on, sorted, corrected, an idea on the list, and a c
   await other.reload();
   await openLists(other);
   const card = other.getByRole('region', { name: 'Our basket' });
+  await openLine(other, 'Our basket');
   await card.getByRole('button', { name: 'Close' }).click();
   await expect(card).toHaveCount(0);
   const asked: string[] = [];
@@ -826,6 +827,7 @@ for (const code of ['en', 'bg', 'es']) {
     await context.route('**/insights/basket?*', (route) => route.fulfill({ json: { weeks: [], weeksWithPurchases: 2, unsorted: [] } }));
     await page.goto('/#/lists');
     await page.reload();
+    await page.locator('main button[aria-expanded="false"]').click();
     await expect(page.locator('main').getByRole('region').locator('a[href="#/inventory/basket"]')).toBeVisible();
     await fits('basket-card');
   });

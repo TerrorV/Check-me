@@ -402,6 +402,42 @@ describe('SyncedListStore with a fake server', () => {
 /** Time enough for everything that does not wait for the device. */
 const aWhile = () => new Promise((resolve) => setTimeout(resolve, 50));
 
+describe('reading a list without opening it', () => {
+  const otherId = '7c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e';
+  const read = async (store: SyncedListStore, id = listId) => (await store.readItems(id)).map(({ name, state }) => `${name}: ${state}`);
+
+  it('has what the server has now, with what was not sent yet on top, and leaves the open one alone', async () => {
+    const { server, start, goOnline } = setup();
+    server.seed(listId, ['milk']);
+    server.seed(otherId, ['bread']);
+    const store = start();
+    await store.open(listId);
+    await store.idle();
+    expect(await read(store, otherId)).toEqual(['bread: outstanding']); // never seen here before
+    expect(store.getList()?.id).toBe(listId);
+    server.online = false;
+    await store.add('eggs');
+    await store.open(otherId);
+    await store.idle();
+    // Offline it is as this device knows it; what it never had is empty.
+    expect(await read(store)).toEqual(['milk: outstanding', 'eggs: outstanding']);
+    expect(await read(store, '00000000-0000-4000-8000-000000000001')).toEqual([]);
+    await goOnline(store);
+    expect(await read(store)).toEqual(['milk: outstanding', 'eggs: outstanding']);
+  });
+
+  it('a list that is only here needs no answer', async () => {
+    const { server, start } = setup();
+    server.online = false;
+    const store = start();
+    const { id } = await store.create();
+    await store.add('salt');
+    const before = server.requests.length;
+    expect(await read(store, id)).toEqual(['salt: outstanding']);
+    expect(server.requests.length).toBe(before);
+  });
+});
+
 describe('what is on screen is stored on the device', () => {
   it('shows and sends a change once it is stored, and not before', async () => {
     const { server, dbName, start, opsCalls } = setup();

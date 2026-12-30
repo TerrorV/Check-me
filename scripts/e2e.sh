@@ -8,6 +8,7 @@
 # what the first cannot: that a product is an item of the list with another name (CM-110), and what a receipt cost (CM-128).
 # The first engine has a key of the installation, which it includes for households: two photos a month on the plan `free`,
 # which every household here has (CM-113).
+# forecast.e2e.ts puts weeks of use and purchases into the database of its household, in CHECKME_E2E_PARTIES (CM-132).
 # Everything runs on 127.0.0.1 and in a temporary directory; nothing talks to production.
 #
 # Environment (all optional):
@@ -233,7 +234,7 @@ pids+=($!)
 wait_for "$accounts_url/accounts/v1/providers" gateway "${pids[-1]}"
 
 echo "==> playwright"
-CHECKME_E2E_BASE_URL="$web_url" CHECKME_E2E_ACCOUNTS_URL="$accounts_url" CHECKME_E2E_INVENTORY="${inventory_dir:+1}" CHECKME_E2E_RECOGNITION="${recognition_dir:+1}" CHECKME_E2E_OUTPUT_DIR="$work/test-results" \
+CHECKME_E2E_BASE_URL="$web_url" CHECKME_E2E_ACCOUNTS_URL="$accounts_url" CHECKME_E2E_INVENTORY="${inventory_dir:+1}" CHECKME_E2E_PARTIES="$work/parties" CHECKME_E2E_RECOGNITION="${recognition_dir:+1}" CHECKME_E2E_OUTPUT_DIR="$work/test-results" \
   node node_modules/@playwright/test/cli.js test --config "$root/playwright.config.ts" "$@"
 
 status=0

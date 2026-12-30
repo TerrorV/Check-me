@@ -204,6 +204,19 @@ export class SyncedListStore implements ListStore {
     return this.view;
   }
 
+  async readItems(listId: string): Promise<readonly Item[]> {
+    await this.ready;
+    const isHere = this.lists.get(listId)?.needsCreate === true;
+    const fetched = isHere ? null : await this.fetchServerState(listId);
+    if (fetched?.ok === true && fetched.closed !== undefined) {
+      return [];
+    }
+    // A sync pass may have been faster: then what is held is the newer one, and the outbox belongs to it.
+    const held = this.lists.get(listId);
+    const state = fetched?.ok === true && (fetched.state.version ?? -1) >= (held?.version ?? -1) ? fetched.state : held;
+    return state === undefined ? [] : withOutbox({ ...state, id: listId }, this.outbox).items;
+  }
+
   async open(listId: string): Promise<ListView> {
     await this.ready;
     if (!this.lists.has(listId)) {

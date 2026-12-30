@@ -64,7 +64,7 @@ const rice = one(5, 'Rice', '2027-01-07');
 freshBrowserPerTest();
 
 // Loaded on first use by the app; here already, so that no test waits for it on a busy machine.
-beforeAll(() => Promise.all([import('../inventory/InventorySection'), import('../inventory/UseSoonCard'), ...languages.map(loadLanguage)]));
+beforeAll(() => Promise.all([import('../inventory/InventorySection'), import('../inventory/InventoryLines'), ...languages.map(loadLanguage)]));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 30, 12) });
@@ -95,7 +95,15 @@ async function openHome(items: StockItem[] | null) {
 
 describe.each(languages)('what to use soon, in %s', (language) => {
   const w = words[language];
-  const card = () => screen.findByRole('region', { name: w.title });
+  /** The line of the block above the lists, with what is behind it. */
+  const card = async () => {
+    const line = await screen.findByRole('region', { name: w.title });
+    const closed = within(line).queryByRole('button', { expanded: false });
+    if (closed !== null) {
+      await user.click(closed);
+    }
+    return line;
+  };
   const tap = async (action: string, name: string) => user.click(within(await card()).getByRole('button', { name: `${action}: ${name}` }));
   const dialog = () => screen.findByRole('dialog');
   const record = async () => user.click(within(await dialog()).getByRole('button', { name: w.record }));
@@ -105,10 +113,10 @@ describe.each(languages)('what to use soon, in %s', (language) => {
   it('shows on the page with the lists, the oldest first, with a way to the item', async () => {
     await openHome([rice, yoghurt, milk, bread]);
     const found = await card();
-    expect(within(found).getByRole('heading', { level: 3, name: w.title })).toBeInTheDocument();
+    expect(within(found).getByRole('heading', { level: 3, name: `${w.title} · 3` })).toBeInTheDocument();
     const rows = within(within(found).getByRole('list', { name: w.title })).getAllByRole('link');
     expect(rows.map(plain)).toEqual(w.rows); // rice keeps for more than a week
-    expect(within(found).getAllByRole('button').map((x) => x.getAttribute('aria-label'))).toEqual(
+    expect(within(found).getAllByRole('button').slice(1).map((x) => x.getAttribute('aria-label'))).toEqual(
       ['Bread', 'Milk', 'Yoghurt'].flatMap((name) => [`${w.used}: ${name}`, `${w.discard}: ${name}`]),
     );
     expect(rows[1]).toHaveAttribute('href', '#/inventory/stock/1');
@@ -196,6 +204,7 @@ describe.each(languages)('what to use soon, in %s', (language) => {
 it('without an answer the same request is sent again, which counts once', async () => {
   const w = words.en;
   const api = await openHome([milk]);
+  await user.click(await screen.findByRole('button', { name: /^Use soon/ }));
   for (const [action, method, calls] of [
     [w.discard, 'discard', api.discarded],
     [w.used, 'recordMovement', api.recorded],

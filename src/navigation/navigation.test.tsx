@@ -187,6 +187,7 @@ describe('the place Household', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map((x) => x.textContent)).toEqual([
       'Members',
       'Photo recognition',
+      'Probably running out',
       'Your households',
       'Account',
     ]);

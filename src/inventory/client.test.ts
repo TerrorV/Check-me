@@ -858,6 +858,50 @@ describe('InventoryService client', () => {
     expect(await requests[2].json()).toEqual({ quantity: 2, unit: 'l', expiresAt: '2027-01-02' });
   });
 
+  it('reads what runs out when, and sends what the household says about it', async () => {
+    const answers = [
+      json(200, {
+        items: [
+          { key: 'item-1', itemId: 1, name: 'Flour', kind: 'use', runsOutOn: '2027-01-01', earliest: '2026-12-31', latest: '2027-01-04', isOut: false, use: { weeks: 8, averagePerWeek: 1500, spreadPerWeek: 200, unit: 'g' }, purchases: null, snoozedUntil: null, off: false },
+          { key: 'name-ab', itemId: null, name: 'Milk', kind: 'purchases', runsOutOn: '2027-01-02', earliest: '2027-01-01', latest: '2027-01-03', isOut: false, use: null, purchases: { count: 9, last: '2026-12-29', days: 4.2 }, snoozedUntil: '2027-01-06', off: false },
+          { key: 'item-2', itemId: 2, name: 'Tea', kind: 'none', off: true },
+        ],
+        ask: { itemId: 3, name: 'Rice', lastRecorded: '2026-11-01' },
+      }),
+      json(200, { items: null, ask: null }),
+      ...Array.from({ length: 4 }, () => new Response(null, { status: 204 })),
+      new Response(null, { status: 404 }),
+    ];
+    const { requests, api } = recording(() => answers.shift() as Response);
+    const nothing = { runsOutOn: null, earliest: null, latest: null, isOut: false, use: null, purchases: null, snoozedUntil: null, off: false };
+    expect(await api.getForecast()).toEqual({
+      ok: true,
+      value: {
+        items: [
+          { ...nothing, key: 'item-1', itemId: 1, name: 'Flour', runsOutOn: '2027-01-01', earliest: '2026-12-31', latest: '2027-01-04', use: { averagePerWeek: 1500, unit: 'g' } },
+          { ...nothing, key: 'name-ab', itemId: null, name: 'Milk', runsOutOn: '2027-01-02', earliest: '2027-01-01', latest: '2027-01-03', purchases: { last: '2026-12-29', days: 4.2 }, snoozedUntil: '2027-01-06' },
+          { ...nothing, key: 'item-2', itemId: 2, name: 'Tea', off: true },
+        ],
+        ask: { itemId: 3, name: 'Rice' },
+      },
+    });
+    expect(await api.getForecast()).toEqual({ ok: true, value: { items: [], ask: null } });
+    expect(await api.snoozeForecast('item-1', '2027-01-06')).toEqual({ ok: true, value: undefined });
+    await api.snoozeForecast('item-1', null);
+    await api.switchOffForecast('name-ab');
+    await api.answerForecastQuestion(3, 'little');
+    expect(await api.getForecast()).toMatchObject({ ok: false, status: 404 });
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    expect(new URL(requests[0].url).searchParams.get('timeZone')).toBe(timeZone);
+    const sent = requests.slice(2, 6).map(async (request) => [request.method, new URL(request.url).pathname, await request.text()]);
+    expect(await Promise.all(sent)).toEqual([
+      ['PUT', '/api/forecast/item-1/snooze', '{"until":"2027-01-06"}'],
+      ['PUT', '/api/forecast/item-1/snooze', '{"until":null}'],
+      ['PUT', '/api/forecast/name-ab/off', ''],
+      ['POST', '/api/forecast/ask', '{"itemId":3,"answer":"little"}'],
+    ]);
+  });
+
   it('sets reorder settings by writing back the item it just read with only those two fields changed', async () => {
     const item = {
       id: 1,

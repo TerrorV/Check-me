@@ -448,6 +448,56 @@ export interface ExpiringStock {
   readonly locations: readonly StockLocation[];
 }
 
+/** How much of an item is used in an ordinary week, in its base unit. */
+export interface UseBasis {
+  readonly averagePerWeek: number;
+  readonly unit: Unit;
+}
+
+/** The rhythm in which something is bought. */
+export interface PurchasesBasis {
+  /** YYYY-MM-DD */
+  readonly last: string;
+  /** For so many days the last purchase should do. */
+  readonly days: number;
+}
+
+/** When something probably runs out (INV-114): worked out from what was used, else from its purchases. Days are YYYY-MM-DD. */
+export interface ItemForecast {
+  /** Names it in the calls about it. */
+  readonly key: string;
+  /** Null for what was only ever on a list. */
+  readonly itemId: number | null;
+  readonly name: string;
+  /** All null while there is no estimate. */
+  readonly runsOutOn: string | null;
+  readonly earliest: string | null;
+  readonly latest: string | null;
+  /** The inventory says that there is none left. */
+  readonly isOut: boolean;
+  readonly use: UseBasis | null;
+  readonly purchases: PurchasesBasis | null;
+  /** A day that is still to come: until then somebody has enough of it. */
+  readonly snoozedUntil: string | null;
+  /** Nobody wants to hear about it. */
+  readonly off: boolean;
+}
+
+export type StockAnswer = Schemas['StockAnswer'];
+
+/** What there is no record of for a long time. */
+export interface ForecastQuestion {
+  readonly itemId: number;
+  readonly name: string;
+}
+
+export interface Forecast {
+  /** What runs out first comes first, what has no estimate last. */
+  readonly items: readonly ItemForecast[];
+  /** At most one a day. */
+  readonly ask: ForecastQuestion | null;
+}
+
 export interface StockItem {
   readonly id: number;
   readonly name: string;
@@ -622,6 +672,13 @@ export interface InventoryApi {
    * for each date. 404 from an InventoryService without it, 403 for staff.
    */
   getExpiring(): Promise<InventoryResult<ExpiringStock[]>>;
+  /** What runs out when, by the device's calendar. 404 from an InventoryService without it, 403 for staff. */
+  getForecast(): Promise<InventoryResult<Forecast>>;
+  /** Nothing is said about it before this day; null takes that back, and `switchOffForecast` too. */
+  snoozeForecast(key: string, until: string | null): Promise<InventoryResult<void>>;
+  switchOffForecast(key: string): Promise<InventoryResult<void>>;
+  /** What the household has of the item that `ask` names. `none` sets its stock to 0. */
+  answerForecastQuestion(itemId: number, answer: StockAnswer): Promise<InventoryResult<void>>;
   /** Proposals with this status, oldest first. */
   getProposals(status: ConsumptionStatus): Promise<InventoryResult<ConsumptionProposal[]>>;
   /** Replaces every line of a proposed proposal. */
@@ -741,6 +798,22 @@ function toExpiring({ itemId, itemName, expiresAt, amount, unit, locations }: Sc
     amount: amount ?? 0,
     unit: isUnit(unit) ? unit : 'pcs',
     locations: (locations ?? []).map(toLocation),
+  };
+}
+
+function toForecast({ key, itemId, name, runsOutOn, earliest, latest, isOut, use, purchases, snoozedUntil, off }: Schemas['ItemForecast']): ItemForecast {
+  return {
+    key: key ?? '',
+    itemId: itemId ?? null,
+    name: name ?? '',
+    runsOutOn: runsOutOn ?? null,
+    earliest: earliest ?? null,
+    latest: latest ?? null,
+    isOut: isOut === true,
+    use: use && isUnit(use.unit) ? { averagePerWeek: use.averagePerWeek ?? 0, unit: use.unit } : null,
+    purchases: purchases && purchases.last !== undefined ? { last: purchases.last, days: purchases.days ?? 0 } : null,
+    snoozedUntil: snoozedUntil ?? null,
+    off: off === true,
   };
 }
 
@@ -1268,6 +1341,19 @@ export function createInventoryApi(
           (stock) => stock.map(toExpiring),
         ),
       ),
+    getForecast: () =>
+      inOwnZone((zone) =>
+        call(
+          () => client.GET('/api/forecast', { params: { query: zone } }),
+          ({ items, ask }) => ({
+            items: (items ?? []).map(toForecast),
+            ask: ask?.itemId === undefined ? null : { itemId: ask.itemId, name: ask.name ?? '' },
+          }),
+        ),
+      ),
+    snoozeForecast: (key, until) => callEmpty(() => client.PUT('/api/forecast/{key}/snooze', { params: { path: { key } }, body: { until } })),
+    switchOffForecast: (key) => callEmpty(() => client.PUT('/api/forecast/{key}/off', { params: { path: { key } } })),
+    answerForecastQuestion: (itemId, answer) => callEmpty(() => client.POST('/api/forecast/ask', { body: { itemId, answer } })),
     getProposals: (status) =>
       call(
         () => client.GET('/api/consumption/proposals', { params: { query: { status } } }),

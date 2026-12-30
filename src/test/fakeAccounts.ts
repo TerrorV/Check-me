@@ -1,7 +1,7 @@
 // In-memory gateway with accounts (docs/accounts-v1.md in Checkme.API) in front of FakeCheckmeServer: test sign-in,
 // sessions, households with their lists, stores and stock, and who may open those.
 import type { Household, HouseholdDocument, Me, Party, Role } from '../account/api';
-import type { DiscardRequest, FoodGroup, InventoryResult, MovementRequest, ReceiptRequest, RecognitionChoices, StockMovement } from '../inventory/client';
+import type { DiscardRequest, FoodGroup, InventoryResult, MovementRequest, ReceiptRequest, RecognitionChoices, StockAnswer, StockMovement } from '../inventory/client';
 import type { FakeBasket } from './fakeBasket';
 import type { FakeInventoryApi } from './fakeInventory';
 import type { FakeRecognitionService } from './fakeRecognition';
@@ -93,7 +93,7 @@ export class FakeGateway {
   readonly baskets = new Map<string, FakeBasket>();
   /** The receipts of each household, and what its photos show, all of them receipts; without one it keeps none. */
   readonly receipts = new Map<string, FakeInventoryApi>();
-  /** The stock with best-before dates of each household; without one its service is from before INV-113. */
+  /** The stock with best-before dates and the estimates of each household; without one its service is from before INV-113. */
   readonly dated = new Map<string, FakeInventoryApi>();
   /** API keys and admin keys that came from the browser; there must be none. */
   readonly keysSent: string[] = [];
@@ -271,10 +271,10 @@ export class FakeGateway {
       return refusal === null ? json(200, { items: [], candidates: [] }) : problem(429, refusal);
     }
     const dated = this.dated.get(partyId);
-    if (dated !== undefined && /^(Items|expiring)\b/.test(call)) {
+    if (dated !== undefined && /^(Items|expiring|forecast)\b/.test(call)) {
       return answerDated(dated, request, call);
     }
-    if (call.startsWith('expiring')) {
+    if (/^(expiring|forecast)\b/.test(call)) {
       return new Response(null, { status: 404 });
     }
     const stock = this.stock.get(partyId) ?? [];
@@ -630,11 +630,21 @@ export class FakeGateway {
   }
 }
 
-/** Items, their movements and what expires soon, as InventoryService sends them. */
+/** Items, their movements, what expires soon and what runs out, as InventoryService sends them. */
 async function answerDated(api: FakeInventoryApi, request: Request, call: string): Promise<Response> {
   const [, id, rest] = /^Items\/(\d+)\/(.+)$/.exec(call) ?? [];
   const send = <T>(result: InventoryResult<T>): Response =>
     result.ok ? json(200, result.value) : result.status === 0 ? Response.error() : json(result.status, { ...result, ok: undefined });
+  if (call.startsWith('forecast')) {
+    if (request.method === 'GET') {
+      return send(await api.getForecast());
+    }
+    const { itemId = 0, answer = 'enough', until = null } = (await request.json().catch(() => ({}))) as { itemId?: number; answer?: StockAnswer; until?: string | null };
+    const [, name, choice] = /^forecast\/([^/]+)\/(snooze|off)$/.exec(call) ?? [];
+    const key = decodeURIComponent(name ?? '');
+    const result = await (choice === 'snooze' ? api.snoozeForecast(key, until) : choice === 'off' ? api.switchOffForecast(key) : api.answerForecastQuestion(itemId, answer));
+    return result.ok ? new Response(null, { status: 204 }) : send(result);
+  }
   if (request.method === 'POST') {
     const body: unknown = await request.json();
     const key = request.headers.get('Idempotency-Key') ?? '';

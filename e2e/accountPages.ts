@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 // What the tests of accounts share: signing in at the real gateway with test sign-in (scripts/e2e.sh).
 
@@ -64,6 +64,13 @@ export async function openLists(page: Page): Promise<void> {
   await goTo(page, 'Lists');
   await page.getByRole('navigation').getByRole('link', { name: 'Lists', exact: true }).click();
   await expect(page).toHaveURL(/#\/lists$/);
+}
+
+/** A line of the inventory's block above the lists, opened by a tap. */
+export async function openLine(page: Page, name: string): Promise<Locator> {
+  const line = page.getByRole('region', { name, exact: true });
+  await line.locator('button[aria-expanded="false"]').click();
+  return line;
 }
 
 export async function signIn(page: Page, name: string): Promise<void> {

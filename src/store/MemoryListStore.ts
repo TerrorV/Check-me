@@ -41,6 +41,10 @@ export class MemoryListStore implements ListStore {
     return this.view;
   }
 
+  async readItems(listId: string): Promise<readonly Item[]> {
+    return this.lists.get(listId)?.items ?? [];
+  }
+
   async open(listId: string): Promise<ListView> {
     if (!this.lists.has(listId)) {
       this.lists.set(listId, emptyListState(listId));

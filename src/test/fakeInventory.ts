@@ -20,10 +20,12 @@ import type {
   DiscardRequest,
   ExpiringStock,
   FoodGroup,
+  Forecast,
   IntakeEntry,
   InventoryApi,
   InventoryFailure,
   InventoryResult,
+  ItemForecast,
   MatchAnswer,
   MovementRequest,
   PeriodLength,
@@ -43,6 +45,7 @@ import type {
   SavedReceipt,
   SaleRequest,
   Shortfall,
+  StockAnswer,
   StockItem,
   StockLocation,
   StockMovement,
@@ -106,6 +109,16 @@ export function stockItem(id: number, name: string, extra: Partial<StockItem> = 
     reorderThreshold: null,
     reorderMode: 'off',
     madeBy: null,
+    ...extra,
+  };
+}
+
+/** An estimate for tests (INV-114): from purchases every four days, the last one two days ago; or none, without a day. */
+export function estimate(name: string, runsOutOn: string | null, extra: Partial<ItemForecast> = {}): ItemForecast {
+  return {
+    ...{ key: `name-${name}`, itemId: null, name, runsOutOn, earliest: runsOutOn, latest: runsOutOn, isOut: false, use: null },
+    purchases: runsOutOn === null || extra.use != null ? null : { last: '2026-12-28', days: 4 },
+    ...{ snoozedUntil: null, off: false },
     ...extra,
   };
 }
@@ -207,6 +220,10 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
   readonly discarded: { itemId: number; request: DiscardRequest; idempotencyKey: string }[] = [];
   /** It keeps a date for each purchase (INV-113). */
   readonly hasDates: boolean;
+  /** What runs out when (INV-114), as the test says; null: a service without it. */
+  forecast: Forecast | null = null;
+  /** Every answer to the question of the day that counted. */
+  readonly answered: { itemId: number; answer: StockAnswer }[] = [];
   private readonly byKey = new Map<string, { itemId: number; body: string; movement: StockMovement }>();
   private nextMovementId = 5000;
   readonly calls: Method[] = [];
@@ -531,6 +548,41 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
       ),
     );
     return { ok: true, value: value.sort((a, b) => a.expiresAt.localeCompare(b.expiresAt) || a.itemName.localeCompare(b.itemName)) };
+  }
+
+  async getForecast(): Promise<InventoryResult<Forecast>> {
+    const failure = this.injected('getForecast');
+    return failure ?? (this.forecast === null ? { ok: false, status: 404 } : { ok: true, value: this.forecast });
+  }
+
+  async snoozeForecast(key: string, until: string | null): Promise<InventoryResult<void>> {
+    return this.injected('snoozeForecast') ?? this.chooseForecast(key, { snoozedUntil: until, off: false });
+  }
+
+  async switchOffForecast(key: string): Promise<InventoryResult<void>> {
+    return this.injected('switchOffForecast') ?? this.chooseForecast(key, { snoozedUntil: null, off: true });
+  }
+
+  /** `none` leaves nothing in stock, and nothing more is asked that day. */
+  async answerForecastQuestion(itemId: number, answer: StockAnswer): Promise<InventoryResult<void>> {
+    const failure = this.injected('answerForecastQuestion');
+    if (failure !== undefined || this.forecast === null) {
+      return failure ?? { ok: false, status: 404 };
+    }
+    this.answered.push({ itemId, answer });
+    this.forecast = { ...this.forecast, ask: null };
+    if (answer === 'none') {
+      this.items = this.items.map((item) => (item.id === itemId ? moved(item, -item.amount) : item));
+    }
+    return { ok: true, value: undefined };
+  }
+
+  private chooseForecast(key: string, choice: Pick<ItemForecast, 'snoozedUntil' | 'off'>): InventoryResult<void> {
+    if (this.forecast?.items.some((item) => item.key === key) !== true) {
+      return { ok: false, status: 404, title: 'Not found.' };
+    }
+    this.forecast = { ...this.forecast, items: this.forecast.items.map((item) => (item.key === key ? { ...item, ...choice } : item)) };
+    return { ok: true, value: undefined };
   }
 
   async discard(itemId: number, request: DiscardRequest, idempotencyKey: string): Promise<InventoryResult<StockMovement>> {

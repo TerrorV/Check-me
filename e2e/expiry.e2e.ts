@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
 import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
-import { button, call, createHousehold, openPage, person, signIn } from './accountPages.ts';
+import { button, call, createHousehold, openLine, openPage, person, signIn } from './accountPages.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-131: best-before dates, through the gateway and the real InventoryService, at 360 px: two purchases of the same milk are put
@@ -94,6 +94,7 @@ test('two purchases with two dates: what is used is of the older one', async ({ 
   expect(await portions('milk')).toEqual([{ expiresAt: day(1), amount: 2 }, { expiresAt: day(7), amount: 2 }]);
 
   await openLists(page);
+  await openLine(page, 'Use soon');
   await expect(soon.getByRole('link')).toHaveText([`milk2 pcs · best before ${shown(1)} (tomorrow)2 pcs · best before ${shown(7)} (in 7 days)`]);
   await fits(page, 'expiry-card');
 
@@ -127,9 +128,9 @@ test('two purchases with two dates: what is used is of the older one', async ({ 
   await expect(page.getByRole('list', { name: 'History' })).toContainText(/Thrown away .1 pcs/);
   await fits(page, 'expiry-item');
   await page.goBack();
-  await expect(soon).toBeVisible();
+  await openLine(page, 'Use soon');
 
-  // Nothing is left, so there is no card.
+  // Nothing is left, so there is no line.
   await button(page, 'Used it: milk').click();
   await button(page, 'Record').click();
   await expect(status.filter({ hasText: 'Used: milk, 2 pcs.' })).toBeVisible();
@@ -155,7 +156,7 @@ for (const [language, words] of Object.entries(languages)) {
     }
     await page.evaluate((chosen) => localStorage.setItem('checkme.language', chosen), language);
     await openLists(page);
-    const card = page.getByRole('region', { name: words.title });
+    const card = await openLine(page, words.title);
     await expect(card.getByRole('link')).toHaveCount(3);
     await fits(page, `${language}-expiry-card`);
     await card.getByRole('button').last().click();

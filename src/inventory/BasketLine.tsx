@@ -1,26 +1,26 @@
 import { useEffect, useState } from 'react';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Card from '@mui/material/Card';
-import CardActions from '@mui/material/CardActions';
-import CardContent from '@mui/material/CardContent';
 import Typography from '@mui/material/Typography';
 import ShoppingBasketRounded from '@mui/icons-material/ShoppingBasketRounded';
 import { useTexts } from '../i18n/context';
 import { basketWeeks } from './basket';
 import { markSeenThisWeek, wasSeenThisWeek } from './basketNotes';
 import type { InventoryApi } from './client';
+import { InventoryLine, type LineState } from './InventoryLine';
 import { inventoryHash } from './route';
 
-interface BasketCardProps {
+interface BasketLineProps {
   readonly api: InventoryApi;
   readonly householdId: string;
+  readonly line: LineState;
 }
 
 /**
- * Leads to "Our basket" once a week, until the page was opened or the card closed. Only where the household has it
- * switched on and there is something to see; when that cannot be found out, there is no card and no message.
+ * Leads to "Our basket" once a week, until the page was opened or the line closed. Only where the household has it
+ * switched on and there is something to see; when that cannot be found out, there is no line and no message.
  */
-export function BasketCard({ api, householdId }: BasketCardProps) {
+export function BasketLine({ api, householdId, line }: BasketLineProps) {
   const { t } = useTexts();
   const [isShown, setIsShown] = useState(false);
 
@@ -50,19 +50,11 @@ export function BasketCard({ api, householdId }: BasketCardProps) {
     return null;
   }
   return (
-    <Card variant="outlined" component="section" aria-labelledby="basket-card">
-      <CardContent sx={{ display: 'flex', gap: 1.5, pb: 0 }}>
-        <ShoppingBasketRounded color="action" />
-        <div>
-          <Typography id="basket-card" variant="subtitle1" component="h3" sx={{ lineHeight: 1.5 }}>
-            {t('inventory.basket.title')}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {t('inventory.basket.card')}
-          </Typography>
-        </div>
-      </CardContent>
-      <CardActions sx={{ flexWrap: 'wrap' }} disableSpacing>
+    <InventoryLine id="basket-line" icon={<ShoppingBasketRounded color="action" />} title={t('inventory.basket.title')} {...line}>
+      <Typography variant="body2" color="text.secondary" sx={{ px: 2 }}>
+        {t('inventory.basket.card')}
+      </Typography>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', px: 1, pb: 0.5 }}>
         <Button href={inventoryHash('basket')}>{t('inventory.basket.look')}</Button>
         <Button
           color="inherit"
@@ -73,7 +65,7 @@ export function BasketCard({ api, householdId }: BasketCardProps) {
         >
           {t('common.close')}
         </Button>
-      </CardActions>
-    </Card>
+      </Box>
+    </InventoryLine>
   );
 }

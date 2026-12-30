@@ -25,6 +25,7 @@ import type { InventoryApi } from './client';
 import { DeductionsScreen } from './DeductionsScreen';
 import { NoInventory } from './NoInventory';
 import { PutAwayScreen } from './PutAwayScreen';
+import { QuestionsSwitch } from './QuestionsSwitch';
 import { RecipesScreen } from './RecipesScreen';
 import { ReorderScreen } from './ReorderScreen';
 import { SalesScreen } from './SalesScreen';
@@ -44,6 +45,9 @@ import { StockScreen } from './StockScreen';
 const RecognitionSettingsScreen = __FEATURE_RECOGNITION__
   ? lazy(() => import('../photo/RecognitionSettingsScreen').then((module) => ({ default: module.RecognitionSettingsScreen })))
   : null;
+
+// Its own chunk as well: it is opened from the page with the lists, once in a while.
+const ForecastScreen = lazy(() => import('./ForecastScreen').then((module) => ({ default: module.ForecastScreen })));
 
 // The charts load with the page, and so do its texts.
 const InsightsScreen = lazy(() => import('./InsightsScreen').then((module) => ({ default: module.InsightsScreen })));
@@ -69,7 +73,7 @@ interface InventorySectionProps {
 }
 
 /**
- * Inventory screens (PLAN.md D11): "Put away", stock, deductions, reorder, recipes, sales, "Our basket", "Insights" and photo recognition. Without accounts also the
+ * Inventory screens (PLAN.md D11): "Put away", stock, deductions, reorder, recipes, sales, "Our basket", "Insights", what is running out and photo recognition. Without accounts also the
  * settings; with accounts (D21) it is the household's inventory.
  */
 export function InventorySection({ page: asked, apiFor, accounts }: InventorySectionProps) {
@@ -79,9 +83,9 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
   const ownApi = useMemo(() => (accounts !== undefined || settings === null ? null : apiFor(settings)), [accounts, settings, apiFor]);
   const api = accounts === undefined ? ownApi : (household?.api ?? null);
   // With accounts there are no settings of the connection, and photo recognition is a household's; recipes, sales, the
-  // basket and the insights need an inventory: else the first page opens.
+  // basket, the insights and the estimates need an inventory: else the first page opens.
   const isMissing =
-    (accounts !== undefined && (asked === 'settings' || (asked === 'recognition' && household === null))) || (api === null && ['recipes', 'sales', 'basket', 'insights'].includes(asked));
+    (accounts !== undefined && (asked === 'settings' || (asked === 'recognition' && household === null))) || (api === null && ['recipes', 'sales', 'basket', 'insights', 'forecast'].includes(asked));
   const page = isMissing ? 'putAway' : asked;
   const go = (next: InventoryPage): void => {
     window.location.hash = inventoryHash(next);
@@ -122,7 +126,9 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
               ? { title: t('inventory.basket.title'), back: t('inventory.back'), to: inventoryHash('putAway') }
               : page === 'insights'
                 ? { title: t('inventory.insights.title'), back: t('inventory.back'), to: inventoryHash('putAway') }
-                : null;
+                : page === 'forecast'
+                  ? { title: t('inventory.forecast.title'), back: t('inventory.forecast.back'), to: inventoryHash('reorder') }
+                  : null;
 
   return (
     <>
@@ -197,6 +203,11 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
         ) : showSettings ? (
           <>
             <SettingsScreen settings={settings} onSave={save} onForget={forget} apiFor={apiFor} />
+            {page === 'settings' && api !== null && (
+              <Box sx={{ px: 2, pb: 2 }}>
+                <QuestionsSwitch householdId={null} />
+              </Box>
+            )}
             {__FEATURE_RECOGNITION__ && page === 'settings' && api !== null && (
               <Box sx={{ px: 2, pb: 2 }}>
                 <Button startIcon={<PhotoCameraRounded />} onClick={() => go('recognition')}>
@@ -227,7 +238,7 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
           <SalesScreen api={api} loadPeople={household?.loadPeople} />
         ) : page === 'basket' ? (
           <BasketScreen api={api} householdId={household?.id ?? null} lists={household === null ? undefined : household.lists} />
-        ) : page === 'insights' ? (
+        ) : page === 'insights' || page === 'forecast' ? (
           <Suspense
             fallback={
               <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
@@ -235,7 +246,11 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
               </Box>
             }
           >
-            <InsightsScreen api={api} />
+            {page === 'insights' ? (
+              <InsightsScreen api={api} />
+            ) : (
+              <ForecastScreen api={api} householdId={household?.id ?? null} lists={household === null ? undefined : household.lists} />
+            )}
           </Suspense>
         ) : page === 'reorder' ? (
           <ReorderScreen api={api} />

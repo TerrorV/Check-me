@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -39,13 +39,8 @@ import { NewDocumentDialog } from './NewDocumentDialog';
 import { ShareDocumentDialog } from './ShareDocumentDialog';
 import { useAccount } from './useAccount';
 
-// Its own chunk: only a household that has "Our basket" switched on sees it.
-const BasketCard = __FEATURE_INVENTORY__
-  ? lazy(() => import('../inventory/BasketCard').then((module) => ({ default: module.BasketCard })))
-  : null;
-
-// Its own chunk as well: with it come the dialogs to record what was used.
-const UseSoonCard = __FEATURE_INVENTORY__ ? lazyPart(() => import('../inventory/UseSoonCard').then((module) => module.UseSoonCard)) : null;
+// Its own chunk: with it come the dialogs to record what was used.
+const InventoryLines = __FEATURE_INVENTORY__ ? lazyPart(() => import('../inventory/InventoryLines').then((module) => module.InventoryLines)) : null;
 
 interface DocumentsScreenProps {
   readonly account: AccountSession;
@@ -243,15 +238,9 @@ export function DocumentsScreen({ account, household, stores, inventory }: Docum
           <CircularProgress aria-label={t('documents.opening')} />
         </Box>
       )}
-      {UseSoonCard !== null && inventory !== null && (
+      {InventoryLines !== null && inventory !== null && (
         <Suspense fallback={null}>
-          <UseSoonCard key={id} api={inventory} />
-        </Suspense>
-      )}
-      {/* Without a list that feeds the inventory there is nothing to see. */}
-      {BasketCard !== null && inventory !== null && lists.some((list) => list.feedsInventory) && (
-        <Suspense fallback={null}>
-          <BasketCard api={inventory} householdId={id} />
+          <InventoryLines key={id} api={inventory} householdId={id} lists={documents === undefined ? null : lists} />
         </Suspense>
       )}
       <Section id="household-lists" title={t('documents.lists')}>
