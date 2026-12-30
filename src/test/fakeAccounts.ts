@@ -1,7 +1,8 @@
 // In-memory gateway with accounts (docs/accounts-v1.md in Checkme.API) in front of FakeCheckmeServer: test sign-in,
 // sessions, households with their lists, stores and stock, and who may open those.
 import type { Household, HouseholdDocument, Me, Party, Role } from '../account/api';
-import type { InventoryResult, RecognitionChoices, StockMovement } from '../inventory/client';
+import type { FoodGroup, InventoryResult, RecognitionChoices, StockMovement } from '../inventory/client';
+import type { FakeBasket } from './fakeBasket';
 import type { FakeRecognitionService } from './fakeRecognition';
 import { FakeCheckmeServer } from './fakeServer';
 
@@ -87,6 +88,8 @@ export class FakeGateway {
   readonly slowStock = new Map<string, Promise<void>>();
   /** What RecognitionService has of each household; without an entry the installation has no such service. */
   readonly recognition = new Map<string, FakeRecognitionService>();
+  /** What each household ticked off lately. */
+  readonly baskets = new Map<string, FakeBasket>();
   /** API keys and admin keys that came from the browser; there must be none. */
   readonly keysSent: string[] = [];
   /** Open invitations by token. */
@@ -268,6 +271,9 @@ export class FakeGateway {
       const recognitionAllowance = allowance === null ? {} : { recognitionAllowance: { plan: allowance.plan, unlimited: allowance.limit === null, ...allowance.limit } };
       return json(200, { productLookup: false, recognition, recognitionModes: modes, ...recognitionAllowance });
     }
+    if (call.startsWith('insights/')) {
+      return this.answerInsights(request, call, partyId);
+    }
     if (call.startsWith('sales')) {
       return this.answerSales(request, call, partyId, by);
     }
@@ -288,6 +294,22 @@ export class FakeGateway {
       return json(200, found.movements.at(-1));
     }
     return json(200, found.movements);
+  }
+
+  /** Any member may do all of it. A household without a basket has nothing in it, and has it switched off. */
+  private async answerInsights(request: Request, call: string, partyId: string): Promise<Response> {
+    const basket = this.baskets.get(partyId);
+    if (request.method === 'GET') {
+      return call === 'insights/settings'
+        ? json(200, { enabled: basket?.enabled === true })
+        : json(200, basket?.toJson(Number(new URL(request.url).searchParams.get('weeks'))) ?? { weeks: [], weeksWithPurchases: 0, unsorted: [] });
+    }
+    const { enabled, groups = [] } = (await request.json()) as { readonly enabled?: boolean; readonly groups?: readonly { name: string; group: FoodGroup }[] };
+    if (basket !== undefined && enabled !== undefined) {
+      basket.enabled = enabled;
+    }
+    groups.forEach(({ name, group }) => basket?.sort(name, group));
+    return new Response(null, { status: 204 });
   }
 
   /** Sales from stock: whoever is signed in made them. */

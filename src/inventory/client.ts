@@ -398,6 +398,30 @@ export interface ReorderSuggestion {
   readonly lastPushError: string | null;
 }
 
+/** What a product is, for "Our basket" (InventoryService INV-106). */
+export type FoodGroup = Schemas['FoodGroup'];
+/** In the order they are shown. */
+export const foodGroups: readonly FoodGroup[] = [
+  ...(['vegetables', 'fruit', 'wholegrain', 'grains', 'legumesNuts', 'fish', 'meat', 'eggsDairy'] as const),
+  ...(['sweets', 'fats', 'drinks', 'otherFood', 'notFood'] as const),
+];
+
+/** What was ticked off in a week: the different products, by name. */
+export interface BasketWeek {
+  /** Its Monday, YYYY-MM-DD. */
+  readonly start: string;
+  /** A group without products is left out. */
+  readonly groups: Readonly<Partial<Record<FoodGroup, readonly string[]>>>;
+  /** Nobody has said yet what these are. */
+  readonly unsorted: readonly string[];
+}
+
+export interface Basket {
+  /** Oldest first; the last one is the current week. One without purchases is there too. */
+  readonly weeks: readonly BasketWeek[];
+  readonly weeksWithPurchases: number;
+}
+
 /** A call that did not succeed. `status` 0 means no response (offline, wrong address, CORS). */
 export interface InventoryFailure {
   readonly ok: false;
@@ -528,6 +552,16 @@ export interface InventoryApi {
    * and writes it back at once with just these two fields changed.
    */
   updateReorderSettings(itemId: number, settings: ReorderSettings): Promise<InventoryResult<StockItem>>;
+  /**
+   * Whether the household has "Our basket" switched on; only then do names of products go to photo recognition, to be
+   * sorted. 404 from an InventoryService without it.
+   */
+  getBasketEnabled(): Promise<InventoryResult<boolean>>;
+  setBasketEnabled(enabled: boolean): Promise<InventoryResult<void>>;
+  /** This many weeks up to the current one, in the device's time zone. Reading it has new names sorted, in the background. */
+  getBasket(weeks: number): Promise<InventoryResult<Basket>>;
+  /** What a member says about a product counts before anything else, for earlier purchases too. */
+  setFoodGroup(name: string, group: FoodGroup): Promise<InventoryResult<void>>;
 }
 
 export function isUnit(value: unknown): value is Unit {
@@ -779,6 +813,21 @@ function toBatch(batch: Schemas['Batch']): Batch {
     expiresOn: text(batch.expiresOn) ?? null,
     lines: (batch.lines ?? []).map(toUsed),
   };
+}
+
+function toBasketWeek({ start, groups, unsorted }: Schemas['BasketWeek']): BasketWeek {
+  const isKnown = ({ group }: Schemas['BasketGroup']): boolean => group !== undefined && foodGroups.includes(group);
+  const all = groups ?? [];
+  return {
+    start: start ?? '',
+    groups: Object.fromEntries(all.filter(isKnown).map(({ group, products }) => [group, products ?? []])),
+    // Also those of a group that this client does not know.
+    unsorted: [...(unsorted ?? []), ...all.filter((x) => !isKnown(x)).flatMap(({ products }) => products ?? [])],
+  };
+}
+
+function toBasket({ weeks, weeksWithPurchases }: Schemas['Basket']): Basket {
+  return { weeks: (weeks ?? []).map(toBasketWeek), weeksWithPurchases: weeksWithPurchases ?? 0 };
 }
 
 function toShortfall(value: unknown): Shortfall | undefined {
@@ -1128,5 +1177,20 @@ export function createInventoryApi(
         toStockItem,
       );
     },
+    getBasketEnabled: () =>
+      call(
+        () => client.GET('/api/insights/settings'),
+        ({ enabled }) => enabled === true,
+      ),
+    setBasketEnabled: (enabled) => callEmpty(() => client.PUT('/api/insights/settings', { body: { enabled } })),
+    getBasket: async (weeks) => {
+      const read = (timeZone?: string): Promise<InventoryResult<Basket>> =>
+        call(() => client.GET('/api/insights/basket', { params: { query: { weeks, ...(timeZone !== undefined && { timeZone }) } } }), toBasket);
+      const { timeZone } = Intl.DateTimeFormat().resolvedOptions() as { readonly timeZone?: string };
+      const result = await read(timeZone);
+      // A browser can name a zone that the server does not know, such as Etc/Unknown. Weeks in UTC are close enough then.
+      return !result.ok && result.status === 400 && timeZone !== undefined ? read() : result;
+    },
+    setFoodGroup: (name, group) => callEmpty(() => client.PUT('/api/insights/groups', { body: { groups: [{ name, group }] } })),
   };
 }

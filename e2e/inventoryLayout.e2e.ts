@@ -1,10 +1,10 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-077, CM-087, CM-111: the inventory screens, the photo dialog, what is asked for before it without accounts, and the
-// settings of photo recognition at the width of a small phone, in every language, with the longest
+// settings of photo recognition, and "Our basket" (CM-126), at the width of a small phone, in every language, with the longest
 // texts open. InventoryService is not running here: the browser answers its calls from the data below.
 // CHECKME_E2E_SHOTS=<folder> keeps a picture of every state that is measured.
 
@@ -49,6 +49,9 @@ const languages = {
     recordBatch: 'Record the batch',
     someFailed: 'Some failed',
     undo: 'Undo',
+    switchOn: 'Switch on for the household',
+    addToList: 'Add to the list',
+    notForUs: 'Not for us',
   },
   bg: {
     products: ['Пълнозърнест хляб', 'Прясно мляко с намалена масленост', 'Яйца'],
@@ -85,6 +88,9 @@ const languages = {
     recordBatch: 'Запиши партидата',
     someFailed: 'Има неуспешни',
     undo: 'Отмени',
+    switchOn: 'Включи за домакинството',
+    addToList: 'Добави в списъка',
+    notForUs: 'Не е за нас',
   },
   es: {
     products: ['Pan de molde integral', 'Leche semidesnatada ecológica', 'Huevos'],
@@ -121,6 +127,9 @@ const languages = {
     recordBatch: 'Registrar la tanda',
     someFailed: 'Algo ha salido mal',
     undo: 'Deshacer',
+    switchOn: 'Activar para el hogar',
+    addToList: 'Añadir a la lista',
+    notForUs: 'No es para nosotros',
   },
 } as const;
 
@@ -440,6 +449,91 @@ for (const [language, words] of Object.entries(languages)) {
       await question.getByRole('button').last().click();
       await expect(question.getByRole('alert')).toBeVisible();
       await fits(page, 'undo-failed');
+    });
+
+    test(`"Our basket" fits a 360 px screen in ${language}`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 3600 }); // the notice at the bottom is over nothing
+      const main = page.getByRole('main');
+      const [bread, milk, eggs] = words.products;
+      let settings: object = { enabled: false };
+      let basket: object = { title: 'Failed.', status: 500, detail };
+      let recognition: object = { recognition: true, recognitionModes: ['item', 'receipt', 'cart'] };
+      const answer = (json: () => object) => async (route: Route) => {
+        const { status = 200 } = json() as { status?: number };
+        await route.fulfill({ status, json: json() });
+      };
+      const refusal = { title: 'Failed.', status: 500, detail };
+      await page.route('**/api/capabilities', answer(() => recognition));
+      await page.route('**/api/insights/basket?*', answer(() => basket));
+      await page.route('**/api/insights/groups', answer(() => refusal));
+      await page.route('**/api/insights/settings', (route) => answer(() => (route.request().method() === 'GET' ? settings : refusal))(route));
+      const long = `${milk} ${bread} 1234567890`;
+      const week = (weeksAgo: number, groups: Record<string, string[]>, unsorted: string[] = []) => {
+        const monday = new Date();
+        monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7) - 7 * weeksAgo);
+        const start = [monday.getFullYear(), monday.getMonth() + 1, monday.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
+        return { start, groups: Object.entries(groups).map(([group, products]) => ({ group, products })), unsorted };
+      };
+
+      await open(page, '#/inventory/basket');
+      await button(page, words.switchOn).click();
+      await expect(main.getByRole('alert')).toBeVisible();
+      await fits(page, 'basket-off');
+      settings = { title: 'Not found.', status: 404 };
+      await open(page, '#/inventory/basket');
+      await expect(main.getByRole('alert')).toBeVisible();
+      await fits(page, 'basket-unsupported');
+      settings = { enabled: true };
+      await open(page, '#/inventory/basket');
+      await expect(main.getByRole('alert')).toBeVisible();
+      await fits(page, 'basket-failed');
+      basket = { weeks: [3, 2, 1, 0].map((x) => week(x, {})), weeksWithPurchases: 0, unsorted: [] };
+      await open(page, '#/inventory/basket');
+      await expect(main.getByRole('heading', { level: 2 })).toHaveCount(1);
+      await fits(page, 'basket-empty');
+
+      // Too little of it, and none of it sorted: by the service, or by hand only.
+      basket = { weeks: [week(1, {}), week(0, {}, [bread, long])], weeksWithPurchases: 1, unsorted: [bread, long] };
+      await open(page, '#/inventory/basket');
+      await expect(main.getByRole('alert')).toBeVisible();
+      await fits(page, 'basket-sorting');
+      recognition = { recognition: false };
+      await open(page, '#/inventory/basket');
+      await expect(main.getByRole('alert')).toBeVisible();
+      await fits(page, 'basket-by-hand');
+
+      const full = { grains: [bread, `${bread} 2`], meat: ['Strawberryraspberryblackcurrantjamandhoney'], eggsDairy: [milk, eggs, long], sweets: ['Tiramisù'], notFood: ['X'] };
+      basket = { weeks: [week(3, {}), week(2, full), week(1, full), week(0, full, ['4006381333931'])], weeksWithPurchases: 3, unsorted: ['4006381333931'] };
+      await open(page, '#/inventory/basket');
+      const ideas = main.getByRole('article');
+      await expect(ideas).toHaveCount(3);
+      await fits(page, 'basket');
+      await ideas.first().getByRole('button', { name: words.notForUs }).click();
+      await expect(main.getByRole('status')).toContainText(/./);
+      await fits(page, 'basket-not-for-us');
+      await ideas.last().getByRole('button', { name: words.addToList }).click();
+      await expect(main.getByRole('status').getByRole('link')).toBeVisible();
+      await fits(page, 'basket-added');
+      for (const each of await main.locator('h3 button').all()) {
+        await each.click();
+      }
+      await fits(page, 'basket-weeks');
+
+      await open(page, '#/inventory/basket'); // the weeks closed: with them the page is longer than the screen
+      await button(page, long).first().click();
+      const dialog = page.getByRole('dialog');
+      await fits(page, 'basket-group');
+      await dialog.getByRole('listitem').getByRole('button').first().click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await fits(page, 'basket-group-failed');
+      await page.route('**/api/insights/groups', (route) => route.fulfill({ status: 204 }));
+      await dialog.getByRole('listitem').getByRole('button').first().click();
+      await expect(dialog).toHaveCount(0);
+      const notice = page.locator('.MuiSnackbar-root');
+      await expect(notice).toBeVisible();
+      const [below, bar] = [await notice.boundingBox(), await page.locator('nav').boundingBox()];
+      expect((below?.y ?? 0) + (below?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
+      await fits(page, 'basket-sorted');
     });
 
     test(`the photo dialog fits a 360 px screen in ${language}`, async ({ page }) => {

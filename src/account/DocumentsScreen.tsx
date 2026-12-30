@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -20,6 +20,7 @@ import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import QrCode2Rounded from '@mui/icons-material/QrCode2Rounded';
 import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
 import { useTexts } from '../i18n/context';
+import type { InventoryApi } from '../inventory/client';
 import { listHash } from '../routing/shareLink';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
 import { NameDialog } from '../screens/NameDialog';
@@ -37,10 +38,17 @@ import { NewDocumentDialog } from './NewDocumentDialog';
 import { ShareDocumentDialog } from './ShareDocumentDialog';
 import { useAccount } from './useAccount';
 
+// Its own chunk: only a household that has "Our basket" switched on sees it.
+const BasketCard = __FEATURE_INVENTORY__
+  ? lazy(() => import('../inventory/BasketCard').then((module) => ({ default: module.BasketCard })))
+  : null;
+
 interface DocumentsScreenProps {
   readonly account: AccountSession;
   readonly household: Household;
   readonly stores: SyncedStores | undefined;
+  /** The inventory of the household; null for none. */
+  readonly inventory: InventoryApi | null;
 }
 
 type DocumentsDialog =
@@ -78,7 +86,7 @@ function Section({ id, title, children }: SectionProps) {
 }
 
 /** The lists and stores of the chosen household. What was heard last also shows offline; changing something needs a connection. */
-export function DocumentsScreen({ account, household, stores }: DocumentsScreenProps) {
+export function DocumentsScreen({ account, household, stores, inventory }: DocumentsScreenProps) {
   const texts = useTexts();
   const { t } = texts;
   const { documents: all, data, toCopy } = useAccount(account);
@@ -230,6 +238,12 @@ export function DocumentsScreen({ account, household, stores }: DocumentsScreenP
         <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
           <CircularProgress aria-label={t('documents.opening')} />
         </Box>
+      )}
+      {/* Without a list that feeds the inventory there is nothing to see. */}
+      {BasketCard !== null && inventory !== null && lists.some((list) => list.feedsInventory) && (
+        <Suspense fallback={null}>
+          <BasketCard api={inventory} householdId={id} />
+        </Suspense>
       )}
       <Section id="household-lists" title={t('documents.lists')}>
         {documents !== undefined && lists.length === 0 && <Typography color="text.secondary">{t('documents.lists.none')}</Typography>}

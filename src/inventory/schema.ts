@@ -164,6 +164,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/basket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetBasket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTrends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SetFoodGroups"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetInsightsSettings"];
+        put: operations["UpdateInsightsSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intake": {
         parameters: {
             query?: never;
@@ -335,6 +399,22 @@ export interface paths {
         get: operations["GetItemMovements"];
         put?: never;
         post: operations["RecordItemMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Items/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetItemHistory"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -721,6 +801,22 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        Basket: {
+            weeks?: components["schemas"]["BasketWeek"][] | null;
+            /** Format: int32 */
+            weeksWithPurchases?: number;
+            unsorted?: string[] | null;
+        };
+        BasketGroup: {
+            group?: components["schemas"]["FoodGroup"];
+            products?: string[] | null;
+        };
+        BasketWeek: {
+            /** Format: date */
+            start?: string;
+            groups?: components["schemas"]["BasketGroup"][] | null;
+            unsorted?: string[] | null;
+        };
         Batch: {
             /** Format: int64 */
             id?: number;
@@ -861,9 +957,24 @@ export interface components {
             note?: string | null;
             recordShort?: boolean | null;
         };
+        /** @enum {string} */
+        FoodGroup: "vegetables" | "fruit" | "wholegrain" | "grains" | "legumesNuts" | "fish" | "meat" | "eggsDairy" | "sweets" | "fats" | "drinks" | "otherFood" | "notFood";
+        FoodGroupBody: {
+            name: string;
+            group: components["schemas"]["FoodGroup"];
+        };
+        FoodGroupsRequest: {
+            groups: components["schemas"]["FoodGroupBody"][];
+        };
         Health: {
             status: string | null;
             product: string | null;
+        };
+        InsightsSettings: {
+            enabled?: boolean;
+        };
+        InsightsSettingsUpdate: {
+            enabled: boolean;
         };
         IntakeAssignmentResponse: {
             entry?: components["schemas"]["IntakeEntry"];
@@ -943,6 +1054,15 @@ export interface components {
             packQuantity?: number | null;
             packUnit?: string | null;
         };
+        ItemHistory: {
+            /** Format: int64 */
+            itemId?: number;
+            unit?: string | null;
+            by?: components["schemas"]["PeriodLength"];
+            periods?: components["schemas"]["StockPeriod"][] | null;
+            /** Format: decimal */
+            averageUsePerWeek?: number | null;
+        };
         ItemRecipe: {
             /** Format: int64 */
             recipeId?: number;
@@ -957,6 +1077,17 @@ export interface components {
             available?: number;
             /** Format: decimal */
             required?: number;
+        };
+        ItemTrend: {
+            /** Format: int64 */
+            itemId?: number;
+            name?: string | null;
+            unit?: string | null;
+            cameIn?: number[] | null;
+            used?: number[] | null;
+            sold?: number[] | null;
+            made?: number[] | null;
+            failed?: number[] | null;
         };
         ItemType: {
             /** Format: int64 */
@@ -1016,6 +1147,8 @@ export interface components {
             /** Format: int64 */
             typeId?: number | null;
         };
+        /** @enum {string} */
+        PeriodLength: "week" | "month";
         ProblemDetails: {
             type?: string | null;
             title?: string | null;
@@ -1044,6 +1177,13 @@ export interface components {
             code?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        ProductTrend: {
+            /** Format: int64 */
+            itemId?: number;
+            name?: string | null;
+            unit?: string | null;
+            sold?: number[] | null;
         };
         /** @enum {string} */
         ProductionMode: "toOrder" | "forStock";
@@ -1420,6 +1560,24 @@ export interface components {
             amountAfter?: number;
             /** Format: uuid */
             memberId?: string | null;
+        };
+        StockPeriod: {
+            /** Format: date */
+            start?: string;
+            /** Format: decimal */
+            stock?: number;
+        };
+        TrendPeriod: {
+            /** Format: date */
+            start?: string;
+            /** Format: int32 */
+            purchases?: number;
+        };
+        Trends: {
+            by?: components["schemas"]["PeriodLength"];
+            periods?: components["schemas"]["TrendPeriod"][] | null;
+            items?: components["schemas"]["ItemTrend"][] | null;
+            products?: components["schemas"]["ProductTrend"][] | null;
         };
         UnitNotAllowedProblem: {
             type?: string | null;
@@ -1991,6 +2149,172 @@ export interface operations {
                     "text/plain": components["schemas"]["Health"];
                     "application/json": components["schemas"]["Health"];
                     "text/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    GetBasket: {
+        parameters: {
+            query?: {
+                weeks?: number;
+                timeZone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Basket"];
+                    "application/json": components["schemas"]["Basket"];
+                    "text/json": components["schemas"]["Basket"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetTrends: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                by?: components["schemas"]["PeriodLength"];
+                timeZone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Trends"];
+                    "application/json": components["schemas"]["Trends"];
+                    "text/json": components["schemas"]["Trends"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    SetFoodGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodGroupsRequest"];
+                "text/json": components["schemas"]["FoodGroupsRequest"];
+                "application/*+json": components["schemas"]["FoodGroupsRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetInsightsSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["InsightsSettings"];
+                    "application/json": components["schemas"]["InsightsSettings"];
+                    "text/json": components["schemas"]["InsightsSettings"];
+                };
+            };
+        };
+    };
+    UpdateInsightsSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InsightsSettingsUpdate"];
+                "text/json": components["schemas"]["InsightsSettingsUpdate"];
+                "application/*+json": components["schemas"]["InsightsSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
         };
@@ -2892,6 +3216,55 @@ export interface operations {
                     "text/plain": components["schemas"]["UnitNotAllowedProblem"];
                     "application/json": components["schemas"]["UnitNotAllowedProblem"];
                     "text/json": components["schemas"]["UnitNotAllowedProblem"];
+                };
+            };
+        };
+    };
+    GetItemHistory: {
+        parameters: {
+            query?: {
+                by?: components["schemas"]["PeriodLength"];
+                timeZone?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ItemHistory"];
+                    "application/json": components["schemas"]["ItemHistory"];
+                    "text/json": components["schemas"]["ItemHistory"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

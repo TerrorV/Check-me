@@ -8,6 +8,7 @@
 // what is there, undo once and not when the product is gone) that the screens rely on.
 import type {
   AssignIntakeRequest,
+  Basket,
   Batch,
   BatchRequest,
   CandidateAnswer,
@@ -15,6 +16,7 @@ import type {
   ConsumptionLine,
   ConsumptionProposal,
   ConsumptionStatus,
+  FoodGroup,
   IntakeEntry,
   InventoryApi,
   InventoryFailure,
@@ -39,6 +41,7 @@ import type {
   StockMovement,
 } from '../inventory/client';
 import type { Unit } from '../store/types';
+import type { FakeBasket } from './fakeBasket';
 import type { FakeRecognitionService } from './fakeRecognition';
 
 const dimensions: readonly (readonly Unit[])[] = [['pcs'], ['g', 'kg'], ['ml', 'l']];
@@ -186,6 +189,8 @@ export class FakeInventoryApi implements InventoryApi {
   private nextSuggestionId = 300;
   /** The shopping list; without one, accept only queues (no Intake:ListId). */
   pushToList: ShoppingListPush | undefined;
+  /** What was ticked off lately; undefined for an InventoryService from before INV-106. */
+  readonly basket: FakeBasket | undefined;
 
   constructor(
     init: {
@@ -204,6 +209,7 @@ export class FakeInventoryApi implements InventoryApi {
       sales?: Sale[];
       batches?: Batch[];
       pushToList?: ShoppingListPush;
+      basket?: FakeBasket;
     } = {},
   ) {
     this.entries = init.entries ?? [];
@@ -221,6 +227,7 @@ export class FakeInventoryApi implements InventoryApi {
     this.sales = init.sales ?? [];
     this.batches = init.batches ?? [];
     this.pushToList = init.pushToList;
+    this.basket = init.basket;
   }
 
   /** 400 for a missing item, 422 for a unit the item does not accept, else undefined. */
@@ -971,5 +978,34 @@ export class FakeInventoryApi implements InventoryApi {
     this.reorderUpdates.push({ itemId, settings });
     this.evaluate(updated);
     return { ok: true, value: updated };
+  }
+
+  /** An InventoryService without a basket does not have these addresses. */
+  private noBasket(method: Method): InventoryFailure | undefined {
+    return this.injected(method) ?? (this.basket === undefined ? { ok: false, status: 404 } : undefined);
+  }
+
+  async getBasketEnabled(): Promise<InventoryResult<boolean>> {
+    return this.noBasket('getBasketEnabled') ?? { ok: true, value: this.basket?.enabled === true };
+  }
+
+  async setBasketEnabled(enabled: boolean): Promise<InventoryResult<void>> {
+    const failure = this.noBasket('setBasketEnabled');
+    if (failure === undefined && this.basket !== undefined) {
+      this.basket.enabled = enabled;
+    }
+    return failure ?? { ok: true, value: undefined };
+  }
+
+  async getBasket(weeks: number): Promise<InventoryResult<Basket>> {
+    return this.noBasket('getBasket') ?? { ok: true, value: (this.basket as FakeBasket).read(weeks) };
+  }
+
+  async setFoodGroup(name: string, group: FoodGroup): Promise<InventoryResult<void>> {
+    const failure = this.noBasket('setFoodGroup');
+    if (failure === undefined) {
+      this.basket?.sort(name, group);
+    }
+    return failure ?? { ok: true, value: undefined };
   }
 }

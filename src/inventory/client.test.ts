@@ -836,4 +836,41 @@ describe('InventoryService client', () => {
     const failure = await refused.api.updateReorderSettings(1, { threshold: null, mode: 'auto' });
     expect(failure).toEqual({ ok: false, status: 400, detail: "Reorder mode 'auto' needs a reorder threshold." });
   });
+
+  it('reads, switches and sorts the basket, in the time zone of the device', async () => {
+    const answers = [
+      json(200, { enabled: true }),
+      new Response(null, { status: 204 }),
+      json(200, {
+        weeks: [{ start: '2026-12-28', groups: [{ group: 'fish', products: ['Trout'] }, { group: 'insects', products: ['Crickets'] }], unsorted: ['X1'] }],
+        weeksWithPurchases: 1,
+        unsorted: ['X1'],
+      }),
+      new Response(null, { status: 204 }),
+    ];
+    const { requests, api } = recording(() => answers.shift() as Response);
+    expect(await api.getBasketEnabled()).toEqual({ ok: true, value: true });
+    expect(await api.setBasketEnabled(false)).toEqual({ ok: true, value: undefined });
+    // A group that is new to the client is none.
+    const week = { start: '2026-12-28', groups: { fish: ['Trout'] }, unsorted: ['X1', 'Crickets'] };
+    expect(await api.getBasket(4)).toEqual({ ok: true, value: { weeks: [week], weeksWithPurchases: 1 } });
+    expect(await api.setFoodGroup('X1', 'legumesNuts')).toEqual({ ok: true, value: undefined });
+
+    expect(requests.map((x) => `${x.method} ${new URL(x.url).pathname}`)).toEqual([
+      'GET /api/insights/settings',
+      'PUT /api/insights/settings',
+      'GET /api/insights/basket',
+      'PUT /api/insights/groups',
+    ]);
+    expect(await requests[1].json()).toEqual({ enabled: false });
+    expect(Object.fromEntries(new URL(requests[2].url).searchParams)).toEqual({ weeks: '4', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    expect(await requests[3].json()).toEqual({ groups: [{ name: 'X1', group: 'legumesNuts' }] });
+  });
+
+  it('reads the basket in UTC when the server does not know the time zone', async () => {
+    const answers = [json(400, { title: 'One or more validation errors occurred.' }), json(200, { weeks: [], weeksWithPurchases: 0 })];
+    const { requests, api } = recording(() => answers.shift() as Response);
+    expect(await api.getBasket(4)).toEqual({ ok: true, value: { weeks: [], weeksWithPurchases: 0 } });
+    expect(requests.map((x) => new URL(x.url).searchParams.has('timeZone'))).toEqual([true, false]);
+  });
 });

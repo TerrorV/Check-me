@@ -420,11 +420,12 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
       who === null || household === null || api === null
         ? null
         : {
+            id: household.id,
             api,
             name: (who.me?.parties.length ?? 0) > 1 ? household.name : null,
             role: household.role,
             loadPeople,
-            hasList: who.documents[household.id]?.some((x) => x.feedsInventory && !x.ended) ?? null,
+            lists: who.documents[household.id]?.filter((x) => x.kind === 'list' && !x.ended) ?? null,
           };
     return inPlace(
       <Suspense fallback={<Loading label={t('inventory.opening')} />}>
@@ -479,7 +480,7 @@ function Shell({ inventoryApi, stores, account, photo }: ShellProps) {
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
         {account !== undefined && showsDocuments ? (
-          <DocumentsScreen key={household.id} account={account} household={household} stores={stores} />
+          <DocumentsScreen key={household.id} account={account} household={household} stores={stores} inventory={ownInventory()} />
         ) : list === null ? (
           <Loading label={t('app.openingList')} />
         ) : account !== undefined && closed !== null ? (

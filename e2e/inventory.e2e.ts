@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
-import { button, call, choose, createHousehold, goTo, openHousehold, openPage, origin, person, signIn, storage } from './accountPages.ts';
+import { button, call, choose, createHousehold, goTo, openHousehold, openLists, openPage, origin, person, signIn, storage } from './accountPages.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-100: the inventory of a household, against the real gateway and the real InventoryService (scripts/e2e.sh).
@@ -31,6 +31,14 @@ async function add(page: Page, name: string): Promise<void> {
 async function tick(page: Page, name: string, done: number): Promise<void> {
   await rows(page, name).click();
   await expect(button(page, `Done (${done})`)).toBeVisible();
+}
+
+/** A list of the household that feeds its inventory. */
+async function feedingList(context: BrowserContext, household: string, name: string): Promise<string> {
+  const id = crypto.randomUUID();
+  await call(context, 'PUT', `/accounts/v1/parties/${household}/documents/${id}`, { kind: 'list', name, access: 'members', feedsInventory: true });
+  await call(context, 'POST', '/api/v2/lists', { id });
+  return id;
 }
 
 async function switchTo(page: Page, household: string): Promise<void> {
@@ -472,6 +480,94 @@ test('a batch of 20, 3 sold from stock, 2 made to order, a sale short of stock, 
   expect(await amounts()).toEqual({ Flour: 5, Eggs: 30, Milk: 1, Muffin: 0, Latte: 0 });
 });
 
+// CM-126: names are sorted by RecognitionService with its fake engine, which knows a few that start with "Sample".
+test('"Our basket": switched on, sorted, corrected, an idea on the list, and a card once a week', async ({ browser }) => {
+  test.skip((process.env.CHECKME_E2E_RECOGNITION ?? '') === '', 'RecognitionService is not checked out beside this repository');
+  const page = await openPage(browser);
+  await signIn(page, person('Ana'));
+  const home = await createHousehold(page, 'Our home');
+  const list = await feedingList(page.context(), home, 'Groceries');
+  await page.goto(`/#/l/${list}`);
+  await page.reload();
+  const bought = ['Sample apples', 'Sample milk', 'Sample bread', 'Washing powder'];
+  for (const name of bought) {
+    await add(page, name);
+  }
+  for (const [i, name] of bought.entries()) {
+    await tick(page, name, i + 1);
+  }
+  const pending = async (): Promise<number> => ((await call(page.context(), 'GET', `/parties/${home}/inventory/api/intake?status=pending`)) as unknown[]).length;
+  await expect.poll(pending, { timeout: 30_000 }).toBe(4);
+
+  await goTo(page, 'Inventory');
+  await page.getByRole('link', { name: 'Our basket' }).click();
+  await expect(page.getByText(/their names go to the provider of photo recognition\.$/)).toBeVisible();
+  await button(page, 'Switch on for the household').click();
+  const all = page.getByRole('region', { name: 'The last four weeks' });
+  const group = (name: string) => all.getByRole('list', { name, exact: true }).getByRole('button');
+  await expect(group('Fruit')).toHaveText(['Sample apples'], { timeout: 20_000 });
+  await expect(group('Eggs and dairy')).toHaveText(['Sample milk']);
+  await expect(group('Other grains and potatoes')).toHaveText(['Sample bread']);
+  await expect(group('Not sorted yet')).toHaveText(['Washing powder']);
+  await expect(all.getByText('Not seen: Vegetables, Whole grain, Beans, lentils and nuts, and Fish.')).toBeVisible();
+  await expect(page.getByText('So far it is 1 week.')).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(0);
+
+  // One that it does not know, and one that it has wrong; also after a reload.
+  for (const [name, right] of [['Washing powder', 'Not food'], ['Sample bread', 'Whole grain']]) {
+    await all.getByRole('button', { name, exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: right, exact: true }).click();
+    await expect(group(right)).toHaveText([name]);
+  }
+  await page.reload();
+  await expect(group('Not food')).toHaveText(['Washing powder']);
+  await expect(group('Whole grain')).toHaveText(['Sample bread']);
+  await expect(all.getByText('Not sorted yet')).toHaveCount(0);
+
+  // Another member has not seen it this week.
+  const { token } = (await call(page.context(), 'POST', `/accounts/v1/parties/${home}/invitations`)) as { token: string };
+  const other = await openPage(browser);
+  await signIn(other, person('Boris'));
+  await call(other.context(), 'POST', '/accounts/v1/invitations/accept', { token });
+  await other.reload();
+  await openLists(other);
+  const card = other.getByRole('region', { name: 'Our basket' });
+  await card.getByRole('button', { name: 'Close' }).click();
+  await expect(card).toHaveCount(0);
+  const asked: string[] = [];
+  other.on('request', (request) => asked.push(new URL(request.url()).pathname));
+  await other.reload();
+  await expect(other.getByRole('link', { name: /^Groceries/ })).toBeVisible();
+  await other.waitForTimeout(1_000);
+  await expect(card).toHaveCount(0);
+  expect(asked.filter((path) => path.includes('/insights/'))).toEqual([]);
+
+  // Purchases cannot be entered for earlier weeks: the answer says that there were some in three.
+  await page.route('**/insights/basket?*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as object), weeksWithPurchases: 3 } });
+  });
+  await page.reload();
+  const ideas = page.getByRole('article');
+  await expect(ideas).toHaveCount(3);
+  const names = await ideas.evaluateAll((all) => all.map((x) => x.getAttribute('aria-label') ?? ''));
+  await ideas.first().getByRole('button', { name: 'Not for us' }).click();
+  await expect(page.getByRole('article', { name: names[0], exact: true })).toHaveCount(0);
+  const idea = page.getByRole('article', { name: names[1], exact: true });
+  await idea.getByRole('button', { name: 'Add to the list' }).click();
+  await expect(page.getByText(`Added to “Groceries”: ${names[1]}.`)).toBeVisible();
+  await expect(idea.getByRole('button', { name: 'On the list' })).toBeDisabled();
+  await page.reload();
+  await expect(idea).toBeVisible();
+  await expect(page.getByRole('article', { name: names[0], exact: true })).toHaveCount(0);
+  await other.getByRole('link', { name: /^Groceries/ }).click();
+  await expect(rows(other, names[1])).not.toBeChecked();
+
+  await button(page, 'Switch off “Our basket”').click();
+  await expect(button(page, 'Switch on for the household')).toBeVisible();
+  expect(await call(other.context(), 'GET', `/parties/${home}/inventory/api/insights/settings`)).toMatchObject({ enabled: false });
+});
+
 test('a member may not read or change the settings of photo recognition, and the app does not try', async ({ browser }) => {
   test.skip(!features.recognition, 'this brand has photo recognition switched off');
   const page = await openPage(browser);
@@ -633,5 +729,13 @@ for (const code of ['en', 'bg', 'es']) {
     await expect(page.locator('main').getByRole('listitem')).toContainText('Ana');
     await page.setViewportSize({ width: 360, height: 1600 }); // the whole page: scrolled, texts are under the app bar
     await fits('history');
+
+    await feedingList(context, home, 'Birthday party in the garden');
+    await context.route('**/insights/settings', (route) => route.fulfill({ json: { enabled: true } }));
+    await context.route('**/insights/basket?*', (route) => route.fulfill({ json: { weeks: [], weeksWithPurchases: 2, unsorted: [] } }));
+    await page.goto('/#/lists');
+    await page.reload();
+    await expect(page.locator('main').getByRole('region').locator('a[href="#/inventory/basket"]')).toBeVisible();
+    await fits('basket-card');
   });
 }

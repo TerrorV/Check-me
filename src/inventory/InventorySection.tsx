@@ -13,10 +13,13 @@ import Typography from '@mui/material/Typography';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import SettingsRounded from '@mui/icons-material/SettingsRounded';
+import ShoppingBasketRounded from '@mui/icons-material/ShoppingBasketRounded';
 import { useTexts } from '../i18n/context';
 import type { AccountSession } from '../account/AccountSession';
 import type { Role } from '../account/api';
 import { documentsHash, householdHash } from '../account/route';
+import { BarButton } from '../navigation/BarButton';
+import { BasketScreen } from './BasketScreen';
 import type { InventoryApi } from './client';
 import { DeductionsScreen } from './DeductionsScreen';
 import { NoInventory } from './NoInventory';
@@ -32,6 +35,7 @@ import {
   type InventorySettings,
 } from './settings';
 import { SettingsScreen } from './SettingsScreen';
+import type { HouseholdList } from './shoppingList';
 import type { LoadPeople } from './stockFormat';
 import { StockScreen } from './StockScreen';
 
@@ -42,14 +46,15 @@ const RecognitionSettingsScreen = __FEATURE_RECOGNITION__
 
 /** With accounts: the household whose inventory shows. Give the section a key of its own for each. */
 export interface InventoryHousehold {
+  readonly id: string;
   readonly api: InventoryApi;
   /** To tell it from the others; null when there is only one. */
   readonly name: string | null;
   /** Owners manage photo recognition; members only see whether it works. */
   readonly role: Role;
   readonly loadPeople: LoadPeople;
-  /** Whether a list of the household feeds the inventory; null while that is not known. */
-  readonly hasList: boolean | null;
+  /** Its lists, without those that have ended; null while they are not known. */
+  readonly lists: readonly HouseholdList[] | null;
 }
 
 interface InventorySectionProps {
@@ -60,7 +65,7 @@ interface InventorySectionProps {
 }
 
 /**
- * Inventory screens (PLAN.md D11): "Put away", stock, deductions, reorder, recipes, sales and photo recognition. Without accounts also the
+ * Inventory screens (PLAN.md D11): "Put away", stock, deductions, reorder, recipes, sales, "Our basket" and photo recognition. Without accounts also the
  * settings; with accounts (D21) it is the household's inventory.
  */
 export function InventorySection({ page: asked, apiFor, accounts }: InventorySectionProps) {
@@ -69,10 +74,10 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
   const [settings, setSettings] = useState<InventorySettings | null>(readInventorySettings);
   const ownApi = useMemo(() => (accounts !== undefined || settings === null ? null : apiFor(settings)), [accounts, settings, apiFor]);
   const api = accounts === undefined ? ownApi : (household?.api ?? null);
-  // With accounts there are no settings of the connection, and photo recognition is a household's; recipes and
-  // sales need an inventory: else the first page opens.
+  // With accounts there are no settings of the connection, and photo recognition is a household's; recipes, sales and
+  // the basket need an inventory: else the first page opens.
   const isMissing =
-    (accounts !== undefined && (asked === 'settings' || (asked === 'recognition' && household === null))) || ((asked === 'recipes' || asked === 'sales') && api === null);
+    (accounts !== undefined && (asked === 'settings' || (asked === 'recognition' && household === null))) || ((asked === 'recipes' || asked === 'sales' || asked === 'basket') && api === null);
   const page = isMissing ? 'putAway' : asked;
   const go = (next: InventoryPage): void => {
     window.location.hash = inventoryHash(next);
@@ -91,6 +96,8 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
     setSettings(null);
   };
 
+  /** Nothing that is ticked off comes here. */
+  const hasNoList = household !== null && household.lists !== null && !household.lists.some((list) => list.feedsInventory);
   const showSettings = page === 'settings' || api === null;
   /** The pages above the tabs: their title, and where the arrow goes. */
   const above =
@@ -107,7 +114,9 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
           ? { title: t('inventory.recipes.title'), back: t('inventory.recipes.back'), to: inventoryHash('deductions') }
           : page === 'sales'
             ? { title: t('inventory.log.title'), back: t('inventory.log.back'), to: inventoryHash('stock') }
-            : null;
+            : page === 'basket'
+              ? { title: t('inventory.basket.title'), back: t('inventory.back'), to: inventoryHash('putAway') }
+              : null;
 
   return (
     <>
@@ -128,6 +137,7 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
               </Typography>
             )}
           </Box>
+          {above === null && api !== null && <BarButton label={t('inventory.basket.title')} icon={<ShoppingBasketRounded />} href={inventoryHash('basket')} />}
           {above === null && accounts === undefined && (
             <IconButton color="inherit" edge="end" aria-label={t('inventory.settings.title')} onClick={() => go('settings')}>
               <SettingsRounded />
@@ -153,7 +163,7 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
         )}
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
-        {household?.hasList === false && (page === 'putAway' || page === 'reorder') && (
+        {hasNoList && (page === 'putAway' || page === 'reorder' || page === 'basket') && (
           <Alert
             severity="info"
             sx={{ m: 2, mb: 0, flexWrap: 'wrap' }}
@@ -204,6 +214,8 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
           <RecipesScreen api={api} />
         ) : page === 'sales' ? (
           <SalesScreen api={api} loadPeople={household?.loadPeople} />
+        ) : page === 'basket' ? (
+          <BasketScreen api={api} householdId={household?.id ?? null} lists={household === null ? undefined : household.lists} />
         ) : page === 'reorder' ? (
           <ReorderScreen api={api} />
         ) : (
