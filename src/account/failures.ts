@@ -1,15 +1,11 @@
 import type { Texts } from '../i18n/messages';
 import { copyIncomplete, copyUnfinished, documentEnded, type AccountFailure } from './api';
+import { describePartyFailure } from './partyFailures';
 
 /** Why a call about the account did not work, in the user's words. */
-export function describeAccountFailure(failure: AccountFailure, { t }: Texts): string {
+export function describeAccountFailure(failure: AccountFailure, texts: Texts): string {
+  const { t } = texts;
   switch (failure.code) {
-    case 'invitation_invalid':
-      return t('join.invalid');
-    case 'last_owner':
-      return t('household.problem.lastOwner');
-    case 'owner_only':
-      return t('household.problem.ownerOnly');
     case 'other_party':
       return t('documents.problem.otherHousehold');
     case documentEnded.code:
@@ -18,15 +14,7 @@ export function describeAccountFailure(failure: AccountFailure, { t }: Texts): s
       return t('copy.problem.unfinished');
     case copyIncomplete.code:
       return t('copy.problem.incomplete');
-  }
-  switch (failure.status) {
-    case 0:
-      return t('account.problem.offline');
-    case 401:
-      return t('account.problem.signedOut');
-    case 429:
-      return t('account.problem.limited');
     default:
-      return t('account.problem.other');
+      return describePartyFailure(failure, texts);
   }
 }

@@ -6,7 +6,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
-import { useTexts } from '../i18n/context';
+import { useSharedTexts } from '../i18n/context';
 
 interface NameDialogProps {
   readonly title: string;
@@ -38,7 +38,7 @@ export function NameDialog({
   onRemove,
   children,
 }: NameDialogProps) {
-  const { t } = useTexts();
+  const { t } = useSharedTexts();
   const titleId = useId();
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(null);

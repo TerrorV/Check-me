@@ -8,12 +8,17 @@ export interface Provider {
   readonly displayName: string;
 }
 
-export type Role = 'owner' | 'member';
+/** `staff` only in a business: they sell and make, and reach nothing of its lists and stores. */
+export type Role = 'owner' | 'member' | 'staff';
 
-/** A household as `Me` lists it. */
+export type PartyKind = 'household' | 'business';
+
+/** A household or a business as `Me` lists it. */
 export interface Household {
   readonly id: string;
   readonly name: string;
+  /** Absent for a household on a server that knows no businesses, and in what a device noted before there were any. */
+  readonly kind?: PartyKind;
   readonly role: Role;
 }
 
@@ -32,11 +37,14 @@ export interface Member {
 export interface Party {
   readonly id: string;
   readonly name: string;
+  readonly kind?: PartyKind;
   readonly members: readonly Member[];
 }
 
 export interface Invitation {
   readonly id: string;
+  /** `member` when absent. */
+  readonly role?: Role;
   readonly expiresAt: string;
   readonly usesLeft: number;
 }
@@ -49,6 +57,9 @@ export interface NewInvitation extends Invitation {
 export interface InvitationPreview {
   readonly partyName: string;
   readonly invitedBy: string;
+  readonly partyKind?: PartyKind;
+  /** What one becomes by joining. */
+  readonly role?: Role;
 }
 
 /** A list or a store as the household has it registered. */
@@ -80,27 +91,33 @@ const base = '/accounts/v1';
 
 export type FetchImpl = (input: Request) => Promise<Response>;
 
-export interface AccountsApi {
+/** What both apps ask for: who is signed in, and the households and businesses with their members. */
+export interface PeopleApi {
   /** `off`: this server has no accounts. */
   providers(): Promise<AccountResult<readonly Provider[]> | 'off'>;
   me(): Promise<AccountResult<Me>>;
   rename(displayName: string): Promise<AccountResult<Me>>;
-  createParty(id: string, name: string): Promise<AccountResult<Party>>;
+  createParty(id: string, name: string, kind?: PartyKind): Promise<AccountResult<Party>>;
   party(id: string): Promise<AccountResult<Party>>;
   setRole(partyId: string, accountId: string, role: Role): Promise<AccountResult<Party>>;
   removeMember(partyId: string, accountId: string): Promise<AccountResult<null>>;
-  invite(partyId: string): Promise<AccountResult<NewInvitation>>;
+  /** As a member, or as staff of a business. */
+  invite(partyId: string, role?: Role): Promise<AccountResult<NewInvitation>>;
   invitations(partyId: string): Promise<AccountResult<readonly Invitation[]>>;
   withdraw(partyId: string, invitationId: string): Promise<AccountResult<null>>;
   /** What an invitation is for. */
   look(token: string): Promise<AccountResult<InvitationPreview>>;
   accept(token: string): Promise<AccountResult<Party>>;
+  signOut(): Promise<AccountResult<null>>;
+  deleteMe(): Promise<AccountResult<null>>;
+}
+
+/** With the lists and stores of a household, which the portal for businesses has nothing to do with. */
+export interface AccountsApi extends PeopleApi {
   documents(partyId: string): Promise<AccountResult<readonly HouseholdDocument[]>>;
   /** Registers a list or a store to the household, or changes it. One that has ended stays as it is. */
   putDocument(partyId: string, document: Omit<HouseholdDocument, 'ended'>): Promise<AccountResult<HouseholdDocument>>;
   endDocument(partyId: string, id: string): Promise<AccountResult<null>>;
-  signOut(): Promise<AccountResult<null>>;
-  deleteMe(): Promise<AccountResult<null>>;
 }
 
 /** Where the browser goes to sign in; it comes back to `returnUrl`. That ends up in logs: no IDs in it. */
@@ -114,6 +131,27 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 
 function isNamed(value: unknown): value is { readonly id: string; readonly name: string } {
   return isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string';
+}
+
+/** Those whose lists, stores and stock this app can open: all but the businesses in which one is staff. */
+export function householdsOf(me: Me | null): readonly Household[] {
+  return me?.parties.filter((party) => party.role !== 'staff') ?? [];
+}
+
+export function businessesOf(me: Me | null): readonly Household[] {
+  return me?.parties.filter((party) => party.kind === 'business') ?? [];
+}
+
+export function roleIn({ members }: Party, accountId: string): Role {
+  return members.find((member) => member.accountId === accountId)?.role ?? 'member';
+}
+
+/** The account with what the server said of a household or a business it is in. */
+export function withParty(me: Me, party: Party): Me {
+  const { id, name, kind } = party;
+  const known: Household = { id, name, kind, role: roleIn(party, me.id) };
+  const isKnown = me.parties.some((x) => x.id === id);
+  return { ...me, parties: isKnown ? me.parties.map((x) => (x.id === id ? known : x)) : [...me.parties, known] };
 }
 
 export function isMe(value: unknown): value is Me {
@@ -182,7 +220,7 @@ function isProviders(value: unknown): value is readonly Provider[] {
   return Array.isArray(value) && value.every((x) => isRecord(x) && typeof x.name === 'string' && typeof x.displayName === 'string');
 }
 
-const noAnswer: AccountFailure = { ok: false, status: 0 };
+export const noAnswer: AccountFailure = { ok: false, status: 0 };
 
 /** Made here: the server answers a change of a list or a store that has ended with what it was. */
 export const documentEnded = { ok: false, status: 410, code: 'document_ended' } as const satisfies AccountFailure;
@@ -201,10 +239,12 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-export function createAccountsApi(
-  origin: string = window.location.origin,
-  fetchImpl: FetchImpl = (input) => fetch(input),
-): AccountsApi {
+const defaultFetch: FetchImpl = (input) => fetch(input);
+
+const partyPath = (id: string, rest = ''): string => `/parties/${encodeURIComponent(id)}${rest}`;
+
+/** Calls of the gateway: `call` for those with an answer to read, `run` for those that answer `204`. */
+function createCaller(origin: string, fetchImpl: FetchImpl) {
   const send = async (method: string, path: string, body?: unknown): Promise<Response | null> => {
     try {
       return await fetchImpl(
@@ -242,10 +282,6 @@ export function createAccountsApi(
     return isValue(value) ? { ok: true, value } : noAnswer;
   };
 
-  const partyPath = (id: string, rest = ''): string => `/parties/${encodeURIComponent(id)}${rest}`;
-  const documentPath = (id: string, documentId: string): string => partyPath(id, `/documents/${encodeURIComponent(documentId)}`);
-  const memberPath = (id: string, accountId: string): string => partyPath(id, `/members/${encodeURIComponent(accountId)}`);
-
   /** For calls that answer `204`. Any other 2xx is not the gateway's answer. */
   const run = async (method: string, path: string, body?: unknown): Promise<AccountResult<null>> => {
     const response = await send(method, path, body);
@@ -254,6 +290,13 @@ export function createAccountsApi(
     }
     return response.status === 204 ? { ok: true, value: null } : response.ok ? noAnswer : failed(response);
   };
+
+  return { send, failed, call, run };
+}
+
+export function createPeopleApi(origin: string = window.location.origin, fetchImpl: FetchImpl = defaultFetch): PeopleApi {
+  const { send, failed, call, run } = createCaller(origin, fetchImpl);
+  const memberPath = (id: string, accountId: string): string => partyPath(id, `/members/${encodeURIComponent(accountId)}`);
 
   return {
     providers: async () => {
@@ -273,20 +316,29 @@ export function createAccountsApi(
     },
     me: () => call('GET', '/me', isMe),
     rename: (displayName) => call('PATCH', '/me', isMe, { displayName }),
-    createParty: (id, name) => call('POST', '/parties', isParty, { id, name }),
+    createParty: (id, name, kind) => call('POST', '/parties', isParty, { id, name, kind }),
     party: (id) => call('GET', partyPath(id), isParty),
     setRole: (id, accountId, role) => call('PATCH', memberPath(id, accountId), isParty, { role }),
     removeMember: (id, accountId) => run('DELETE', memberPath(id, accountId)),
-    invite: (id) => call('POST', partyPath(id, '/invitations'), isNewInvitation),
+    invite: (id, role) => call('POST', partyPath(id, '/invitations'), isNewInvitation, role === undefined ? undefined : { role }),
     invitations: (id) => call('GET', partyPath(id, '/invitations'), isInvitations),
     withdraw: (id, invitationId) => run('DELETE', partyPath(id, `/invitations/${encodeURIComponent(invitationId)}`)),
     look: (token) => call('POST', '/invitations/look', isPreview, { token }),
     accept: (token) => call('POST', '/invitations/accept', isParty, { token }),
+    signOut: () => run('POST', '/signout', {}),
+    deleteMe: () => run('DELETE', '/me'),
+  };
+}
+
+export function createAccountsApi(origin: string = window.location.origin, fetchImpl: FetchImpl = defaultFetch): AccountsApi {
+  const { call, run } = createCaller(origin, fetchImpl);
+  const documentPath = (id: string, documentId: string): string => partyPath(id, `/documents/${encodeURIComponent(documentId)}`);
+
+  return {
+    ...createPeopleApi(origin, fetchImpl),
     documents: (id) => call('GET', partyPath(id, '/documents'), isDocuments),
     putDocument: (id, { id: documentId, kind, name, access, feedsInventory }) =>
       call('PUT', documentPath(id, documentId), isDocument, { kind, name, access, feedsInventory }),
     endDocument: (id, documentId) => run('DELETE', documentPath(id, documentId)),
-    signOut: () => run('POST', '/signout', {}),
-    deleteMe: () => run('DELETE', '/me'),
   };
 }

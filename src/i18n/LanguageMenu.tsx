@@ -4,20 +4,24 @@ import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Snackbar from '@mui/material/Snackbar';
 import TranslateRounded from '@mui/icons-material/TranslateRounded';
-import { useLanguage } from './context';
+import { useLanguage, useSharedTexts } from './context';
 import { languageNames, languages, type Language } from './languages';
 
-/** Button with the languages, each by its own name. */
-export function LanguageMenu() {
-  const { texts, setLanguage } = useLanguage();
-  const { language: active, t } = texts;
+/** Button with the languages, each by its own name. `alsoLoad`: the texts the page has besides those of the app (lazyTexts.ts). */
+export function LanguageMenu({ alsoLoad }: { readonly alsoLoad?: (language: Language) => Promise<unknown> }) {
+  const { setLanguage } = useLanguage();
+  const { language: active, t } = useSharedTexts();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [failed, setFailed] = useState(false);
 
   const choose = async (language: Language): Promise<void> => {
     setAnchor(null);
     setFailed(false);
-    setFailed(!(await setLanguage(language)));
+    const isReady = await Promise.resolve(alsoLoad?.(language)).then(
+      () => true,
+      () => false,
+    );
+    setFailed(!isReady || !(await setLanguage(language)));
   };
 
   return (

@@ -7,7 +7,7 @@ import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 import TextField from '@mui/material/TextField';
 import { findDocument, type AccountSession, type LooseDocument } from '../../account/AccountSession';
-import { maxAccountNameLength, maxDocumentNameLength, type AccountFailure, type Me } from '../../account/api';
+import { householdsOf, maxAccountNameLength, maxDocumentNameLength, type AccountFailure, type Me } from '../../account/api';
 import { describeItems } from '../../account/describeDocument';
 import { describeAccountFailure } from '../../account/failures';
 import { ProviderButtons } from '../../account/ProviderButtons';
@@ -80,7 +80,7 @@ export function FindHousehold({ account, me, listId, onFound, onClose }: FindHou
   const texts = useTexts();
   const [failure, setFailure] = useState<AccountFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const householdIds = me.parties.map((party) => party.id).join(' ');
+  const householdIds = householdsOf(me).map((party) => party.id).join(' ');
 
   useEffect(() => {
     let live = true;
@@ -142,7 +142,7 @@ export function HouseholdStep({ account, me, missing: { list }, purpose, onDone,
   const [chosen, setChosen] = useState<string | null>(null);
   const [failure, setFailure] = useState<AccountFailure | null>(null);
   const [busy, setBusy] = useState(false);
-  const { parties } = me;
+  const parties = householdsOf(me);
   const target = parties.find((party) => party.id === chosen) ?? household;
 
   const go = async (): Promise<AccountFailure | null> => {

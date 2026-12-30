@@ -1,18 +1,21 @@
 import { useState } from 'react';
-import { useTexts } from '../i18n/context';
+import { useSharedTexts } from '../i18n/context';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
-import type { AccountSession } from './AccountSession';
-import { describeAccountFailure } from './failures';
+import type { AccountFailure } from './api';
+import { describePartyFailure } from './partyFailures';
+import type { CountsUnsent } from './people';
 import { useUnsent } from './useUnsent';
 
 interface SignOutDialogProps {
-  readonly account: AccountSession;
+  readonly account: CountsUnsent & { signOut(): Promise<AccountFailure | null> };
+  /** What goes from this device. */
+  readonly text: string;
   readonly onClose: () => void;
 }
 
 /** Says what signing out removes from this device, and what would be lost with it. */
-export function SignOutDialog({ account, onClose }: SignOutDialogProps) {
-  const texts = useTexts();
+export function SignOutDialog({ account, text, onClose }: SignOutDialogProps) {
+  const texts = useSharedTexts();
   const { t } = texts;
   const [unsent, recount] = useUnsent(account);
   const [busy, setBusy] = useState(false);
@@ -24,7 +27,7 @@ export function SignOutDialog({ account, onClose }: SignOutDialogProps) {
     // More than the dialog said, such as from another tab: said first.
     if ((await recount()) <= (unsent ?? 0)) {
       const failure = await account.signOut();
-      setProblem(failure === null ? null : describeAccountFailure(failure, texts));
+      setProblem(failure === null ? null : describePartyFailure(failure, texts));
     }
     setBusy(false);
   };
@@ -32,7 +35,7 @@ export function SignOutDialog({ account, onClose }: SignOutDialogProps) {
   return (
     <ConfirmDialog
       title={t('account.signOut.title')}
-      lines={[t('account.signOut.text'), ...(unsent !== null && unsent > 0 ? [t('account.unsent', { count: unsent })] : [])]}
+      lines={[text, ...(unsent !== null && unsent > 0 ? [t('account.unsent', { count: unsent })] : [])]}
       confirmLabel={t('account.signOut')}
       problem={problem}
       disabled={busy || unsent === null}

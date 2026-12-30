@@ -13,5 +13,6 @@
     },
     "dark": null
   },
-  "features": { "inventory": true, "scan": true, "recognition": true, "stores": true }
+  "features": { "inventory": true, "scan": true, "recognition": true, "stores": true },
+  "business": { "name": "Check-me Business", "shortName": "Check-me Biz", "icon": "business" }
 }

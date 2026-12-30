@@ -7,7 +7,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Typography from '@mui/material/Typography';
-import { useTexts } from '../i18n/context';
+import { useSharedTexts } from '../i18n/context';
 import { QrCode } from './QrCode';
 
 interface ShareLinkDialogProps {
@@ -33,7 +33,7 @@ interface ShareLinkDialogProps {
  * localhost) and browser support; the text can always be selected.
  */
 export function ShareLinkDialog({ title, text, link, linkTitle, testId, qrLabel, qrHint, note, children, onClose }: ShareLinkDialogProps) {
-  const { t } = useTexts();
+  const { t } = useSharedTexts();
   const titleId = useId();
   const [copied, setCopied] = useState(false);
   // Both are missing in some browsers and on plain http, whatever their types say.

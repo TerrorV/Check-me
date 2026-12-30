@@ -10,7 +10,9 @@ type Catalogue = Readonly<Record<string, string | Plural>>;
 
 const files = import.meta.glob<Catalogue>('./*/*.ts', { eager: true, import: 'texts' });
 const catalogue = (feature: string, language: Language): Catalogue => files[`./${feature}/${language}.ts`];
-const features = ['core', 'insights', 'inventory', 'recognition', 'scan', 'stores'];
+const features = ['business', 'core', 'household', 'insights', 'inventory', 'recognition', 'scan', 'shared', 'stores'];
+/** Those with the texts of more than one part of an app. */
+const general = ['core', 'shared'];
 
 const placeholders = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 const forms = (message: string | Plural): string[] => (typeof message === 'string' ? [message] : Object.values(message));
@@ -46,11 +48,16 @@ describe.each(features)('%s', (feature) => {
     }
   });
 
-  if (feature !== 'core') {
+  if (!general.includes(feature)) {
     it('names its keys after the feature, so that no two catalogues share one', () => {
       expect(Object.keys(source).filter((key) => !key.startsWith(`${feature}.`))).toEqual([]);
     });
   }
+});
+
+it('has each text of core and shared once', () => {
+  const keys = general.flatMap((feature) => Object.keys(catalogue(feature, 'en')));
+  expect(keys.filter((key, i) => keys.indexOf(key) !== i)).toEqual([]);
 });
 
 it('has the plural forms a small count needs in each language', () => {

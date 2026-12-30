@@ -6,7 +6,7 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
-import { useTexts } from '../i18n/context';
+import { useSharedTexts } from '../i18n/context';
 
 interface ConfirmDialogProps {
   readonly title: string;
@@ -23,7 +23,7 @@ interface ConfirmDialogProps {
 
 /** Asks before something is lost. */
 export function ConfirmDialog({ title, lines, confirmLabel, problem = null, disabled = false, onConfirm, onClose }: ConfirmDialogProps) {
-  const { t } = useTexts();
+  const { t } = useSharedTexts();
   const id = useId();
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs" role="alertdialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-text`}>

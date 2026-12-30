@@ -11,7 +11,12 @@ import { noHardCodedText } from './eslint/noHardCodedText.ts';
 // brand, and "Checkme" as a word on screen. Keys such as 'checkme.lastListId' are not names: renaming
 // them would lose what browsers have stored.
 const escapeRegex = (text) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
-const names = new Set(brandNames().flatMap((folder) => [loadBrand(folder).name, loadBrand(folder).shortName]));
+const names = new Set(
+  brandNames().flatMap((folder) => {
+    const { name, shortName, business } = loadBrand(folder);
+    return [name, shortName, ...(business === undefined ? [] : [business.name, business.shortName])];
+  }),
+);
 const productNames = [`/${[...names].map(escapeRegex).join('|')}/i`, '/\\bCheckme\\b/'];
 const hardCodedBrand = productNames.flatMap((pattern) =>
   [`Literal[value=${pattern}]`, `TemplateElement[value.raw=${pattern}]`, `JSXText[value=${pattern}]`].map((selector) => ({

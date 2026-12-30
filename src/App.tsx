@@ -4,11 +4,9 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Container from '@mui/material/Container';
-import CssBaseline from '@mui/material/CssBaseline';
 import Snackbar from '@mui/material/Snackbar';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
-import { ThemeProvider } from '@mui/material/styles';
 import ChecklistRounded from '@mui/icons-material/ChecklistRounded';
 import FolderOpenRounded from '@mui/icons-material/FolderOpenRounded';
 import HomeRounded from '@mui/icons-material/HomeRounded';
@@ -17,13 +15,13 @@ import LoginRounded from '@mui/icons-material/LoginRounded';
 import PlaylistAddRounded from '@mui/icons-material/PlaylistAddRounded';
 import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
 import { findDocument, hasAccounts, type AccountSession, type AccountState } from './account/AccountSession';
+import { householdsOf, roleIn, type Party } from './account/api';
 import { ClosedList } from './account/ClosedList';
 import { CopyListsDialog } from './account/CopyListsDialog';
 import { DeviceLists } from './account/DeviceLists';
 import { DocumentsScreen } from './account/DocumentsScreen';
 import { readAwaitedPicture, readWantedPhoto, writeAwaitedPicture, writeWantedPhoto, type WantedPhoto } from './account/deviceStorage';
 import { describeAccountFailure } from './account/failures';
-import { HouseholdSection } from './account/HouseholdSection';
 import { JoinDialog } from './account/JoinDialog';
 import { ListHeading } from './account/ListHeading';
 import { NewDocumentDialog } from './account/NewDocumentDialog';
@@ -31,7 +29,9 @@ import { documentsHash, householdHash, isDocumentsHash, isHouseholdHash } from '
 import { SessionNotice } from './account/SessionNotice';
 import { SignInDialog } from './account/SignInDialog';
 import { useAccountIfAny } from './account/useAccount';
+import { portal } from './apps';
 import { brand } from './brand';
+import { BrandTheme } from './BrandTheme';
 import { useTexts } from './i18n/context';
 import { LanguageMenu } from './i18n/LanguageMenu';
 import { LanguageProvider } from './i18n/LanguageProvider';
@@ -41,7 +41,7 @@ import { inventoryHash, inventoryPageFromHash } from './inventory/route';
 import { readInventorySettings } from './inventory/settings';
 import type { LoadPeople } from './inventory/stockFormat';
 import { BarButton } from './navigation/BarButton';
-import { Navigation, type Place, type PlaceId } from './navigation/Navigation';
+import { Navigation, type Place } from './navigation/Navigation';
 import type { ReceiptOutbox } from './receipts/ReceiptOutbox';
 import { forgetLastListId, readLastListId, writeLastListId } from './routing/lastList';
 import { listHash, listIdFromHash, shareLink } from './routing/shareLink';
@@ -55,7 +55,11 @@ import type { ListStore, ListView } from './store/types';
 import { storeHash, storesHash, storesPageFromHash } from './stores/route';
 import type { HouseholdStores } from './stores/StoresSection';
 import type { SyncedStores } from './stores/SyncedStores';
-import { createBrandTheme } from './theme';
+
+type PlaceId = 'lists' | 'inventory' | 'stores' | 'household';
+
+// What is set once, with its texts: its own chunk, so that the lists do not wait for it.
+const HouseholdSection = lazy(() => import('./account/HouseholdSection').then((module) => ({ default: module.HouseholdSection })));
 
 // The inventory screens are their own chunk: the shopping list does not load them (the service worker still precaches it).
 const InventorySection = __FEATURE_INVENTORY__
@@ -351,7 +355,7 @@ function Shell({ inventoryApi, stores, receipts, account, photo }: ShellProps) {
   };
 
   // Each only where the brand has it. The place on screen is always there: an address can lead to one that is not offered.
-  const places: Place[] = [{ id: 'lists', label: t('nav.lists'), href: listsHash(), icon: <ChecklistRounded /> }];
+  const places: Place<PlaceId>[] = [{ id: 'lists', label: t('nav.lists'), href: listsHash(), icon: <ChecklistRounded /> }];
   if (__FEATURE_INVENTORY__ && (!isGuest || current === 'inventory')) {
     places.push({ id: 'inventory', label: t('inventory.open'), href: inventoryHash('putAway'), icon: <Inventory2Rounded /> });
   }
@@ -418,7 +422,11 @@ function Shell({ inventoryApi, stores, receipts, account, photo }: ShellProps) {
   );
 
   if (account !== undefined && showsHousehold) {
-    return inPlace(<HouseholdSection account={account} onLeft={() => (window.location.hash = listsHash())} />);
+    return inPlace(
+      <Suspense fallback={<Loading label={t('nav.household')} />}>
+        <HouseholdSection account={account} onLeft={() => (window.location.hash = listsHash())} />
+      </Suspense>,
+    );
   }
   if (InventorySection !== null && inventoryPage !== null) {
     const api = signedInAt === null ? null : ownInventory();
@@ -428,7 +436,7 @@ function Shell({ inventoryApi, stores, receipts, account, photo }: ShellProps) {
         : {
             id: household.id,
             api,
-            name: (who.me?.parties.length ?? 0) > 1 ? household.name : null,
+            name: householdsOf(who.me).length > 1 ? household.name : null,
             role: household.role,
             loadPeople,
             lists: who.documents[household.id]?.filter((x) => x.kind === 'list' && !x.ended) ?? null,
@@ -573,16 +581,14 @@ function Shell({ inventoryApi, stores, receipts, account, photo }: ShellProps) {
   );
 }
 
-/** The brand's theme, with MUI's own texts in the active language. */
-function BrandTheme({ children }: { readonly children: ReactNode }) {
-  const { mui } = useTexts();
-  const theme = useMemo(() => createBrandTheme(brand, mui), [mui]);
-  return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline enableColorScheme={brand.colors.dark !== null} />
-      {children}
-    </ThemeProvider>
-  );
+/** After joining: the household with its members. What one is staff of has all it is for in the portal, if there is one. */
+function showJoined(party: Party, account: AccountSession): void {
+  const { me } = account.getState();
+  if (portal !== null && me !== null && roleIn(party, me.id) === 'staff') {
+    account.openPortal();
+  } else {
+    window.location.hash = householdHash;
+  }
 }
 
 export interface AppProps {
@@ -614,7 +620,7 @@ export default function App({ store, updates, inventoryApi = defaultInventoryApi
         <ListStoreProvider store={store}>
           {account !== undefined && <SessionNotice account={account} />}
           <Shell inventoryApi={inventoryApi} stores={stores} receipts={receipts} account={account} photo={photo} />
-          {account !== undefined && <JoinDialog account={account} />}
+          {account !== undefined && <JoinDialog account={account} kind="household" onJoined={(party) => showJoined(party, account)} />}
           {/* After the photo: it takes its own list to a household, if that is needed. */}
           {account !== undefined && photo.wanted === null && <CopyListsDialog account={account} />}
           {ReceiptNotice !== null && receipts !== undefined && (

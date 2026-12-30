@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { AccountSession } from './AccountSession';
+import type { CountsUnsent } from './people';
 
 /** How many changes would be lost now; null until counted. Meanwhile it tries to send them. */
-export function useUnsent(account: AccountSession): readonly [count: number | null, recount: () => Promise<number>] {
+export function useUnsent(account: CountsUnsent): readonly [count: number | null, recount: () => Promise<number>] {
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
     let stopped = false;

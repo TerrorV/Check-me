@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:business": "vite --config vite.business.config.ts",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0",

@@ -1,27 +1,33 @@
 // Draws a brand's icon files from its SVG source (CM-074): brand/<name>/icon.svg becomes logo192.png,
 // logo512.png and favicon.ico in brand/<name>/public/. Run it after changing the SVG and commit the result;
-// builds and check.sh only use the committed files. Needs Playwright's Chromium (scripts/e2e.sh installs it).
+// builds and check.sh only use the committed files. A brand with a portal for businesses (CM-135) has a second source,
+// brand/<name>/<business.icon>.svg, whose files go into the folder of that name. Needs Playwright's Chromium (scripts/e2e.sh installs it).
 // Usage: node scripts/make-icons.mjs <brand>
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { brandNames, brandPublicDir } from '../brand/brand.ts';
+import { brandNames } from '../brand/brand.ts';
 
 const name = process.argv[2];
 if (name === undefined || !brandNames().includes(name)) {
   console.error(`usage: node scripts/make-icons.mjs <brand>   (brands: ${brandNames().join(', ')})`);
   process.exit(2);
 }
-const publicDir = brandPublicDir(name);
-const source = join(dirname(publicDir), 'icon.svg');
-if (!existsSync(source)) {
-  console.error(`make-icons: there is no ${source}`);
+const folder = join(import.meta.dirname, '../brand', name);
+const { business } = JSON.parse(readFileSync(join(folder, 'brand.json'), 'utf8'));
+const sources = [
+  { source: join(folder, 'icon.svg'), target: join(folder, 'public') },
+  ...(business === undefined ? [] : [{ source: join(folder, `${business.icon}.svg`), target: join(folder, business.icon) }]),
+].filter(({ source }) => existsSync(source)); // a brand can have icons from elsewhere
+if (sources.length === 0) {
+  console.error(`make-icons: ${folder} has no SVG to draw from`);
   process.exit(1);
 }
-const svg = `data:image/svg+xml;base64,${readFileSync(source).toString('base64')}`;
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
+
+let svg = '';
 
 /** The SVG as a PNG of size x size; `zoom` enlarges it around the centre, `radius` rounds the corners (share of the size). */
 async function draw(size, { zoom = 1, radius = 0 } = {}) {
@@ -53,14 +59,18 @@ function ico(images) {
   return Buffer.concat([header, ...images.map(({ png }) => png)]);
 }
 
-for (const size of [192, 512]) {
-  writeFileSync(join(publicDir, `logo${size}.png`), await draw(size));
+for (const { source, target } of sources) {
+  svg = `data:image/svg+xml;base64,${readFileSync(source).toString('base64')}`;
+  mkdirSync(target, { recursive: true });
+  for (const size of [192, 512]) {
+    writeFileSync(join(target, `logo${size}.png`), await draw(size));
+  }
+  // No mask crops a favicon: without most of the margin the picture stays readable in a browser tab.
+  const favicons = [];
+  for (const size of [16, 32, 48]) {
+    favicons.push({ size, png: await draw(size, { zoom: 1.25, radius: 0.2 }) });
+  }
+  writeFileSync(join(target, 'favicon.ico'), ico(favicons));
+  console.log(`make-icons: ${basename(source)} -> logo192.png, logo512.png and favicon.ico in ${target}`);
 }
-// No mask crops a favicon: without most of the margin the picture stays readable in a browser tab.
-const favicons = [];
-for (const size of [16, 32, 48]) {
-  favicons.push({ size, png: await draw(size, { zoom: 1.25, radius: 0.2 }) });
-}
-writeFileSync(join(publicDir, 'favicon.ico'), ico(favicons));
 await browser.close();
-console.log(`make-icons: wrote logo192.png, logo512.png and favicon.ico in ${publicDir}`);

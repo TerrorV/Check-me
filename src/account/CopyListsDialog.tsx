@@ -18,7 +18,7 @@ import { useTexts } from '../i18n/context';
 import { listHash } from '../routing/shareLink';
 import { newId } from '../store/newId';
 import type { AccountSession, LooseDocument } from './AccountSession';
-import { copyIncomplete, documentEnded, maxAccountNameLength, maxDocumentNameLength, type AccountFailure, type Me } from './api';
+import { copyIncomplete, documentEnded, householdsOf, maxAccountNameLength, maxDocumentNameLength, type AccountFailure, type Me } from './api';
 import { describeItems } from './describeDocument';
 import { describeAccountFailure } from './failures';
 import { documentsHash } from './route';
@@ -52,7 +52,7 @@ function CopyForm({ account, me, lists }: CopyFormProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const { parties } = me;
+  const parties = householdsOf(me);
   const target = parties.find((party) => party.id === chosen) ?? household;
   // Such a list has no name. What is on it tells the user which one it is, and does for a name.
   const nameOf = (list: LooseDocument): string => names[list.id] ?? describeItems(list.items, texts).slice(0, maxDocumentNameLength).trim();

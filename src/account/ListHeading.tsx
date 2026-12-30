@@ -7,6 +7,7 @@ import { useTexts } from '../i18n/context';
 import type { ListView } from '../store/types';
 import { findDocument, type AccountSession } from './AccountSession';
 import { AddToHouseholdDialog } from './AddToHouseholdDialog';
+import { householdsOf } from './api';
 import { describeDocument } from './describeDocument';
 import { useAccount } from './useAccount';
 
@@ -35,7 +36,7 @@ export function ListHeading({ account, list, onOpenList }: ListHeadingProps) {
       {household !== null && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, pt: 1 }}>
           <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-            {found !== null && me.parties.length > 1 && `${found.household.name} · `}
+            {found !== null && householdsOf(me).length > 1 && `${found.household.name} · `}
             {found !== null && describeDocument(found.document, texts)}
           </Typography>
           <Button size="small" onClick={onOpenList} sx={{ flexShrink: 0 }}>

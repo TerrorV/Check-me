@@ -13,34 +13,39 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import PersonAddRounded from '@mui/icons-material/PersonAddRounded';
-import { useTexts } from '../i18n/context';
+import { useSharedTexts } from '../i18n/context';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
-import type { AccountSession } from './AccountSession';
 import type { AccountResult, Household, Invitation, Me, Member, NewInvitation, Party, Role } from './api';
-import { describeAccountFailure } from './failures';
+import { useDescribeFailure, useHouseholdTexts } from './householdTexts';
 import { InviteDialog } from './InviteDialog';
+import { InviteRoleDialog } from './InviteRoleDialog';
 import { LeaveHouseholdDialog } from './LeaveHouseholdDialog';
+import type { PeopleSession } from './people';
 
 interface HouseholdScreenProps {
-  readonly account: AccountSession;
+  readonly account: PeopleSession;
   readonly me: Me;
   readonly household: Household;
-  /** The user has left the household. */
+  /** The user has left it. */
   readonly onLeft: () => void;
+  /** After what the code of an invitation is for. */
+  readonly scanHint?: string;
 }
 
 type HouseholdDialog =
   | { readonly kind: 'invite'; readonly invitation: NewInvitation }
   | { readonly kind: 'remove'; readonly member: Member }
-  | { readonly kind: 'stepDown' | 'leave' };
+  | { readonly kind: 'inviteAs' | 'stepDown' | 'leave' };
+
+const roleKeys = { owner: 'household.owner', member: 'household.member', staff: 'household.staff' } as const;
 
 const isOwnerIn = (party: Party, accountId: string): boolean =>
   party.members.some((member) => member.accountId === accountId && member.role === 'owner');
 
-/** Members with their roles, and for owners the invitations. Nothing of it is kept on the device: it needs a connection. */
-export function HouseholdScreen({ account, me, household, onLeft }: HouseholdScreenProps) {
-  const texts = useTexts();
-  const { t, formatDateTime } = texts;
+/** A household or a business (PLAN.md D35), in both apps: members with their roles, and for owners the invitations. Nothing of it is kept on the device: it needs a connection. */
+export function HouseholdScreen({ account, me, household, onLeft, scanHint }: HouseholdScreenProps) {
+  const { t: shared, formatDateTime } = useSharedTexts();
+  const t = useHouseholdTexts();
   const [party, setParty] = useState<Party | null>(null);
   const [invitations, setInvitations] = useState<readonly Invitation[]>([]);
   /** Why the household could not be read; the last answer stays on screen. */
@@ -51,6 +56,8 @@ export function HouseholdScreen({ account, me, household, onLeft }: HouseholdScr
   const [menu, setMenu] = useState<{ readonly at: HTMLElement; readonly member: Member; readonly isOpen: boolean } | null>(null);
   const [dialog, setDialog] = useState<HouseholdDialog | null>(null);
   const { id } = household;
+  const isBusiness = (party?.kind ?? household.kind) === 'business';
+  const describe = useDescribeFailure(isBusiness);
 
   const read = useCallback(async () => {
     const answer = await account.loadHousehold(id);
@@ -60,14 +67,14 @@ export function HouseholdScreen({ account, me, household, onLeft }: HouseholdScr
   const show = useCallback(
     ({ answer, open }: Awaited<ReturnType<typeof read>>): void => {
       if (!answer.ok) {
-        setUnread(describeAccountFailure(answer, texts));
+        setUnread(describe(answer));
         return;
       }
       setParty(answer.value);
       setInvitations(open?.ok ? open.value : []);
-      setUnread(open === null || open.ok ? null : describeAccountFailure(open, texts));
+      setUnread(open === null || open.ok ? null : describe(open));
     },
-    [texts],
+    [describe],
   );
   const load = useCallback(async () => show(await read()), [read, show]);
 
@@ -96,7 +103,7 @@ export function HouseholdScreen({ account, me, household, onLeft }: HouseholdScr
     setBusy(false);
     // The member or the invitation was gone already: the list shows that now.
     const isDone = result.ok || result.code === 'not_found';
-    setProblem(isDone ? null : describeAccountFailure(result, texts));
+    setProblem(isDone ? null : describe(result));
     return isDone;
   };
   const close = (): void => {
@@ -104,15 +111,15 @@ export function HouseholdScreen({ account, me, household, onLeft }: HouseholdScr
     setProblem(null);
   };
   const setRole = (member: Member, role: Role): Promise<boolean> => act(() => account.setRole(id, member.accountId, role));
-  const invite = async (): Promise<void> => {
+  const invite = async (role?: Role): Promise<void> => {
     setBusy(true);
     setProblem(null);
-    const result = await account.invite(id);
+    const result = await account.invite(id, role);
     setBusy(false);
     if (result.ok) {
       setDialog({ kind: 'invite', invitation: result.value });
     } else {
-      setProblem(describeAccountFailure(result, texts));
+      setProblem(describe(result));
     }
     await load();
   };
@@ -120,19 +127,20 @@ export function HouseholdScreen({ account, me, household, onLeft }: HouseholdScr
   if (party === null) {
     return unread === null ? (
       <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-        <CircularProgress aria-label={t('household.opening')} />
+        <CircularProgress aria-label={t(isBusiness ? 'household.opening.business' : 'household.opening')} />
       </Box>
     ) : (
       <Stack spacing={2} sx={{ p: 2, alignItems: 'flex-start' }}>
         <Alert severity="warning">{unread}</Alert>
-        <Button onClick={() => void load()}>{t('common.tryAgain')}</Button>
+        <Button onClick={() => void load()}>{shared('common.tryAgain')}</Button>
       </Stack>
     );
   }
 
   const isOwner = isOwnerIn(party, me.id);
   const nameOf = (member: Member): string =>
-    member.accountId === me.id ? t('household.you', { name: member.displayName }) : member.displayName;
+    member.accountId === me.id ? shared('account.you', { name: member.displayName }) : member.displayName;
+  const removeLabel = t(isBusiness ? 'household.remove.business' : 'household.remove');
   const chosen = menu?.member;
   // Its member stays while the menu fades out.
   const closeMenu = (): void => setMenu(menu && { ...menu, isOpen: false });
@@ -179,18 +187,18 @@ export function HouseholdScreen({ account, me, household, onLeft }: HouseholdScr
             >
               <ListItemText
                 primary={nameOf(member)}
-                secondary={t(member.role === 'owner' ? 'household.owner' : 'household.member')}
+                secondary={t(roleKeys[member.role])}
                 sx={{ overflowWrap: 'anywhere' }}
               />
             </ListItem>
           ))}
         </List>
         <Typography variant="body2" color="text.secondary">
-          {t('household.roles')}
+          {t(isBusiness ? 'household.roles.business' : 'household.roles')}
         </Typography>
       </section>
       {isOwner && (
-        <Button variant="contained" startIcon={<PersonAddRounded />} disabled={busy} onClick={() => void invite()} sx={{ alignSelf: 'flex-start' }}>
+        <Button variant="contained" startIcon={<PersonAddRounded />} disabled={busy} onClick={() => (isBusiness ? setDialog({ kind: 'inviteAs' }) : void invite())} sx={{ alignSelf: 'flex-start' }}>
           {t('household.invite')}
         </Button>
       )}
@@ -206,7 +214,10 @@ export function HouseholdScreen({ account, me, household, onLeft }: HouseholdScr
                 <ListItem key={invitation.id} disableGutters sx={{ gap: 1 }}>
                   <ListItemText
                     primary={t('household.invitation.until', { date })}
-                    secondary={t('household.invitation.uses', { count: invitation.usesLeft })}
+                    secondary={[
+                      ...(isBusiness ? [t(roleKeys[invitation.role ?? 'member'])] : []),
+                      t('household.invitation.uses', { count: invitation.usesLeft }),
+                    ].join(' · ')}
                   />
                   <Button
                     disabled={busy}
@@ -222,30 +233,34 @@ export function HouseholdScreen({ account, me, household, onLeft }: HouseholdScr
         </section>
       )}
       <Button color="error" disabled={busy} onClick={() => setDialog({ kind: 'leave' })} sx={{ alignSelf: 'flex-start', ml: -1 }}>
-        {t('household.leave')}
+        {t(isBusiness ? 'household.leave.business' : 'household.leave')}
       </Button>
 
       <Menu anchorEl={menu?.at} open={menu?.isOpen ?? false} onClose={closeMenu}>
-        {chosen?.role === 'member' && (
+        {(chosen?.role === 'member' || chosen?.role === 'staff') && (
           <MenuItem onClick={() => pick(() => void setRole(chosen, 'owner'))}>{t('household.makeOwner')}</MenuItem>
         )}
         {chosen?.role === 'owner' && chosen.accountId === me.id && (
           <MenuItem onClick={() => pick(() => setDialog({ kind: 'stepDown' }))}>{t('household.stepDown')}</MenuItem>
         )}
-        {chosen?.role === 'owner' && chosen.accountId !== me.id && (
+        {((chosen?.role === 'owner' && chosen.accountId !== me.id) || chosen?.role === 'staff') && (
           <MenuItem onClick={() => pick(() => void setRole(chosen, 'member'))}>{t('household.makeMember')}</MenuItem>
         )}
+        {isBusiness && chosen !== undefined && chosen.role !== 'staff' && chosen.accountId !== me.id && (
+          <MenuItem onClick={() => pick(() => void setRole(chosen, 'staff'))}>{t('household.makeStaff')}</MenuItem>
+        )}
         {chosen !== undefined && chosen.accountId !== me.id && (
-          <MenuItem onClick={() => pick(() => setDialog({ kind: 'remove', member: chosen }))}>{t('household.remove')}</MenuItem>
+          <MenuItem onClick={() => pick(() => setDialog({ kind: 'remove', member: chosen }))}>{removeLabel}</MenuItem>
         )}
       </Menu>
 
-      {dialog?.kind === 'invite' && <InviteDialog householdName={party.name} invitation={dialog.invitation} onClose={close} />}
+      {dialog?.kind === 'inviteAs' && <InviteRoleDialog problem={problem} busy={busy} onChoose={(role) => void invite(role)} onClose={close} />}
+      {dialog?.kind === 'invite' && <InviteDialog party={party} invitation={dialog.invitation} scanHint={scanHint} onClose={close} />}
       {dialog?.kind === 'remove' && (
         <ConfirmDialog
           title={t('household.remove.title', { name: dialog.member.displayName })}
-          lines={[t('household.remove.text', { name: dialog.member.displayName }), t('household.remove.invitations')]}
-          confirmLabel={t('household.remove')}
+          lines={[t(isBusiness ? 'household.remove.text.business' : 'household.remove.text', { name: dialog.member.displayName }), t('household.remove.invitations')]}
+          confirmLabel={removeLabel}
           problem={problem}
           disabled={busy}
           onConfirm={() => void confirmed(() => act(() => account.removeMember(id, dialog.member.accountId)))}
@@ -255,7 +270,7 @@ export function HouseholdScreen({ account, me, household, onLeft }: HouseholdScr
       {dialog?.kind === 'stepDown' && (
         <ConfirmDialog
           title={t('household.stepDown.title')}
-          lines={[t('household.stepDown.text')]}
+          lines={[t(isBusiness ? 'household.stepDown.text.business' : 'household.stepDown.text')]}
           confirmLabel={t('household.stepDown')}
           problem={problem}
           disabled={busy}

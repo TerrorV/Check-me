@@ -12,13 +12,17 @@ import CheckRounded from '@mui/icons-material/CheckRounded';
 import DeleteForeverRounded from '@mui/icons-material/DeleteForeverRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
+import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
+import { portal } from '../apps';
 import { useTexts } from '../i18n/context';
 import { NameDialog } from '../screens/NameDialog';
 import { newId } from '../store/newId';
 import type { AccountSession } from './AccountSession';
-import { maxAccountNameLength, type AccountFailure, type Me } from './api';
+import { writeBusiness } from './accountStorage';
+import { householdsOf, maxAccountNameLength, type AccountFailure, type Me } from './api';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { describeAccountFailure } from './failures';
+import { useHouseholdTexts } from './householdTexts';
 import { documentsHash } from './route';
 import { SignOutDialog } from './SignOutDialog';
 import { useAccount } from './useAccount';
@@ -31,6 +35,7 @@ const plain = { textTransform: 'none' } as const;
 export function AccountSettings({ account, me }: { readonly account: AccountSession; readonly me: Me }) {
   const texts = useTexts();
   const { t } = texts;
+  const tHousehold = useHouseholdTexts();
   const { status, household } = useAccount(account);
   const [dialog, setDialog] = useState<AccountDialog | null>(null);
   /** The household being made: the same ID for every try of one dialog. */
@@ -39,7 +44,10 @@ export function AccountSettings({ account, me }: { readonly account: AccountSess
   const close = (): void => setDialog(null);
   const worded = (failure: AccountFailure | null): string | null => (failure === null ? null : describeAccountFailure(failure, texts));
   const isSignedIn = status === 'signedIn';
-  const hasChoice = me.parties.length > 1;
+  const households = householdsOf(me);
+  const hasChoice = households.length > 1;
+  /** Businesses in which this person is staff: their lists and stock cannot be opened here. */
+  const works = me.parties.filter((party) => party.role === 'staff');
 
   return (
     <>
@@ -50,7 +58,7 @@ export function AccountSettings({ account, me }: { readonly account: AccountSess
           </Typography>
           {hasChoice && (
             <List aria-labelledby="account-households" disablePadding>
-              {me.parties.map((party) => {
+              {households.map((party) => {
                 const isChosen = party.id === household?.id;
                 return (
                   <ListItem key={party.id} disablePadding>
@@ -66,7 +74,11 @@ export function AccountSettings({ account, me }: { readonly account: AccountSess
                       }}
                     >
                       <ListItemIcon sx={{ minWidth: 40 }}>{isChosen && <CheckRounded />}</ListItemIcon>
-                      <ListItemText primary={party.name} sx={{ overflowWrap: 'anywhere' }} />
+                      <ListItemText
+                        primary={party.name}
+                        secondary={party.kind === 'business' ? tHousehold('household.business') : undefined}
+                        sx={{ overflowWrap: 'anywhere' }}
+                      />
                     </ListItemButton>
                   </ListItem>
                 );
@@ -86,6 +98,33 @@ export function AccountSettings({ account, me }: { readonly account: AccountSess
               {t('account.newHousehold')}
             </Button>
           )}
+        </section>
+      )}
+      {works.length > 0 && (
+        <section aria-labelledby="account-works">
+          <Typography id="account-works" variant="subtitle1" component="h2">
+            {tHousehold('household.works')}
+          </Typography>
+          <List aria-labelledby="account-works" disablePadding>
+            {works.map((party) => (
+              <ListItem key={party.id} disablePadding={portal !== null}>
+                {portal === null ? (
+                  <ListItemText primary={party.name} sx={{ overflowWrap: 'anywhere' }} />
+                ) : (
+                  <ListItemButton component="a" href={portal.path} onClick={() => writeBusiness(me.id, party.id)}>
+                    <ListItemIcon sx={{ minWidth: 40 }}>
+                      <StorefrontRounded />
+                    </ListItemIcon>
+                    <ListItemText
+                      primary={party.name}
+                      secondary={tHousehold('household.app.open', { name: portal.name })}
+                      sx={{ overflowWrap: 'anywhere' }}
+                    />
+                  </ListItemButton>
+                )}
+              </ListItem>
+            ))}
+          </List>
         </section>
       )}
       <section aria-labelledby="account-own">
@@ -130,7 +169,7 @@ export function AccountSettings({ account, me }: { readonly account: AccountSess
           onClose={close}
         />
       )}
-      {dialog === 'signOut' && <SignOutDialog account={account} onClose={close} />}
+      {dialog === 'signOut' && <SignOutDialog account={account} text={t('account.signOut.text')} onClose={close} />}
       {dialog === 'delete' && <DeleteAccountDialog account={account} onClose={close} />}
     </>
   );

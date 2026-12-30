@@ -349,7 +349,7 @@ describe('an invitation that was opened', () => {
     await noDialog();
     expect(window.location.hash).toBe('#/household');
     expect(gateway.members(home)).toEqual({ Ana: 'owner', Boris: 'member' });
-    expect(page.account.getState().household).toEqual({ id: home, name: 'Home', role: 'member' });
+    expect(page.account.getState().household).toEqual({ id: home, name: 'Home', kind: 'household', role: 'member' });
     expectNoTrace(token);
   });
 

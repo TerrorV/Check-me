@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { Language } from './languages';
-import type { Texts } from './messages';
+import type { SharedMessages, Texts, TranslateFrom } from './messages';
 
 export interface LanguageContextValue {
   readonly texts: Texts;
@@ -21,4 +21,13 @@ export function useLanguage(): LanguageContextValue {
 /** The texts in the active language: `const { t } = useTexts()`. */
 export function useTexts(): Texts {
   return useLanguage().texts;
+}
+
+export interface SharedTexts extends Omit<Texts, 't'> {
+  readonly t: TranslateFrom<SharedMessages>;
+}
+
+/** The same for a component that both apps use: only the texts that the portal for businesses has too (i18n/shared). */
+export function useSharedTexts(): SharedTexts {
+  return useTexts();
 }

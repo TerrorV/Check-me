@@ -3,20 +3,18 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import GlobalStyles from '@mui/material/GlobalStyles';
 import type { Theme } from '@mui/material/styles';
-import { useTexts } from '../i18n/context';
+import { useSharedTexts } from '../i18n/context';
 
-export type PlaceId = 'lists' | 'inventory' | 'stores' | 'household';
-
-export interface Place {
-  readonly id: PlaceId;
+export interface Place<Id extends string> {
+  readonly id: Id;
   readonly label: string;
   readonly href: string;
   readonly icon: ReactElement;
 }
 
-interface NavigationProps {
-  readonly places: readonly Place[];
-  readonly current: PlaceId;
+interface NavigationProps<Id extends string> {
+  readonly places: readonly Place<Id>[];
+  readonly current: Id;
 }
 
 /** Room for the bar beside the page, whatever the page is; what appears at the bottom of the screen stays above it. */
@@ -32,8 +30,8 @@ const pageBesideBar = (theme: Theme) => ({
 });
 
 /** The main places by name (PLAN.md D26): a bar at the bottom of a phone, at the side of a wide screen. None for one place. */
-export function Navigation({ places, current }: NavigationProps) {
-  const { t } = useTexts();
+export function Navigation<Id extends string>({ places, current }: NavigationProps<Id>) {
+  const { t } = useSharedTexts();
   if (places.length < 2) {
     return null;
   }
@@ -83,7 +81,7 @@ export function Navigation({ places, current }: NavigationProps) {
                 color: isCurrent ? 'primary.main' : 'text.secondary',
                 '&.Mui-focusVisible': { outline: '2px solid', outlineOffset: '-3px' },
                 // Not by colour alone: the open place also has a filled shape behind its icon.
-                '& > span:first-of-type': { display: 'flex', px: 2, py: 0.25, borderRadius: 4, bgcolor: isCurrent ? 'action.selected' : undefined },
+                '& > span:first-of-type': { display: 'flex', px: places.length > 5 ? { xs: 1, md: 2 } : 2, py: 0.25, borderRadius: 4, bgcolor: isCurrent ? 'action.selected' : undefined },
               }}
             >
               <span>{icon}</span>

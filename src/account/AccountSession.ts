@@ -1,13 +1,19 @@
+import { portalPath } from '../apps';
 import { brand } from '../brand';
 import { setDeviceOwner } from '../deviceOwner';
 import type { HouseholdInventory } from '../inventory/client';
 import { clearInventorySettings } from '../inventory/settings';
 import type { KnownList } from '../store/SyncedListStore';
+import { setHash, takeInvitation, takeSignInProblem } from './address';
 import {
   copyIncomplete,
   copyUnfinished,
   documentEnded,
+  householdsOf,
+  noAnswer,
+  roleIn,
   signInUrl,
+  withParty,
   type AccountFailure,
   type AccountResult,
   type AccountsApi,
@@ -40,6 +46,7 @@ import {
   readNotCopied,
   takeReturn,
   writeAccount,
+  writeBusiness,
   writeDocuments,
   writeHadAccounts,
   writeHousehold,
@@ -49,7 +56,6 @@ import {
   unmarkForRemoval,
   type HouseholdDocuments,
 } from './deviceStorage';
-import { invitationFromHash } from './route';
 
 /**
  * `unknown`: the server has not answered yet. `off`: it has no accounts. `ended`: someone was signed in on this
@@ -63,7 +69,7 @@ export interface AccountState {
   readonly providers: readonly Provider[] | null;
   /** Who is signed in, or was until the session ended; as last heard. */
   readonly me: Me | null;
-  /** The household chosen on this device; null when the account has none. */
+  /** The household chosen on this device, which may be a business one is not staff of; null when the account has none. */
   readonly household: Household | null;
   /** The lists and stores of the account's households, as last heard; a household that was never asked for is not in it. */
   readonly documents: HouseholdDocuments;
@@ -136,41 +142,13 @@ export interface AccountSessionOptions {
   readonly openData: OpenDeviceData;
   /** For the calls about lists and stores. */
   readonly fetchImpl?: FetchImpl;
-  /** Leaves the page to sign in. */
+  /** Leaves the page: to sign in, or for the portal. */
   readonly goTo?: (url: string) => void;
   /** How long a page that comes back from signing in waits to hear who it is, before it shows what the device has. */
   readonly answerWithinMs?: number;
 }
 
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
-
-/** Takes `signin=cancelled` or `signin=failed` out of the address (accounts-v1.md). */
-function takeSignInProblem(): AccountState['signInProblem'] {
-  const url = new URL(window.location.href);
-  const outcome = url.searchParams.get('signin');
-  if (outcome === null) {
-    return null;
-  }
-  url.searchParams.delete('signin');
-  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-  return outcome === 'cancelled' ? 'cancelled' : 'failed';
-}
-
-function setHash(hash: string): void {
-  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
-}
-
-/** Takes the token of an invitation out of the address, before anything else sees it, and puts `hash` there instead. */
-function takeInvitation(hash = ''): string | null {
-  const token = invitationFromHash(window.location.hash);
-  if (token !== null) {
-    setHash(hash);
-    writeInvitation(token);
-  }
-  return token;
-}
-
-const noAnswer: AccountFailure = { ok: false, status: 0 };
 
 /** A call that makes a list or a store. */
 function makesDocument({ method, url }: Request): boolean {
@@ -303,7 +281,12 @@ export class AccountSession {
     const id = /[0-9a-f-]{36}/i.exec(hash)?.[0].toLowerCase();
     // What only this device has cannot be opened by the account.
     writeReturn(data?.owner === null && id !== undefined && data.isOnlyHere(id) ? '' : hash);
-    (this.options.goTo ?? ((url) => window.location.assign(url)))(signInUrl(provider, pathname));
+    this.leaveFor(signInUrl(provider, pathname));
+  }
+
+  /** Leaves for the portal for businesses. */
+  openPortal(): void {
+    this.leaveFor(portalPath);
   }
 
   /** Ends the session, then removes everything of this account from the device. A failure changes nothing. */
@@ -331,7 +314,7 @@ export class AccountSession {
     const result = await this.options.api.createParty(id, name);
     const { me } = this.state;
     if (epoch === this.epoch && result.ok && me !== null) {
-      const household: Household = { id: result.value.id, name: result.value.name, role: 'owner' };
+      const household: Household = { id: result.value.id, name: result.value.name, kind: result.value.kind, role: 'owner' };
       writeHousehold(me.id, household.id);
       this.keep({ ...me, parties: [...me.parties.filter((party) => party.id !== household.id), household] });
     }
@@ -382,8 +365,8 @@ export class AccountSession {
   }
 
   /** The answer has the token; the server does not show it again. */
-  invite(id: string): Promise<AccountResult<NewInvitation>> {
-    return this.ask(this.options.api.invite(id));
+  invite(id: string, role?: Role): Promise<AccountResult<NewInvitation>> {
+    return this.ask(this.options.api.invite(id, role));
   }
 
   invitations(id: string): Promise<AccountResult<readonly Invitation[]>> {
@@ -578,8 +561,8 @@ export class AccountSession {
     return this.ask(this.options.api.look(this.state.invitation ?? ''));
   }
 
-  /** Joins the household of the open invitation and switches to it. */
-  async acceptInvitation(): Promise<AccountFailure | null> {
+  /** Joins the household of the open invitation and switches to it. What one works in as staff is for the portal to show. */
+  async acceptInvitation(): Promise<AccountResult<Party>> {
     const { me, invitation } = this.state;
     if (me === null || invitation === null) {
       return noAnswer;
@@ -588,12 +571,11 @@ export class AccountSession {
     if ((await this.askWho()) !== me.id) {
       return noAnswer;
     }
-    const result = await this.ask(this.options.api.accept(invitation), (party) => {
-      writeHousehold(me.id, party.id);
+    return this.ask(this.options.api.accept(invitation), (party) => {
+      (roleIn(party, me.id) === 'staff' ? writeBusiness : writeHousehold)(me.id, party.id);
       this.keepParty(party);
       this.dismissInvitation();
     });
-    return result.ok ? null : result;
   }
 
   /** The way to the inventory of a household, for the account that is signed in now and nobody after it. */
@@ -676,6 +658,10 @@ export class AccountSession {
       this.checking = check;
     }
     return this.checking;
+  }
+
+  private leaveFor(url: string): void {
+    (this.options.goTo ?? ((address) => window.location.assign(address)))(url);
   }
 
   private readonly onReturn = (): void => {
@@ -764,7 +750,7 @@ export class AccountSession {
     }
     try {
       const lists = (await readDeviceLists()).filter((list) => list.onlyHere);
-      for (const { id } of lists.length === 0 ? [] : me.parties) {
+      for (const { id } of lists.length === 0 ? [] : householdsOf(me)) {
         const { ok } = await this.loadDocuments(id);
         if (!ok || data !== this.state.data) {
           return; // not known now: the next check asks again
@@ -999,7 +985,7 @@ export class AccountSession {
     }
     this.publish({ status: 'signedIn', me, household: this.chosenHousehold(me) });
     for (const id of Object.keys(this.state.documents)) {
-      if (!me.parties.some((party) => party.id === id)) {
+      if (!householdsOf(me).some((party) => party.id === id)) {
         void this.forgetHousehold(id);
       }
     }
@@ -1057,13 +1043,10 @@ export class AccountSession {
   }
 
   /** Takes over the name of a household, and the role in it, of the account that is signed in. */
-  private keepParty({ id, name, members }: Party): void {
+  private keepParty(party: Party): void {
     const { me } = this.state;
     if (me !== null) {
-      const household: Household = { id, name, role: members.find((member) => member.accountId === me.id)?.role ?? 'member' };
-      const isKnown = me.parties.some((party) => party.id === id);
-      const parties = isKnown ? me.parties.map((party) => (party.id === id ? household : party)) : [...me.parties, household];
-      this.keep({ ...me, parties });
+      this.keep(withParty(me, party));
     }
   }
 
@@ -1079,7 +1062,8 @@ export class AccountSession {
       return null;
     }
     const chosen = readHousehold(me.id);
-    return me.parties.find((party) => party.id === chosen) ?? me.parties[0] ?? null;
+    const households = householdsOf(me);
+    return households.find((party) => party.id === chosen) ?? households[0] ?? null;
   }
 
   private publish(part: Partial<AccountState>): void {

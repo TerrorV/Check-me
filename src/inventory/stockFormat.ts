@@ -69,5 +69,5 @@ export function movementMaker({ memberId }: Pick<StockMovement, 'memberId'>, peo
   if (name === undefined) {
     return t('inventory.stock.byFormer');
   }
-  return t('inventory.stock.by', { name: memberId === people.me ? t('household.you', { name }) : name });
+  return t('inventory.stock.by', { name: memberId === people.me ? t('account.you', { name }) : name });
 }

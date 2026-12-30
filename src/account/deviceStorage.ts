@@ -1,6 +1,4 @@
-// What the account session keeps in the browser, and how the data of an account is counted and removed. Everything of
-// an account carries its ID in the name (deviceOwner.ts): the databases, and the keys in localStorage.
-import { brand } from '../brand';
+// What the app for the household keeps in the browser besides accountStorage.ts, and how what is unsent is counted.
 import { ownedName } from '../deviceOwner';
 import type { PhotoPurpose } from '../photo/modes';
 import { forgetLastListId } from '../routing/lastList';
@@ -9,63 +7,29 @@ import { openLocalDb, type OutboxRecord } from '../store/localDb';
 import { openPicturesDb, type PictureRecord } from '../store/picturesDb';
 import { withOutbox, type KnownList } from '../store/SyncedListStore';
 import { openStoresDb } from '../stores/storesDb';
-import { isDocuments, isMe, type HouseholdDocument, type Me } from './api';
+import {
+  listsDatabase,
+  local,
+  picturesDatabase,
+  readJson,
+  receiptsDatabase,
+  session,
+  storesDatabase,
+  write,
+} from './accountStorage';
+import { isDocuments, type HouseholdDocument } from './api';
 
-/** Who is signed in on this device, as last heard, so that the app also starts offline. Other tabs watch it. */
-export const accountKey = 'checkme.account';
-/** Accounts whose data is being removed; what a closed page left undone is finished at the next start. */
-const removalsKey = 'checkme.accountRemovals';
+export * from './accountStorage';
+
 /** Set once the server was seen to have accounts, so that the app can say offline what needs one. */
 const hadAccountsKey = 'checkme.hadAccounts';
-const householdKey = 'checkme.household';
 const documentsKey = 'checkme.documents';
 /** Lists of the device that this account was offered to copy, and did not want copied. */
 const notCopiedKey = 'checkme.notCopied';
-/** Where the user was when they left to sign in. For this tab only, and gone once they are back. */
-const returnKey = 'checkme.signInReturn';
-/** An invitation that was opened and not answered yet; for this tab only, so that it outlives signing in and a reload. */
-const invitationKey = 'checkme.invitation';
 /** The photo that is wanted while something is missing for it; for this tab only, to go on after signing in. */
 const wantedPhotoKey = 'checkme.wantedPhoto';
 /** What the camera or the choice of files was opened for; for this tab only, to say after a reload that nothing came of it. */
 const awaitedPictureKey = 'checkme.awaitedPicture';
-
-export const listsDatabase = 'checkme';
-export const picturesDatabase = 'checkme-pictures';
-export const storesDatabase = 'checkme-stores';
-export const receiptsDatabase = 'checkme-receipts';
-
-function readJson(storage: () => Storage, key: string): unknown {
-  try {
-    return JSON.parse(storage().getItem(key) ?? 'null');
-  } catch {
-    return null;
-  }
-}
-
-function write(storage: () => Storage, key: string, value: unknown): void {
-  try {
-    if (value === null) {
-      storage().removeItem(key);
-    } else {
-      storage().setItem(key, JSON.stringify(value));
-    }
-  } catch {
-    // Storage can be unavailable or full; it then lasts while the page is open.
-  }
-}
-
-const local = (): Storage => localStorage;
-const session = (): Storage => sessionStorage;
-
-export function readAccount(): Me | null {
-  const value = readJson(local, accountKey);
-  return isMe(value) ? value : null;
-}
-
-export function writeAccount(me: Me | null): void {
-  write(local, accountKey, me);
-}
 
 export function hadAccounts(): boolean {
   return readJson(local, hadAccountsKey) === true;
@@ -73,16 +37,6 @@ export function hadAccounts(): boolean {
 
 export function writeHadAccounts(value: boolean): void {
   write(local, hadAccountsKey, value ? true : null);
-}
-
-/** The household chosen on this device by this account. */
-export function readHousehold(accountId: string): string | null {
-  const value = readJson(local, ownedName(householdKey, accountId));
-  return typeof value === 'string' ? value : null;
-}
-
-export function writeHousehold(accountId: string, householdId: string): void {
-  write(local, ownedName(householdKey, accountId), householdId);
 }
 
 /** The lists and stores of each household, by its ID, as last heard. */
@@ -106,27 +60,6 @@ export function readNotCopied(accountId: string): readonly string[] {
 
 export function writeNotCopied(accountId: string, listIds: readonly string[]): void {
   write(local, ownedName(notCopiedKey, accountId), listIds);
-}
-
-/** Notes the page (location hash) to show again after signing in; empty for none. */
-export function writeReturn(hash: string): void {
-  write(session, returnKey, hash);
-}
-
-/** Reads and forgets it; null when the page does not come back from signing in. */
-export function takeReturn(): string | null {
-  const hash = readJson(session, returnKey);
-  write(session, returnKey, null);
-  return typeof hash === 'string' ? hash : null;
-}
-
-export function readInvitation(): string | null {
-  const token = readJson(session, invitationKey);
-  return typeof token === 'string' ? token : null;
-}
-
-export function writeInvitation(token: string | null): void {
-  write(session, invitationKey, token);
 }
 
 /** A photo for a list, and what it is for. */
@@ -232,75 +165,4 @@ export async function countUnsent(accountId: string): Promise<number> {
     db.close();
   }
   return count;
-}
-
-function settled<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-/** Empties a database, then deletes it. Deleting waits for other tabs to let go of it; emptying does not. */
-async function removeDatabase(name: string): Promise<void> {
-  const db = await settled(indexedDB.open(name));
-  const stores = [...db.objectStoreNames];
-  if (stores.length > 0) {
-    const tx = db.transaction(stores, 'readwrite');
-    await Promise.all(stores.map((store) => settled(tx.objectStore(store).clear())));
-  }
-  db.close();
-  await new Promise<void>((resolve, reject) => {
-    const request = indexedDB.deleteDatabase(name);
-    request.onsuccess = () => resolve();
-    request.onblocked = () => resolve(); // it goes when the last tab has closed it
-    request.onerror = () => reject(request.error);
-  });
-}
-
-function readRemovals(): string[] {
-  const value = readJson(local, removalsKey);
-  return Array.isArray(value) ? value.filter((id) => typeof id === 'string') : [];
-}
-
-export function hasRemovals(): boolean {
-  return readRemovals().length > 0;
-}
-
-/** Notes that the data of an account has to go, so that it goes even if the page is closed now. */
-export function markForRemoval(accountId: string): void {
-  write(local, removalsKey, [...new Set([...readRemovals(), accountId])]);
-}
-
-export function unmarkForRemoval(accountId: string): void {
-  const removals = readRemovals();
-  if (removals.includes(accountId)) {
-    const left = removals.filter((id) => id !== accountId);
-    write(local, removalsKey, left.length === 0 ? null : left);
-  }
-}
-
-/** Removes everything this browser keeps of the accounts that were marked. */
-export async function finishRemovals(): Promise<void> {
-  for (const accountId of readRemovals()) {
-    try {
-      const ending = ownedName('', accountId);
-      for (const key of Object.keys(localStorage).filter((x) => x.endsWith(ending))) {
-        localStorage.removeItem(key);
-      }
-      if (globalThis.indexedDB !== undefined) {
-        await removeDatabase(ownedName(listsDatabase, accountId));
-        await removeDatabase(ownedName(picturesDatabase, accountId));
-        if (__FEATURE_STORES__) {
-          await removeDatabase(ownedName(storesDatabase, accountId));
-        }
-        if (__FEATURE_RECOGNITION__) {
-          await removeDatabase(ownedName(receiptsDatabase, accountId));
-        }
-      }
-      unmarkForRemoval(accountId);
-    } catch (error) {
-      console.warn(`${brand.name}: data of an account could not be removed; trying again at the next start`, error);
-    }
-  }
 }

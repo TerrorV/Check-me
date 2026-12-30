@@ -20,6 +20,16 @@ export interface BrandFeatures {
   readonly stores: boolean;
 }
 
+/** The second app, the portal for small businesses at `/business/` (PLAN.md D35). */
+export interface BrandBusiness {
+  /** Its name: page title, installed app, and what the first app calls it. */
+  readonly name: string;
+  /** Name under the installed app's icon. */
+  readonly shortName: string;
+  /** Folder beside `public/` with its icons, `logo192.png`, `logo512.png` and `favicon.ico`; drawn from `<icon>.svg`. */
+  readonly icon: string;
+}
+
 export interface Brand {
   /** Product name: page title, installed app, app bar. */
   readonly name: string;
@@ -45,4 +55,6 @@ export interface Brand {
     readonly dark: BrandPalette | null;
   };
   readonly features: BrandFeatures;
+  /** Without it the build has no portal for businesses. Needs `features.inventory`: a business has its stock there. */
+  readonly business?: BrandBusiness;
 }

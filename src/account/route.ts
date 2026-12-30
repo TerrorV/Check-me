@@ -14,8 +14,9 @@ export function isDocumentsHash(hash: string): boolean {
   return hash.replace(/\/+$/, '') === documentsHash;
 }
 
-export function invitationLink(token: string, location: Pick<Location, 'origin' | 'pathname'> = window.location): string {
-  return `${location.origin}${location.pathname}#/join/${token}`;
+/** `path`: that of the app the one who is invited will use. Either app can use any invitation. */
+export function invitationLink(token: string, path: string = window.location.pathname): string {
+  return `${window.location.origin}${path}#/join/${token}`;
 }
 
 /**

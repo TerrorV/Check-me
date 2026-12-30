@@ -1,6 +1,6 @@
 import { ESLint } from 'eslint';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { brandManifest, brandNameFromEnv, brandNames, brandPlugin, brandProblems, loadBrand } from './brand.ts';
+import { brandManifest, brandNameFromEnv, brandNames, brandPlugin, brandProblems, businessPublicDir, loadBrand } from './brand.ts';
 
 describe('brand folders', () => {
   it.each(brandNames())('brand/%s is complete', (name) => {
@@ -46,6 +46,32 @@ describe('brand folders', () => {
     const purposes = (name: string) => brandManifest(loadBrand(name)).icons.map((icon) => icon.purpose);
     expect(purposes('domako')).toEqual(['any maskable', 'any maskable']);
     expect(purposes('default')).toEqual([undefined, undefined]);
+  });
+
+  it('takes name, short name and icon of the portal for businesses, which a brand need not have', () => {
+    const brand = loadBrand('default');
+    expect(brandProblems({ ...brand, business: undefined })).toEqual([]);
+    expect(brandProblems({ ...brand, business: { name: '', shortName: 'Biz', icon: '../public', colour: 'red' } })).toEqual([
+      'business has an unknown key colour',
+      'business.name must be a non-empty text',
+      'business.icon must be the name of a folder in the brand, other than public',
+    ]);
+    expect(brandProblems({ ...brand, business: { name: 'Biz', shortName: 'Biz', icon: 'public' } })).toHaveLength(1);
+    expect(brandProblems({ ...brand, features: { ...brand.features, inventory: false, recognition: false } })).toEqual(['business needs features.inventory']);
+  });
+
+  it('gives the portal a manifest, a title and icons of its own', () => {
+    const brand = loadBrand('default');
+    const [family, portal] = [brandManifest(brand), brandManifest(brand, 'business')];
+    expect(portal).toMatchObject({ name: brand.business?.name, short_name: brand.business?.shortName, start_url: '.', scope: '.' });
+    expect(portal).not.toHaveProperty('description');
+    expect(portal.name).not.toBe(family.name);
+    const plugin = brandPlugin('default', brand, 'business');
+    const hook = plugin.transformIndexHtml as unknown as { handler: (html: string) => string };
+    expect(hook.handler('%BRAND_NAME%')).toBe(portal.name);
+    const config = plugin.config as unknown as () => { readonly publicDir: string };
+    expect(config().publicDir).toBe(businessPublicDir('default', { name: '', shortName: '', icon: 'business' }));
+    expect(() => brandManifest(loadBrand('sample'), 'business')).toThrow('has no "business"');
   });
 
   it('escapes brand texts in index.html and refuses an unknown place', () => {

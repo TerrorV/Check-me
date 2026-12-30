@@ -1,11 +1,13 @@
 // Checks that a build carries one brand (CM-070): its name, description, language, colours and icons are
 // in the output, and no other brand's name or icons are. And it carries the brand's features only
 // (CM-071): the chunks, code and texts of a feature that is switched off are not in the output, in any language (CM-076).
+// The portal for businesses (CM-135) is in `business/`, for a brand that has one: with its own name and icons, and none of the
+// first app's code and texts for lists, stores and stock.
 // Usage: node scripts/check-brand.mjs <distDir> <brand>   Exits 1 with the reasons on failure.
 import { readdirSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { brandManifest, brandNames, brandPublicDir, escapeHtml, loadBrand } from '../brand/brand.ts';
+import { brandManifest, brandNames, brandPublicDir, businessFolder, businessPublicDir, escapeHtml, loadBrand } from '../brand/brand.ts';
 
 const [dist, name] = process.argv.slice(2);
 if (dist === undefined || name === undefined) {
@@ -16,31 +18,39 @@ if (dist === undefined || name === undefined) {
 const brand = loadBrand(name);
 const others = brandNames().filter((x) => x !== name);
 const problems = [];
-const files = readdirSync(dist, { recursive: true, withFileTypes: true })
+const inPortal = (file) => file.startsWith(join(dist, businessFolder) + sep);
+const allFiles = readdirSync(dist, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile())
   .map((entry) => join(entry.parentPath, entry.name));
-const textFiles = files
+/** Those of the first app; the portal's are looked at further down. */
+const files = allFiles.filter((file) => !inPortal(file));
+const allTextFiles = allFiles
   .filter((file) => /\.(html|js|css|webmanifest|txt)$/.test(file))
   .map((file) => ({ file, text: readFileSync(file, 'utf8') }));
+const textFiles = allTextFiles.filter(({ file }) => !inPortal(file));
 
-const html = readFileSync(join(dist, 'index.html'), 'utf8');
-for (const part of [
-  `<title>${escapeHtml(brand.name)}</title>`,
-  `<html lang="${escapeHtml(brand.language)}">`,
-  `<meta name="description" content="${escapeHtml(brand.description)}" />`,
-  `<meta name="theme-color" content="${brand.colors.statusBar}" />`,
-]) {
-  if (!html.includes(part)) {
-    problems.push(`index.html has no ${part}`);
+/** The page and the manifest of one of the two apps. Gives the page. */
+function checkPage(app, folder, title) {
+  const page = readFileSync(join(dist, folder, 'index.html'), 'utf8');
+  for (const part of [
+    `<title>${escapeHtml(title)}</title>`,
+    `<html lang="${escapeHtml(brand.language)}">`,
+    ...(app === 'family' ? [`<meta name="description" content="${escapeHtml(brand.description)}" />`] : []),
+    `<meta name="theme-color" content="${brand.colors.statusBar}" />`,
+  ]) {
+    if (!page.includes(part)) {
+      problems.push(`${join(folder, 'index.html')} has no ${part}`);
+    }
   }
-}
-
-const manifest = JSON.parse(readFileSync(join(dist, 'manifest.webmanifest'), 'utf8'));
-for (const [key, value] of Object.entries(brandManifest(brand))) {
-  if (JSON.stringify(manifest[key]) !== JSON.stringify(value)) {
-    problems.push(`manifest ${key} is ${JSON.stringify(manifest[key])}, not ${JSON.stringify(value)}`);
+  const manifest = JSON.parse(readFileSync(join(dist, folder, 'manifest.webmanifest'), 'utf8'));
+  for (const [key, value] of Object.entries(brandManifest(brand, app))) {
+    if (JSON.stringify(manifest[key]) !== JSON.stringify(value)) {
+      problems.push(`${join(folder, 'manifest')} ${key} is ${JSON.stringify(manifest[key])}, not ${JSON.stringify(value)}`);
+    }
   }
+  return page;
 }
+const html = checkPage('family', '', brand.name);
 
 // The app's own scripts: product name and theme colours.
 const scripts = textFiles.filter(({ file }) => file.endsWith('.js')).map(({ text }) => text);
@@ -68,15 +78,15 @@ const catalogueTexts = async (folder, language) => {
   return Object.values(texts).flatMap((message) => (typeof message === 'string' ? [message] : Object.values(message)));
 };
 const languages = readdirSync(join(catalogues, 'core')).map((file) => file.replace(/\.ts$/, ''));
+// Quotes may be escaped in the output, so texts with quotes are not looked for.
+const plain = (text) => !/['"`\\]/.test(text);
 for (const language of languages) {
   const chunk = textFiles.find(({ file }) => new RegExp(`/language-${language}-[^/]*\\.js$`).test(file))?.text;
   if (chunk === undefined) {
     problems.push(`there is no file language-${language}-*.js`);
     continue;
   }
-  const core = await catalogueTexts('core', language);
-  // Quotes may be escaped in the output, so texts with quotes are not looked for.
-  const plain = (text) => !/['"`\\]/.test(text);
+  const core = [...(await catalogueTexts('shared', language)), ...(await catalogueTexts('core', language))];
   for (const text of core.filter(plain)) {
     if (!chunk.includes(text)) {
       problems.push(`language-${language} has no "${text}"`);
@@ -87,9 +97,10 @@ for (const language of languages) {
   for (const feature of features.filter((x) => brand.features[x])) {
     (await catalogueTexts(feature, language)).forEach((text) => used.add(text));
   }
+  const household = await catalogueTexts('household', language);
   for (const feature of features) {
     // A single word can be part of another text, and so can "Try again"; two features can also have the same one.
-    const isUsed = (text) => [...used].some((other) => other.includes(text));
+    const isUsed = (text) => [...used, ...household].some((other) => other.includes(text));
     const wanted = (text) => plain(text) && text.includes(' ') && (brand.features[feature] || !isUsed(text));
     for (const text of (await catalogueTexts(feature, language)).filter(wanted)) {
       if (brand.features[feature] ? !chunk.includes(text) : scripts.some((script) => script.includes(text))) {
@@ -97,13 +108,16 @@ for (const language of languages) {
       }
     }
   }
-  // The texts of "Insights" load with that page of the inventory: nothing that a start loads has them (CM-127).
+  // Some texts load with their page, and nothing that a start loads has them: those of "Insights" with that page of the
+  // inventory (CM-127), those of the household with its page (CM-135).
   const atStart = textFiles.filter(({ file }) => html.includes(basename(file)) || /\/language-[^/]*\.js$/.test(file)).map(({ text }) => text);
-  for (const text of (await catalogueTexts('insights', language)).filter((x) => plain(x) && x.includes(' ') && ![...used].some((other) => other.includes(x)))) {
-    if (scripts.some((script) => script.includes(text)) !== brand.features.inventory) {
-      problems.push(`inventory is ${brand.features.inventory ? 'on, but there is no' : 'off, but there is a'} text "${text}" (${language})`);
-    } else if (atStart.some((script) => script.includes(text))) {
-      problems.push(`the start loads the text "${text}" of "Insights" (${language})`);
+  for (const [folder, isWanted] of [['insights', brand.features.inventory], ['household', true]]) {
+    for (const text of (await catalogueTexts(folder, language)).filter((x) => plain(x) && x.includes(' ') && ![...used].some((other) => other.includes(x)))) {
+      if (scripts.some((script) => script.includes(text)) !== isWanted) {
+        problems.push(`there is ${isWanted ? 'no' : 'a'} text "${text}" of ${folder} (${language})`);
+      } else if (atStart.some((script) => script.includes(text))) {
+        problems.push(`the start loads the text "${text}" of ${folder} (${language})`);
+      }
     }
   }
 }
@@ -122,6 +136,58 @@ for (const [feature, { chunks, texts }] of Object.entries(featureParts)) {
   }
 }
 
+// What only the first app may have: its calls, its pages and what it keeps for lists, stores and scanning.
+const familyOnly = ['/api/v2/', 'feedsInventory', 'X-Api-Key', '#/stores', 'checkme.lastListId', 'checkme.knownBarcodes', 'qr_code'];
+const portalFiles = allTextFiles.filter(({ file }) => inPortal(file));
+if (brand.business === undefined) {
+  if (portalFiles.length > 0) {
+    problems.push('the brand has no "business", but there is a portal');
+  }
+} else {
+  checkPage('business', businessFolder, brand.business.name);
+  const portalScripts = portalFiles.filter(({ file }) => file.endsWith('.js'));
+  if (!portalScripts.some(({ text }) => text.includes(brand.business.name))) {
+    problems.push(`no script of the portal contains ${brand.business.name}`);
+  }
+  for (const word of familyOnly) {
+    if (portalScripts.some(({ text }) => text.includes(word))) {
+      problems.push(`the portal contains ${word}`);
+    } else if (brand.features.stores && brand.features.scan && !scripts.some((text) => text.includes(word))) {
+      problems.push(`${word} is not in the first app either: this list is out of date`);
+    }
+  }
+  for (const language of languages) {
+    const chunk = portalScripts.find(({ file }) => new RegExp(`/language-${language}-[^/]*\\.js$`).test(file))?.text ?? '';
+    const own = await catalogueTexts('business', language);
+    const theirs = [...own, ...(await catalogueTexts('shared', language)), ...(await catalogueTexts('household', language))];
+    for (const text of [...own, ...(await catalogueTexts('shared', language))].filter(plain)) {
+      if (!chunk.includes(text)) {
+        problems.push(`the portal's language-${language} has no "${text}"`);
+      }
+    }
+    for (const text of own.filter((x) => plain(x) && x.includes(' ') && x.length > 20)) {
+      if (scripts.some((script) => script.includes(text))) {
+        problems.push(`the first app has the portal's text "${text}" (${language})`);
+      }
+    }
+    const others = (await Promise.all(['core', ...Object.keys(featureParts), 'insights'].map((folder) => catalogueTexts(folder, language)))).flat();
+    for (const text of others.filter((x) => plain(x) && x.includes(' ') && !theirs.some((other) => other.includes(x)))) {
+      if (portalScripts.some((script) => script.text.includes(text))) {
+        problems.push(`the portal has the first app's text "${text}" (${language})`);
+      }
+    }
+  }
+  for (const file of readdirSync(businessPublicDir(name, brand.business))) {
+    const icon = readFileSync(join(businessPublicDir(name, brand.business), file));
+    if (!readFileSync(join(dist, businessFolder, file)).equals(icon)) {
+      problems.push(`${businessFolder}/${file} is not the one in brand/${name}/${brand.business.icon}`);
+    }
+    if (icon.equals(readFileSync(join(brandPublicDir(name), file)))) {
+      problems.push(`${businessFolder}/${file} is the icon of the first app`);
+    }
+  }
+}
+
 for (const file of readdirSync(brandPublicDir(name))) {
   const built = readFileSync(join(dist, file));
   if (!built.equals(readFileSync(join(brandPublicDir(name), file)))) {
@@ -135,9 +201,9 @@ for (const file of readdirSync(brandPublicDir(name))) {
 }
 
 for (const other of others) {
-  const { name: otherName, shortName } = loadBrand(other);
-  for (const word of new Set([otherName, shortName])) {
-    for (const { file, text } of textFiles) {
+  const { name: otherName, shortName, business } = loadBrand(other);
+  for (const word of new Set([otherName, shortName, ...(business === undefined ? [] : [business.name, business.shortName])])) {
+    for (const { file, text } of allTextFiles) {
       if (text.includes(word)) {
         problems.push(`${file} contains "${word}", the name of brand ${other}`);
       }

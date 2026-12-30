@@ -5,8 +5,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { AccountApp } from '../account/AccountApp';
 import { AccountSession } from '../account/AccountSession';
-import { createAccountsApi } from '../account/api';
+import { createAccountsApi, createPeopleApi } from '../account/api';
 import { openDeviceData, type DeviceData } from '../account/deviceData';
+import { portalPath } from '../apps';
+import { BusinessApp } from '../business/BusinessApp';
+import { BusinessSession } from '../business/BusinessSession';
 import { FakeGateway } from './fakeAccounts';
 
 export let gateway: FakeGateway;
@@ -40,6 +43,28 @@ export function openPage(hash: string | null = null, options: { readonly answerW
     close: () => {
       view.unmount();
       account.stop();
+    },
+  };
+  pages.push(page);
+  return page;
+}
+
+/** Opens the portal for businesses (src/business/) in this browser, in the same way. */
+export function openPortal(hash: string | null = null) {
+  if (hash !== null) {
+    window.history.replaceState(null, '', `${portalPath}${hash}`);
+  }
+  const goTo = vi.fn();
+  const session = new BusinessSession({ api: createPeopleApi(gateway.checkme.baseUrl, gateway.fetch), goTo });
+  const started = session.start();
+  const view = render(<BusinessApp session={session} />);
+  const page = {
+    session,
+    goTo,
+    started,
+    close: () => {
+      view.unmount();
+      session.stop();
     },
   };
   pages.push(page);
