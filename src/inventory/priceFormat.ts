@@ -57,3 +57,8 @@ export function describePriceChange({ name, currency, unit, now, before }: Price
 export function percentText(percent: number, { language }: Texts): string {
   return new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(percent / 100);
 }
+
+/** "58.7%", of a share from 0 to 1. */
+export function shareText(share: number, { language }: Texts): string {
+  return new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1 }).format(share);
+}

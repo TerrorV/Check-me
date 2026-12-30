@@ -17,7 +17,7 @@ export interface ChartRow {
   readonly key: string;
   /** Null when there is only one, which the heading names. */
   readonly label: string | null;
-  /** On top of each other; the second one is what failed. */
+  /** On top of each other; the second one is what failed, or what it cost. */
   readonly bars: readonly Amounts[];
   /** The amounts of one period, for the eye. */
   readonly text: (index: number) => string;
@@ -61,7 +61,7 @@ export function ChartKey({ kind }: { readonly kind: 'first' | 'second' }) {
   );
 }
 
-/** What failed is striped as well: nobody has to tell two colours apart. */
+/** The second one is striped as well: nobody has to tell two colours apart. */
 function Stripes({ id }: { readonly id: string }) {
   return (
     <defs>

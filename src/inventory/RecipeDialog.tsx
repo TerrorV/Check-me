@@ -218,6 +218,8 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
       servings: Number(ready.servings),
       lines: usedLines(ready).map(lineOf),
       product: ready.product.item === null || ready.mode === null ? null : { ...lineOf(ready.product), mode: ready.mode },
+      // Entered where the costs are; without it here the recipe would lose it.
+      ...(recipe?.otherCost !== undefined && { otherCost: recipe.otherCost }),
     };
     const result = await (replaces === null ? api.createRecipe(request) : api.replaceRecipe(replaces, request));
     if (result.ok) {

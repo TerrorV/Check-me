@@ -54,7 +54,7 @@ describe('what was paid', () => {
   });
 
   it('is nothing for an empty answer', () => {
-    expect(readSpending({})).toEqual({ starts: [], currencies: [], dearer: [], cheaper: [] });
+    expect(readSpending({})).toEqual({ starts: [], currencies: [], dearer: [], cheaper: [], products: [] });
   });
 });
 

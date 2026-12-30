@@ -9,11 +9,16 @@ import { useTexts } from '../i18n/context';
 import { BatchDialog } from './BatchDialog';
 import type { InventoryApi, StockItem } from './client';
 import type { Problem } from './failures';
+import { lazyPart } from './lazyPart';
+import { OptionalPart } from './OptionalPart';
 import { ProblemAlert } from './ProblemAlert';
 import { describeRecord, describeStock, describeUndoFailure, describeWhat, type StockRecord } from './recordFormat';
 import { inventoryHash } from './route';
 import { SaleDialog } from './SaleDialog';
 import { undoRecord } from './undoRecord';
+
+// Not part of the start: it brings the texts of "Insights".
+const BatchCost = lazyPart(() => import('./BatchCost').then((module) => module.BatchCost));
 
 interface SellAndMakeProps {
   readonly api: InventoryApi;
@@ -101,6 +106,11 @@ export function SellAndMake({ api, items, item, onChanged }: SellAndMakeProps) {
           {last.isUndone
             ? t(undoneKey[last.record.kind], { items: describeWhat(last.record, items, texts) })
             : [describeRecord(last.record, items, texts), ...describeStock(last.record, items, texts)].join(' ')}
+          {!last.isUndone && last.record.kind === 'batch' && last.record.batch.cost !== undefined && (
+            <OptionalPart>
+              <BatchCost batch={last.record.batch} />
+            </OptionalPart>
+          )}
         </Alert>
       )}
       {problem !== null && <ProblemAlert problem={problem} />}

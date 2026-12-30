@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -17,6 +17,7 @@ import type { Unit } from '../store/types';
 import type { InventoryApi, InventoryFailure, StockItem, StockMovement } from './client';
 import { describeFailure } from './failures';
 import { itemInsightsHash } from './insightsRoute';
+import { lazyPart } from './lazyPart';
 import { MadeOfCard } from './MadeOfCard';
 import { MovementForm } from './MovementForm';
 import { ProblemAlert } from './ProblemAlert';
@@ -26,12 +27,7 @@ import { SellAndMake } from './SellAndMake';
 import { formatChange, formatQuantity, formatWhen, movementMaker, movementNote, type LoadPeople, type People } from './stockFormat';
 
 // Not part of the start: it brings the texts and the calls of "Insights". Without a connection there is none.
-const PricesCard = lazy(() =>
-  import('./PricesCard').then(
-    (module) => ({ default: module.PricesCard }),
-    (): { readonly default: typeof import('./PricesCard').PricesCard } => ({ default: () => null }),
-  ),
-);
+const PricesCard = lazyPart(() => import('./PricesCard').then((module) => module.PricesCard));
 
 type History =
   | { readonly kind: 'loading' }
@@ -56,7 +52,7 @@ interface StockItemViewProps {
   readonly onGone: () => void;
 }
 
-/** One item: amount, locations, "Sold" and "Made a batch", a form to record a movement, what it is made of, its last prices, its reorder settings and its history, newest first, with the way to its stock over time. */
+/** One item: amount, locations, "Sold" and "Made a batch", a form to record a movement, what it is made of and costs, its last prices, its reorder settings and its history, newest first, with the way to its stock over time. */
 export function StockItemView({ item, items, api, loadPeople, onBack, onChange, onItems, onStockChange, onGone }: StockItemViewProps) {
   const texts = useTexts();
   const { t } = texts;
@@ -166,6 +162,8 @@ export function StockItemView({ item, items, api, loadPeople, onBack, onChange, 
               }
               onStockChange();
             }}
+            onItem={onChange}
+            onNotice={setNotice}
           />
         </CardContent>
       </Card>

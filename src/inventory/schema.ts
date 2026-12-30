@@ -11,8 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetBatches"];
         put?: never;
+        /** @description Open to staff (X-Member-Role: staff). */
         post: operations["CreateBatch"];
         delete?: never;
         options?: never;
@@ -27,6 +29,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetBatch"];
         put?: never;
         post?: never;
@@ -45,7 +48,93 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Open to staff (X-Member-Role: staff), with limits: 403 (owner_or_member_only). */
         post: operations["UndoBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/business/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        get: operations["GetBusinessToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/business/files/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        get: operations["GetStockFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/business/files/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        get: operations["GetSalesFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/business/files/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        get: operations["GetBatchesFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/business/files/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        get: operations["GetReceiptsFile"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -59,6 +148,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetCapabilities"];
         put?: never;
         post?: never;
@@ -75,8 +165,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetConsumptionProposals"];
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["CreateConsumptionProposal"];
         delete?: never;
         options?: never;
@@ -91,6 +183,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetConsumptionProposal"];
         put?: never;
         post?: never;
@@ -108,6 +201,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["ReplaceConsumptionProposalLines"];
         post?: never;
         delete?: never;
@@ -125,6 +219,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["ConfirmConsumptionProposal"];
         delete?: never;
         options?: never;
@@ -141,6 +236,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["RejectConsumptionProposal"];
         delete?: never;
         options?: never;
@@ -155,6 +251,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetExpiring"];
         put?: never;
         post?: never;
@@ -171,6 +268,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetForecast"];
         put?: never;
         post?: never;
@@ -188,6 +286,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["SnoozeForecast"];
         post?: never;
         delete?: never;
@@ -204,6 +303,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["SwitchOffForecast"];
         post?: never;
         delete?: never;
@@ -221,6 +321,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["AnswerForecastQuestion"];
         delete?: never;
         options?: never;
@@ -235,6 +336,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetHealth"];
         put?: never;
         post?: never;
@@ -251,6 +353,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetBasket"];
         put?: never;
         post?: never;
@@ -267,6 +370,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetTrends"];
         put?: never;
         post?: never;
@@ -283,6 +387,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetSpending"];
         put?: never;
         post?: never;
@@ -300,6 +405,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["SetFoodGroups"];
         post?: never;
         delete?: never;
@@ -315,7 +421,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetInsightsSettings"];
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["UpdateInsightsSettings"];
         post?: never;
         delete?: never;
@@ -331,6 +439,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetIntakeEntries"];
         put?: never;
         post?: never;
@@ -349,6 +458,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Open to staff (X-Member-Role: staff), with limits: 403 (owner_or_member_only). */
         post: operations["AssignIntakeEntry"];
         delete?: never;
         options?: never;
@@ -365,6 +475,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["DismissIntakeEntry"];
         delete?: never;
         options?: never;
@@ -379,8 +490,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetAllItemTypes"];
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["CreateItemType"];
         delete?: never;
         options?: never;
@@ -395,10 +508,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetItemTypeById"];
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["UpdateItemType"];
         post?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         delete: operations["DeleteItemType"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Items/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
+        post: operations["ImportItems"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -411,8 +544,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["FindItems"];
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["CreateItem"];
         delete?: never;
         options?: never;
@@ -427,9 +562,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetItemById"];
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["UpdateItem"];
         post?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         delete: operations["DeleteItem"];
         options?: never;
         head?: never;
@@ -443,6 +581,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetItemByBarcode"];
         put?: never;
         post?: never;
@@ -460,8 +599,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["SetItemBarcode"];
         post?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         delete: operations["DeleteItemBarcode"];
         options?: never;
         head?: never;
@@ -481,7 +622,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @deprecated */
+        /**
+         * @deprecated
+         * @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff.
+         */
         patch: operations["AdjustItemAmount"];
         trace?: never;
     };
@@ -492,8 +636,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetItemMovements"];
         put?: never;
+        /** @description Open to staff (X-Member-Role: staff). */
         post: operations["RecordItemMovement"];
         delete?: never;
         options?: never;
@@ -510,6 +656,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Open to staff (X-Member-Role: staff). */
         post: operations["DiscardItem"];
         delete?: never;
         options?: never;
@@ -524,6 +671,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetItemHistory"];
         put?: never;
         post?: never;
@@ -540,6 +688,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetItemPrices"];
         put?: never;
         post?: never;
@@ -557,6 +706,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["SetItemPrice"];
         post?: never;
         delete?: never;
@@ -573,6 +723,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["ReplaceItemLocations"];
         post?: never;
         delete?: never;
@@ -588,8 +739,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetLocations"];
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["CreateLocation"];
         delete?: never;
         options?: never;
@@ -604,6 +757,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetLocationById"];
         put?: never;
         post?: never;
@@ -623,6 +777,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         delete: operations["DeleteParty"];
         options?: never;
         head?: never;
@@ -637,6 +792,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["SetPartyIntakeLists"];
         post?: never;
         delete?: never;
@@ -652,6 +808,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetProduct"];
         put?: never;
         post?: never;
@@ -668,8 +825,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetReceipts"];
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["CreateReceipt"];
         delete?: never;
         options?: never;
@@ -684,12 +843,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetReceipt"];
         put?: never;
         post?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         delete: operations["DeleteReceipt"];
         options?: never;
         head?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         patch: operations["UpdateReceipt"];
         trace?: never;
     };
@@ -700,8 +862,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetRecipes"];
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["CreateRecipe"];
         delete?: never;
         options?: never;
@@ -716,9 +880,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetRecipe"];
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["ReplaceRecipe"];
         post?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         delete: operations["DeleteRecipe"];
         options?: never;
         head?: never;
@@ -732,6 +899,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetRecipeCost"];
         put?: never;
         post?: never;
@@ -750,6 +918,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["ProposeRecipe"];
         delete?: never;
         options?: never;
@@ -766,6 +935,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["Recognize"];
         delete?: never;
         options?: never;
@@ -781,6 +951,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         put: operations["RememberMatchAnswers"];
         post?: never;
         delete?: never;
@@ -796,7 +967,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_only) with X-Member-Role: staff. */
         get: operations["GetRecognitionSettings"];
+        /** @description Not for staff: 403 (owner_only) with X-Member-Role: staff. */
         put: operations["UpdateRecognitionSettings"];
         post?: never;
         delete?: never;
@@ -813,8 +986,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Not for staff: 403 (owner_only) with X-Member-Role: staff. */
         put: operations["SetRecognitionEngineKey"];
         post?: never;
+        /** @description Not for staff: 403 (owner_only) with X-Member-Role: staff. */
         delete: operations["RemoveRecognitionEngineKey"];
         options?: never;
         head?: never;
@@ -830,6 +1005,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Not for staff: 403 (owner_only) with X-Member-Role: staff. */
         post: operations["TestRecognitionEngine"];
         delete?: never;
         options?: never;
@@ -844,6 +1020,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_only) with X-Member-Role: staff. */
         get: operations["GetRecognitionUsage"];
         put?: never;
         post?: never;
@@ -860,6 +1037,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetReorderSuggestions"];
         put?: never;
         post?: never;
@@ -876,6 +1054,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         get: operations["GetReorderSuggestion"];
         put?: never;
         post?: never;
@@ -894,6 +1073,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["AcceptReorderSuggestion"];
         delete?: never;
         options?: never;
@@ -910,6 +1090,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Not for staff: 403 (owner_or_member_only) with X-Member-Role: staff. */
         post: operations["DismissReorderSuggestion"];
         delete?: never;
         options?: never;
@@ -924,8 +1105,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetSales"];
         put?: never;
+        /** @description Open to staff (X-Member-Role: staff). */
         post: operations["CreateSale"];
         delete?: never;
         options?: never;
@@ -940,6 +1123,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to staff (X-Member-Role: staff). */
         get: operations["GetSale"];
         put?: never;
         post?: never;
@@ -958,6 +1142,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Open to staff (X-Member-Role: staff), with limits: 403 (owner_or_member_only). */
         post: operations["UndoSale"];
         delete?: never;
         options?: never;
@@ -1011,6 +1196,7 @@ export interface components {
             groups?: components["schemas"]["BasketGroup"][] | null;
             unsorted?: string[] | null;
         };
+        /** @description Left out of every answer to staff: cost. */
         Batch: {
             /** Format: int64 */
             id?: number;
@@ -1060,6 +1246,7 @@ export interface components {
             priceUnit?: string | null;
             complete?: boolean;
         };
+        /** @description Left out of every answer to staff: cost, costComplete. */
         BatchLine: {
             /** Format: int64 */
             id?: number;
@@ -1071,6 +1258,20 @@ export interface components {
             /** Format: decimal */
             cost?: number | null;
             costComplete?: boolean;
+        };
+        /** @description Left out of every answer to staff: turnover, turnoverComplete, currency. */
+        BusinessDay: {
+            /** Format: date */
+            day?: string;
+            sold?: components["schemas"]["SoldToday"][] | null;
+            /** Format: decimal */
+            turnover?: number;
+            turnoverComplete?: boolean;
+            currency?: string | null;
+            made?: components["schemas"]["MadeToday"][] | null;
+            products?: components["schemas"]["ProductNow"][] | null;
+            lowMaterials?: components["schemas"]["LowMaterial"][] | null;
+            useSoon?: components["schemas"]["ExpiringStock"][] | null;
         };
         /** @enum {string} */
         CandidateAnswer: "yes" | "no" | "unsure";
@@ -1175,6 +1376,8 @@ export interface components {
             note?: string | null;
             recordShort?: boolean | null;
         };
+        /** @enum {string} */
+        CsvSeparator: "comma" | "semicolon" | "tab";
         CurrencySpending: {
             currency?: string | null;
             total?: number[] | null;
@@ -1268,6 +1471,7 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** @description Left out of every answer to staff: listId. */
         IntakeEntry: {
             /** Format: int64 */
             id?: number;
@@ -1294,6 +1498,7 @@ export interface components {
         };
         /** @enum {string} */
         IntakeStatus: "pending" | "assigned" | "dismissed";
+        /** @description Left out of every answer to staff: sellingPrice, priceUnit. */
         Item: {
             name?: string | null;
             description?: string | null;
@@ -1357,6 +1562,84 @@ export interface components {
             periods?: components["schemas"]["StockPeriod"][] | null;
             /** Format: decimal */
             averageUsePerWeek?: number | null;
+        };
+        ItemImportError: {
+            field?: components["schemas"]["ItemImportField"];
+            reason?: components["schemas"]["ItemImportReason"];
+            message?: string | null;
+        };
+        /** @enum {string} */
+        ItemImportField: "name" | "amount" | "unit" | "place" | "threshold" | "price";
+        ItemImportProblem: {
+            type?: string | null;
+            title?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            detail?: string | null;
+            instance?: string | null;
+            code?: string | null;
+            result?: components["schemas"]["ItemImportResult"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @enum {string} */
+        ItemImportReason: "missing" | "tooLong" | "repeated" | "ambiguous" | "unknownUnit" | "unitNotAllowed" | "invalidNumber";
+        ItemImportRequest: {
+            rows: components["schemas"]["ItemImportRow"][];
+            apply?: boolean;
+            allowLowerAmounts?: boolean;
+        };
+        ItemImportResult: {
+            applied?: boolean;
+            /** Format: int32 */
+            new?: number;
+            /** Format: int32 */
+            changed?: number;
+            /** Format: int32 */
+            unchanged?: number;
+            /** Format: int32 */
+            wrong?: number;
+            /** Format: int32 */
+            lowerAmounts?: number;
+            rows?: components["schemas"]["ItemImportRowResult"][] | null;
+        };
+        ItemImportRow: {
+            name?: string | null;
+            /** Format: decimal */
+            amount?: number | null;
+            unit?: string | null;
+            place?: string | null;
+            /** Format: decimal */
+            threshold?: number | null;
+            /** Format: decimal */
+            price?: number | null;
+        };
+        ItemImportRowResult: {
+            /** Format: int32 */
+            row?: number;
+            name?: string | null;
+            status?: components["schemas"]["ItemImportStatus"];
+            /** Format: int64 */
+            itemId?: number | null;
+            changes?: components["schemas"]["ItemImportField"][] | null;
+            before?: components["schemas"]["ItemImportValues"];
+            after?: components["schemas"]["ItemImportValues"];
+            lowersAmount?: boolean;
+            makesPlace?: boolean;
+            errors?: components["schemas"]["ItemImportError"][] | null;
+        };
+        /** @enum {string} */
+        ItemImportStatus: "new" | "changed" | "unchanged" | "wrong";
+        ItemImportValues: {
+            /** Format: decimal */
+            amount?: number;
+            unit?: string | null;
+            place?: string | null;
+            /** Format: decimal */
+            threshold?: number | null;
+            /** Format: decimal */
+            price?: number | null;
+            priceUnit?: string | null;
         };
         ItemPortion: {
             /** Format: date */
@@ -1439,6 +1722,42 @@ export interface components {
             id?: number;
             name?: string | null;
             description?: string | null;
+        };
+        LowMaterial: {
+            /** Format: int64 */
+            itemId?: number;
+            name?: string | null;
+            /** Format: decimal */
+            amount?: number;
+            unit?: string | null;
+            /** Format: decimal */
+            threshold?: number | null;
+            atThreshold?: boolean;
+            /** Format: date */
+            runsOutOn?: string | null;
+            /** Format: date */
+            earliest?: string | null;
+            /** Format: date */
+            latest?: string | null;
+        };
+        MadeToday: {
+            /** Format: int64 */
+            batchId?: number;
+            /** Format: int64 */
+            recipeId?: number;
+            recipeName?: string | null;
+            /** Format: int64 */
+            itemId?: number;
+            itemName?: string | null;
+            /** Format: decimal */
+            good?: number;
+            /** Format: decimal */
+            failed?: number;
+            unit?: string | null;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            memberId?: string | null;
         };
         MatchAnswerEntry: {
             candidate: string;
@@ -1550,6 +1869,22 @@ export interface components {
             code?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        ProductNow: {
+            /** Format: int64 */
+            itemId?: number;
+            name?: string | null;
+            /** Format: decimal */
+            amount?: number;
+            unit?: string | null;
+            madeBy?: components["schemas"]["ItemRecipe"];
+            /** Format: decimal */
+            canMake?: number | null;
+            /** Format: decimal */
+            threshold?: number | null;
+            atThreshold?: boolean;
+            /** Format: date */
+            runsOutOn?: string | null;
         };
         ProductResult: {
             /** Format: int64 */
@@ -1688,6 +2023,7 @@ export interface components {
             /** Format: uuid */
             memberId?: string | null;
         };
+        /** @description Left out of every answer to staff: otherCost. */
         Recipe: {
             /** Format: int64 */
             id?: number;
@@ -2064,6 +2400,7 @@ export interface components {
             /** Format: decimal */
             total?: number;
         };
+        /** @description Left out of every answer to staff: price, cost. */
         SaleItem: {
             /** Format: int64 */
             id?: number;
@@ -2119,6 +2456,19 @@ export interface components {
             shop?: string | null;
             total?: number[] | null;
             receipts?: number[] | null;
+        };
+        /** @description Left out of every answer to staff: turnover, quantityWithoutPrice. */
+        SoldToday: {
+            /** Format: int64 */
+            itemId?: number;
+            name?: string | null;
+            /** Format: decimal */
+            quantity?: number;
+            unit?: string | null;
+            /** Format: decimal */
+            turnover?: number | null;
+            /** Format: decimal */
+            quantityWithoutPrice?: number;
         };
         Spending: {
             by?: components["schemas"]["PeriodLength"];
@@ -2379,6 +2729,17 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -2414,6 +2775,222 @@ export interface operations {
             };
         };
     };
+    GetBusinessToday: {
+        parameters: {
+            query?: {
+                timeZone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["BusinessDay"];
+                    "application/json": components["schemas"]["BusinessDay"];
+                    "text/json": components["schemas"]["BusinessDay"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetStockFile: {
+        parameters: {
+            query?: {
+                separator?: components["schemas"]["CsvSeparator"];
+                decimalComma?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSalesFile: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                timeZone?: string;
+                separator?: components["schemas"]["CsvSeparator"];
+                decimalComma?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetBatchesFile: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                timeZone?: string;
+                separator?: components["schemas"]["CsvSeparator"];
+                decimalComma?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetReceiptsFile: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                separator?: components["schemas"]["CsvSeparator"];
+                decimalComma?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetCapabilities: {
         parameters: {
             query?: never;
@@ -2432,6 +3009,15 @@ export interface operations {
                     "text/plain": components["schemas"]["Capabilities"];
                     "application/json": components["schemas"]["Capabilities"];
                     "text/json": components["schemas"]["Capabilities"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -2467,6 +3053,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -2508,6 +3103,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Unprocessable Content */
             422: {
                 headers: {
@@ -2541,6 +3145,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ConsumptionProposal"];
                     "application/json": components["schemas"]["ConsumptionProposal"];
                     "text/json": components["schemas"]["ConsumptionProposal"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -2593,6 +3206,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -2663,6 +3285,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -2718,6 +3349,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ConsumptionProposal"];
                     "application/json": components["schemas"]["ConsumptionProposal"];
                     "text/json": components["schemas"]["ConsumptionProposal"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -2778,6 +3418,15 @@ export interface operations {
                     "text/json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetForecast: {
@@ -2811,6 +3460,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ValidationProblemDetails"];
                     "application/json": components["schemas"]["ValidationProblemDetails"];
                     "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -2850,6 +3508,15 @@ export interface operations {
                     "text/json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -2880,6 +3547,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -2925,6 +3601,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ValidationProblemDetails"];
                     "application/json": components["schemas"]["ValidationProblemDetails"];
                     "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -2996,6 +3681,15 @@ export interface operations {
                     "text/json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetTrends: {
@@ -3032,6 +3726,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ValidationProblemDetails"];
                     "application/json": components["schemas"]["ValidationProblemDetails"];
                     "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -3072,6 +3775,15 @@ export interface operations {
                     "text/json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     SetFoodGroups: {
@@ -3107,6 +3819,15 @@ export interface operations {
                     "text/json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetInsightsSettings: {
@@ -3127,6 +3848,15 @@ export interface operations {
                     "text/plain": components["schemas"]["InsightsSettings"];
                     "application/json": components["schemas"]["InsightsSettings"];
                     "text/json": components["schemas"]["InsightsSettings"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -3162,6 +3892,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ValidationProblemDetails"];
                     "application/json": components["schemas"]["ValidationProblemDetails"];
                     "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -3240,6 +3979,17 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -3295,6 +4045,15 @@ export interface operations {
                     "text/plain": components["schemas"]["IntakeEntry"];
                     "application/json": components["schemas"]["IntakeEntry"];
                     "text/json": components["schemas"]["IntakeEntry"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -3378,6 +4137,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Conflict */
@@ -3467,6 +4235,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -3509,6 +4286,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -3529,6 +4315,78 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ImportItems: {
+        parameters: {
+            query?: {
+                timeZone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ItemImportRequest"];
+                "text/json": components["schemas"]["ItemImportRequest"];
+                "application/*+json": components["schemas"]["ItemImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ItemImportResult"];
+                    "application/json": components["schemas"]["ItemImportResult"];
+                    "text/json": components["schemas"]["ItemImportResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ValidationProblemDetails"];
+                    "application/json": components["schemas"]["ValidationProblemDetails"];
+                    "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ItemImportProblem"];
+                    "application/json": components["schemas"]["ItemImportProblem"];
+                    "text/json": components["schemas"]["ItemImportProblem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ItemImportProblem"];
+                    "application/json": components["schemas"]["ItemImportProblem"];
+                    "text/json": components["schemas"]["ItemImportProblem"];
                 };
             };
         };
@@ -3607,6 +4465,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetItemById: {
@@ -3683,6 +4550,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -3713,6 +4589,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -3813,6 +4698,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -3878,6 +4772,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -3932,6 +4835,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -3976,6 +4888,15 @@ export interface operations {
                     "text/plain": components["schemas"]["StockMovement"][];
                     "application/json": components["schemas"]["StockMovement"][];
                     "text/json": components["schemas"]["StockMovement"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -4179,6 +5100,15 @@ export interface operations {
                     "text/json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -4212,6 +5142,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ItemPrices"];
                     "application/json": components["schemas"]["ItemPrices"];
                     "text/json": components["schemas"]["ItemPrices"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -4264,6 +5203,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -4327,6 +5275,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -4401,6 +5358,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetLocationById: {
@@ -4467,6 +5433,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -4513,6 +5488,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -4570,6 +5554,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -4632,6 +5625,15 @@ export interface operations {
                     "text/json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     CreateReceipt: {
@@ -4673,6 +5675,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -4708,6 +5719,15 @@ export interface operations {
                     "text/json": components["schemas"]["Receipt"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -4738,6 +5758,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -4789,6 +5818,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -4861,6 +5899,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Conflict */
@@ -4961,6 +6008,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -5014,6 +6070,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -5047,6 +6112,15 @@ export interface operations {
                     "text/plain": components["schemas"]["RecipeCost"];
                     "application/json": components["schemas"]["RecipeCost"];
                     "text/json": components["schemas"]["RecipeCost"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -5110,6 +6184,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ProblemDetails"];
                     "application/json": components["schemas"]["ProblemDetails"];
                     "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -5187,6 +6270,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ValidationProblemDetails"];
                     "application/json": components["schemas"]["ValidationProblemDetails"];
                     "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Content Too Large */
@@ -5288,6 +6380,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ValidationProblemDetails"];
                     "application/json": components["schemas"]["ValidationProblemDetails"];
                     "text/json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -5902,6 +7003,15 @@ export interface operations {
                     "text/json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetReorderSuggestion: {
@@ -5924,6 +7034,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ReorderSuggestion"];
                     "application/json": components["schemas"]["ReorderSuggestion"];
                     "text/json": components["schemas"]["ReorderSuggestion"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -5959,6 +7078,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ReorderSuggestion"];
                     "application/json": components["schemas"]["ReorderSuggestion"];
                     "text/json": components["schemas"]["ReorderSuggestion"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -6005,6 +7133,15 @@ export interface operations {
                     "text/plain": components["schemas"]["ReorderSuggestion"];
                     "application/json": components["schemas"]["ReorderSuggestion"];
                     "text/json": components["schemas"]["ReorderSuggestion"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -6175,6 +7312,17 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "text/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

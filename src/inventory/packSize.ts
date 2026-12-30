@@ -3,8 +3,8 @@
 import type { Texts } from '../i18n/messages';
 import { parseAmount } from '../screens/amount';
 import type { Unit } from '../store/types';
-import type { StockItem, UnitConversion } from './client';
-import { sameKind } from './insightsClient';
+import type { InventoryFailure, StockItem, UnitConversion } from './client';
+import { sameKind, type InsightsApi, type ItemPrice } from './insightsClient';
 
 /** What is asked about: how much of the item one of these is. */
 export type PackUnit = 'pcs' | 'kg' | 'l';
@@ -40,6 +40,15 @@ export function askedOf(bought: Bought, item: StockItem): PackUnit | null {
     return null;
   }
   return unit === 'pcs' ? unit : sameKind(unit).includes('kg') ? 'kg' : 'l';
+}
+
+/** Says on its receipt how much was bought, where the receipt does not; null when that went well or nothing had to be said. */
+export async function noteAmount(api: InsightsApi, { line, quantity, unit }: ItemPrice): Promise<InventoryFailure | null> {
+  if (line === null || (quantity !== null && unit !== null)) {
+    return null;
+  }
+  const result = await api.changeReceipt(line.receiptId, { lines: [{ id: line.lineId, ...countedAs({ quantity, unit }) }] });
+  return result.ok ? null : result;
 }
 
 /** The units of an answer. */

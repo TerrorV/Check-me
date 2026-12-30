@@ -55,7 +55,7 @@ for (const value of [brand.name, ...palettes.flatMap((palette) => [main(palette.
 // What each feature puts into a build: its lazy chunks, and texts only its code has. They must be there with the
 // switch on (else this list is out of date) and absent with it off.
 const featureParts = {
-  inventory: { chunks: [/InventorySection-.*\.js$/, /InsightsScreen-.*\.js$/, /PricesCard-.*\.js$/], texts: ['X-Api-Key', 'checkme.inventory.settings', '#/inventory'] },
+  inventory: { chunks: [/InventorySection-.*\.js$/, /InsightsScreen-.*\.js$/, /PricesCard-.*\.js$/, /CostOfMaking-.*\.js$/, /BatchCost-.*\.js$/], texts: ['X-Api-Key', 'checkme.inventory.settings', '#/inventory'] },
   scan: { chunks: [/fallbackDetector-.*\.js$/, /zxing_reader-.*\.wasm$/], texts: ['checkme.knownBarcodes', 'qr_code'] },
   recognition: { chunks: [/PhotoTask-.*\.js$/, /RecognitionSettingsScreen-.*\.js$/], texts: ['X-Admin-Key', '/api/recognition/settings', 'checkme-receipts'] },
   stores: { chunks: [/StoresSection-.*\.js$/], texts: ['checkme-stores', '/api/v2/stores', '#/stores', '#\\/s\\/', 'checkme.listStores'] },

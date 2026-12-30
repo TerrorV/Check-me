@@ -7,9 +7,14 @@ import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
 import type { InventoryApi, InventoryFailure, Recipe, StockItem } from './client';
 import { describeFailure, isGone } from './failures';
+import { lazyPart } from './lazyPart';
+import { OptionalPart } from './OptionalPart';
 import { ProblemAlert } from './ProblemAlert';
 import { RecipeDialog } from './RecipeDialog';
 import { describeLines, describeProduct } from './recipeFormat';
+
+// Not part of the start: it brings the texts and the calls of "Insights".
+const CostOfMaking = lazyPart(() => import('./CostOfMaking').then((module) => module.CostOfMaking));
 
 type Load =
   | { readonly kind: 'loading' }
@@ -23,10 +28,13 @@ interface MadeOfCardProps {
   readonly onItems: (items: readonly StockItem[]) => void;
   /** The recipe was saved or deleted, which `message` says, or is gone: the items may say something else now. */
   readonly onChanged: (message: string | null) => void;
+  /** This item, or one that goes into it, has a selling price or takes another unit now. */
+  readonly onItem: (item: StockItem) => void;
+  readonly onNotice: (message: string) => void;
 }
 
-/** On an item: what it is made of, or the way to say that (InventoryService PLAN D20). */
-export function MadeOfCard({ item, items, api, onItems, onChanged }: MadeOfCardProps) {
+/** On an item: what it is made of and what that costs, or the way to say it (InventoryService PLAN D20, D22). */
+export function MadeOfCard({ item, items, api, onItems, onChanged, onItem, onNotice }: MadeOfCardProps) {
   const texts = useTexts();
   const { t } = texts;
   const recipeId = item.madeBy?.recipeId ?? null;
@@ -112,6 +120,11 @@ export function MadeOfCard({ item, items, api, onItems, onChanged }: MadeOfCardP
           </Button>
         )}
       </div>
+      {recipe !== null && (
+        <OptionalPart>
+          <CostOfMaking {...{ api, item, items, recipe, onItem, onNotice }} onRecipe={(saved) => setLoad({ kind: 'ready', recipe: saved })} />
+        </OptionalPart>
+      )}
       {open && (
         <RecipeDialog
           api={api}

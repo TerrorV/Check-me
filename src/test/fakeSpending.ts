@@ -1,7 +1,7 @@
 // Receipts and prices of InventoryService (INV-110 to INV-112) for the component tests: spending is worked out from the receipts
 // that are kept, and an item's prices from their lines; the changes of prices are given.
-import type { FoodGroup, PeriodLength, ReceiptRequest, StockItem, UnitConversion } from '../inventory/client';
-import { householdCurrency, sameKind, type EnteredPurchase, type ItemPrice, type Receipt, type ReceiptChange, type SentSpending } from '../inventory/insightsClient';
+import type { BatchCost, ConsumptionLine, FoodGroup, PeriodLength, ReceiptRequest, Recipe, StockItem, UnitConversion } from '../inventory/client';
+import { householdCurrency, sameKind, type EnteredPurchase, type ItemPrice, type MissingPrice, type Receipt, type ReceiptChange, type RecipeCost, type SentSpending } from '../inventory/insightsClient';
 import type { Unit } from '../store/types';
 import { startsUntilNow } from './fakeTrends';
 
@@ -17,6 +17,10 @@ export interface GivenSpending {
   /** By the name of the line; what is not there is not sorted. Undefined: the household has products not sorted into groups. */
   readonly groups?: Readonly<Record<string, FoodGroup>>;
   readonly priceChanges?: SentSpending['priceChanges'];
+  /** What was sold: the amounts are those of the last periods. */
+  readonly products?: SentSpending['products'];
+  /** The day of the first sale, where that is before the first receipt. */
+  readonly firstSale?: string;
 }
 
 export const lineId = (receiptId: number, index: number): number => receiptId * 100 + index;
@@ -58,8 +62,8 @@ export function changed(receipt: KeptReceipt, { shop, lines = [], ...change }: R
 
 const add = (amounts: readonly number[]): number => Math.round(amounts.reduce((sum, x) => sum + x, 0) * 100) / 100;
 
-export function spendingOf(receipts: readonly KeptReceipt[], by: PeriodLength, from: string, { groups, priceChanges = { up: [], down: [] } }: GivenSpending): SentSpending {
-  const first = receipts.map(({ request }) => request.day).sort()[0] ?? '9999';
+export function spendingOf(receipts: readonly KeptReceipt[], by: PeriodLength, from: string, { groups, priceChanges = { up: [], down: [] }, products, firstSale }: GivenSpending): SentSpending {
+  const first = [...receipts.map(({ request }) => request.day), ...(firstSale === undefined ? [] : [firstSale])].sort()[0] ?? '9999';
   const all = startsUntilNow(by, 60);
   const ends = (i: number): string => all[i + 1] ?? '9999';
   // None before the first receipt.
@@ -93,23 +97,30 @@ export function spendingOf(receipts: readonly KeptReceipt[], by: PeriodLength, f
       };
     }),
     priceChanges,
-    products: [],
+    products: (products ?? []).map(({ quantity, turnover, cost, left, unknown, ...product }) => {
+      const last = (amounts: readonly number[] | null | undefined) => starts.map((_, i) => amounts?.at(i - starts.length) ?? 0);
+      return { ...product, quantity: last(quantity), turnover: last(turnover), cost: last(cost), left: last(left), unknown: last(unknown) };
+    }),
   };
 }
 
 const inSmallest: Readonly<Record<Unit, number>> = { pcs: 1, g: 1, kg: 1000, ml: 1, l: 1000 };
 
+/** How much of the item's base unit this is, in g, ml or pieces; null when the unit does not fit. */
+function inItem(quantity: number, unit: Unit, baseUnit: Unit, sizes: readonly UnitConversion[]): number | null {
+  if (sameKind(baseUnit).includes(unit)) {
+    return quantity * inSmallest[unit];
+  }
+  const size = sizes.find((x) => sameKind(x.unit).includes(unit));
+  return size === undefined ? null : ((quantity * inSmallest[unit]) / (size.unitAmount * inSmallest[size.unit])) * size.baseAmount * inSmallest[baseUnit];
+}
+
+const ofPriceUnit = (baseUnit: Unit): number => (baseUnit === 'pcs' ? 1 : 1000);
+
 /** Of one unit of the kind the item is measured in; null when the unit does not fit. */
 function unitPriceOf(paid: number, quantity: number, unit: Unit, { baseUnit }: StockItem, sizes: readonly UnitConversion[]): number | null {
-  let smallest = quantity * inSmallest[unit];
-  if (!sameKind(baseUnit).includes(unit)) {
-    const size = sizes.find((x) => sameKind(x.unit).includes(unit));
-    if (size === undefined) {
-      return null;
-    }
-    smallest = (smallest / (size.unitAmount * inSmallest[size.unit])) * size.baseAmount * inSmallest[baseUnit];
-  }
-  return paid / (smallest / (baseUnit === 'pcs' ? 1 : 1000));
+  const amount = inItem(quantity, unit, baseUnit, sizes);
+  return amount === null ? null : paid / (amount / ofPriceUnit(baseUnit));
 }
 
 export function pricesOf(item: StockItem, receipts: readonly KeptReceipt[], entered: EnteredPurchase | undefined, sizes: readonly UnitConversion[]): ItemPrice[] {
@@ -127,4 +138,81 @@ export function pricesOf(item: StockItem, receipts: readonly KeptReceipt[], ente
   });
   const byHand = entered === undefined ? [] : [price({ ...entered, shop: null, currency: householdCurrency, line: null })];
   return [...byHand, ...onReceipts].sort((a, b) => b.day.localeCompare(a.day));
+}
+
+/** What the costs are worked out from. */
+export interface Priced {
+  readonly items: readonly StockItem[];
+  readonly recipes: readonly Recipe[];
+  readonly pricesOf: (item: StockItem) => readonly ItemPrice[];
+  readonly sizesOf: (itemId: number) => readonly UnitConversion[];
+}
+
+interface Known {
+  /** Exact; null when nothing is known. */
+  readonly cost: number | null;
+  readonly missing: readonly MissingPrice[];
+}
+
+const cents = (amount: number): number => Math.round(amount * 100 + 1e-7) / 100;
+const addUp = (parts: readonly Known[]): number => parts.reduce((sum, { cost }) => sum + (cost ?? 0), 0);
+/** How many pcs, kg or l the recipe makes. */
+const made = ({ product, servings }: Recipe): number => (product === null ? servings : (product.quantity * inSmallest[product.unit as Unit]) / ofPriceUnit(product.unit as Unit));
+
+/** What a line costs at the newest purchase that gives a price, or at the recipe that makes the item, one level deep. */
+function costOfLine({ itemId, quantity, unit }: ConsumptionLine, priced: Priced, isNested = false): Known {
+  const item = priced.items.find((x) => x.id === itemId)!;
+  const amount = inItem(quantity, unit as Unit, item.baseUnit, priced.sizesOf(itemId));
+  const missing = (reason: MissingPrice['reason'], purchase: ItemPrice | null = null): Known => ({ cost: null, missing: [{ itemId, name: item.name, reason, purchase }] });
+  if (amount === null) {
+    return missing('recipeUnitNotAllowed');
+  }
+  const maker = isNested ? undefined : priced.recipes.find(({ product }) => product?.itemId === itemId);
+  if (maker !== undefined) {
+    const lines = maker.lines.map((line) => costOfLine(line, priced, true));
+    const all = addUp(lines) + (maker.otherCost ?? 0) * made(maker);
+    const isKnown = maker.otherCost !== undefined || lines.some(({ cost }) => cost !== null);
+    return maker.lines.length === 0 ? missing('recipeEmpty') : { cost: isKnown ? (all / made(maker)) * (amount / ofPriceUnit(item.baseUnit)) : null, missing: lines.flatMap((x) => x.missing) };
+  }
+  const prices = priced.pricesOf(item);
+  const [newest] = prices;
+  const price = prices.find(({ unitPrice }) => unitPrice !== null)?.unitPrice;
+  if (price != null) {
+    return { cost: price * (amount / ofPriceUnit(item.baseUnit)), missing: [] };
+  }
+  if (newest === undefined || newest.paid === null) {
+    return missing('noPrice', newest ?? null);
+  }
+  const reason = newest.currency !== householdCurrency ? 'otherCurrency' : newest.quantity === null ? 'noQuantity' : newest.unit === null ? 'noUnit' : 'unitNotAllowed';
+  return missing(reason, newest);
+}
+
+/** `GET /api/recipes/{id}/cost`, as the client reads it. */
+export function recipeCostOf(recipe: Recipe, priced: Priced): RecipeCost {
+  const lines = recipe.lines.map((line) => ({ line, ...costOfLine(line, priced) }));
+  const missing = lines.flatMap((x) => x.missing);
+  const other = (recipe.otherCost ?? 0) * made(recipe);
+  const total = addUp(lines) + other;
+  const { product } = recipe;
+  return {
+    currency: householdCurrency,
+    ...(product === null ? { quantity: recipe.servings, unit: null, priceUnit: null } : { quantity: product.quantity, unit: product.unit, priceUnit: product.unit === 'pcs' ? 'pcs' : sameKind(product.unit as Unit).includes('kg') ? 'kg' : 'l' }),
+    lines: lines.map(({ line: { id, itemId, quantity, unit }, cost, missing }) => ({
+      ...{ lineId: id, itemId, name: priced.items.find((x) => x.id === itemId)?.name ?? '', quantity, unit },
+      ...{ cost: cost === null ? null : cents(cost), complete: missing.length === 0 },
+    })),
+    ...{ other: cents(other), total: cents(total), perPiece: cents(total / made(recipe)), complete: missing.length === 0 },
+    missing: [...new Map(missing.map((x) => [`${x.itemId} ${x.reason}`, x])).values()],
+  };
+}
+
+/** What a batch costs that used these lines; undefined when nothing is known. */
+export function batchCostOf(recipe: Recipe, lines: readonly ConsumptionLine[], good: number, failed: number, priced: Priced): BatchCost | undefined {
+  const parts = lines.map((line) => costOfLine(line, priced));
+  if (recipe.otherCost === undefined && parts.every(({ cost }) => cost === null)) {
+    return undefined;
+  }
+  const of = (quantity: number): number => (recipe.product === null ? quantity : made({ ...recipe, product: { ...recipe.product, quantity } }));
+  const total = addUp(parts) + (recipe.otherCost ?? 0) * of(good + failed);
+  return { currency: householdCurrency, total: cents(total), perPiece: good === 0 ? null : cents(total / of(good)), complete: parts.every(({ missing }) => missing.length === 0) };
 }

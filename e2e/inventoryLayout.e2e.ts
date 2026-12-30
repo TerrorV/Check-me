@@ -4,8 +4,8 @@ import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-077, CM-087, CM-111: the inventory screens, the photo dialog, what is asked for before it without accounts, and the
-// settings of photo recognition, "Our basket" (CM-126), "Insights" (CM-127) and "Spending" (CM-129), at the width of a small phone, in every language, with the longest
-// texts open. InventoryService is not running here: the browser answers its calls from the data below.
+// settings of photo recognition, "Our basket" (CM-126), "Insights" (CM-127), "Spending" (CM-129) and costs (CM-130), at the width of
+// a small phone, in every language, with the longest texts open. InventoryService is not running here: the browser answers its calls from the data below.
 // CHECKME_E2E_SHOTS=<folder> keeps a picture of every state that is measured.
 
 const { features } = loadBrand(brandNameFromEnv());
@@ -56,6 +56,7 @@ const languages = {
     year: '12 months',
     packKg: 'How much is 1 kg of it?',
     purchase: 'Enter a purchase without a receipt',
+    otherCosts: 'Change other costs and selling price',
     deleteReceipt: 'Delete',
   },
   bg: {
@@ -100,6 +101,7 @@ const languages = {
     year: '12 месеца',
     packKg: 'Колко е 1 кг от него?',
     purchase: 'Въведи покупка без касов бон',
+    otherCosts: 'Промени други разходи и продажна цена',
     deleteReceipt: 'Изтрий',
   },
   es: {
@@ -144,6 +146,7 @@ const languages = {
     year: '12 meses',
     packKg: '¿Cuánto es 1 kg?',
     purchase: 'Añadir una compra sin ticket',
+    otherCosts: 'Cambiar otros gastos y precio de venta',
     deleteReceipt: 'Eliminar',
   },
 } as const;
@@ -189,11 +192,22 @@ async function fakeInventory(page: Page, { products: [bread, milk, eggs], places
     ...{ id: 1, createdAt: at, recipeName: recipe.name, itemId: 1, good: 1234.5, failed: 12, unit: 'pcs', expiresOn: '2027-01-31' },
     lines: recipe.lines,
   };
+  const [line1, line2] = recipe.lines;
+  const noPrice = { itemId: 3, itemName: eggs, reason: 'noPrice' };
+  const pack = { source: 'receipt', receiptId: 1, lineId: 12, day: '2026-12-11', paid: 1.49, currency: 'EUR', quantity: 2, unit: 'kg', priceUnit: 'l', problem: 'unitNotAllowed' };
+  const cost = {
+    ...{ recipeId: 1, currency: 'EUR', quantity: 1234.5, unit: 'pcs', material: 12345.99, other: 1234.5, total: 13580.49, perPiece: 11.0, priceUnit: 'pcs', complete: false },
+    lines: [
+      { lineId: 1, itemId: 2, itemName: milk, quantity: line1.quantity, unit: line1.unit, cost: 12345.99, complete: false },
+      { lineId: 2, itemId: 3, itemName: eggs, quantity: line2.quantity, unit: line2.unit, cost: null, complete: false },
+    ],
+    missing: [noPrice, { itemId: 2, itemName: milk, reason: 'unitNotAllowed', purchase: pack }, { itemId: 1, itemName: bread, reason: 'otherCurrency', purchase: { ...pack, currency: 'BGN' } }, { ...noPrice, reason: 'recipeUnitNotAllowed' }],
+  };
   const engine = (name: string, models: string[], key: object) => ({ name, kind: 'anthropic', models, needsKey: true, key });
   const answers: Record<string, unknown> = {
     'GET /api/Locations': locations,
     'GET /api/Items': [
-      item(1, bread, 'pcs', 1, ['pcs', 'g', 'kg'], { ...low(2, 'suggest'), madeBy: { recipeId: 1, recipeName: bread, mode: 'forStock' } }),
+      item(1, bread, 'pcs', 1, ['pcs', 'g', 'kg'], { ...low(2, 'suggest'), madeBy: { recipeId: 1, recipeName: bread, mode: 'forStock' }, sellingPrice: 9.99 }),
       item(2, milk, 'l', 1234.5, ['pcs', 'ml', 'l'], low(0.125, 'auto')),
       item(3, eggs, 'pcs', 12, ['pcs']),
     ],
@@ -226,6 +240,7 @@ async function fakeInventory(page: Page, { products: [bread, milk, eggs], places
     ],
     'GET /api/recipes': [recipe, { id: 2, name: milk, servings: 4, lines: [], product: null }],
     'GET /api/recipes/1': recipe,
+    'GET /api/recipes/1/cost': cost,
     'GET /api/reorder/suggestions': [
       suggestion(1, bread, 'suggested'),
       suggestion(2, milk, 'queued', { lastPushError: 'list_not_found' }),
@@ -382,7 +397,14 @@ for (const [language, words] of Object.entries(languages)) {
       const history = page.getByRole('alert'); // the fake has none for this item
       await expect(history).toBeVisible();
       await expect(page.getByText(words.products[2])).toBeVisible();
+      await expect(page.getByText(/13[.,\u00a0]?580[.,]49/)).toBeVisible();
       await fits(page, 'made-of');
+      await button(page, words.otherCosts).click();
+      await dialog.getByRole('textbox').first().fill('1,234');
+      await dialog.getByRole('textbox').last().fill('x');
+      await save.click();
+      await expect(dialog.locator('[aria-invalid="true"]')).toHaveCount(2);
+      await fits(page, 'costs-wrong');
 
       await open(page, '#/inventory/recipes');
       const rows = page.getByRole('main').getByRole('list').getByRole('button');
@@ -472,6 +494,17 @@ for (const [language, words] of Object.entries(languages)) {
       await button(page, words.save).click();
       await expect(dialog.getByRole('alert')).toBeVisible();
       await fits(page, 'count');
+
+      await open(page, '#/inventory/stock');
+      const cost = { currency: 'EUR', total: 12345.99, perPiece: 1234.56, priceUnit: 'pcs', complete: false };
+      const batch = { id: 9, createdAt: at, recipeName: bread, itemId: 1, good: 10, failed: 1234.5, unit: 'pcs', lines: [{ itemId: 2, quantity: 1250.5, unit: 'ml' }], cost };
+      await page.route('**/api/batches', (route) => route.fulfill({ status: 201, json: batch }));
+      await button(page, words.made).click();
+      await button(page, words.recordBatch).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole('status').getByRole('paragraph')).toBeVisible();
+      await fits(page, 'batch-done');
+      await page.unroute('**/api/batches');
 
       await open(page, '#/inventory/sales');
       await expect(page.getByRole('listitem')).toHaveCount(3);
@@ -643,7 +676,7 @@ for (const [language, words] of Object.entries(languages)) {
     });
 
     test(`"Spending" and a receipt fit a 360 px screen in ${language}, light and, where the brand has it, dark`, async ({ page }) => {
-      await page.setViewportSize({ width: 360, height: 5200 });
+      await page.setViewportSize({ width: 360, height: 7200 });
       const main = page.getByRole('main');
       const dialog = page.getByRole('dialog');
       const [bread, milk, eggs] = words.products;
@@ -668,8 +701,13 @@ for (const [language, words] of Object.entries(languages)) {
           { itemId: 1, name: long, currency: 'EUR', priceUnit: 'kg', changePercent: 123.4, now: price('2026-12-12', 1234.5), before: price('2025-11-12', 1000) },
           { itemId: 2, name: eggs, currency: 'EUR', priceUnit: 'pcs', changePercent: -12, now: price('2026-12-12', 0.0125, null), before: price('2026-12-02', 0.0142, null) },
         ];
+        const product = (itemId: number, name: string, high: number) => ({
+          ...{ itemId, name, unit: 'pcs', currency: 'EUR', quantity: wave(count, 12), turnover: wave(count, high), cost: wave(count, high / 2), left: wave(count, high / 2), unknown: wave(count, 3) },
+        });
+        const nothing = Array.from({ length: count }, () => 0);
+        const products = [product(1, long, 9876), product(2, eggs, 1), { ...product(3, milk, 0), quantity: nothing }];
         await route.fulfill({
-          json: { periods, currencies: isEmpty ? [] : [currency('EUR', 4321), currency('BGN', 8765)], priceChanges: isEmpty ? {} : { up: changes, down: [...changes].reverse() }, products: [] },
+          json: { periods, currencies: isEmpty ? [] : [currency('EUR', 4321), currency('BGN', 8765)], priceChanges: isEmpty ? {} : { up: changes, down: [...changes].reverse() }, products: isEmpty ? [] : products },
         });
       });
       const summary = (id: number, shop: string | null) => ({ id, shop, day: '2026-12-12', currency: 'EUR', total: 12345.99, lineCount: 4 });
@@ -692,11 +730,11 @@ for (const [language, words] of Object.entries(languages)) {
       await fits(page, 'spending-empty');
       isEmpty = false;
       await page.reload();
-      await expect(main.getByRole('slider')).toHaveCount(2);
+      await expect(main.getByRole('slider')).toHaveCount(3); // two currencies, and what was sold
       await fits(page, 'spending');
       await page.emulateMedia({ colorScheme: 'dark' });
       await main.getByRole('button', { pressed: false }).first().click();
-      await expect(main.getByRole('slider')).toHaveCount(2);
+      await expect(main.getByRole('slider')).toHaveCount(3);
       await fits(page, 'spending-weeks');
 
       await button(page, words.purchase).click();
@@ -724,7 +762,7 @@ for (const [language, words] of Object.entries(languages)) {
       await button(page, words.deleteReceipt).click();
       await expect(dialog).toHaveCount(0);
       await expect(page.getByRole('alert').getByRole('button', { name: words.undo })).toBeVisible();
-      await page.setViewportSize({ width: 360, height: 7600 }); // the message is below the page, not over it
+      await page.setViewportSize({ width: 360, height: 9600 }); // the message is below the page, not over it
       await fits(page, 'receipt-deleted');
     });
 

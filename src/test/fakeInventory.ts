@@ -54,6 +54,7 @@ import {
   type Receipt,
   type ReceiptChange,
   type ReceiptPage,
+  type RecipeCost,
   type SentHistory,
   type SentSpending,
   type SentTrends,
@@ -61,7 +62,7 @@ import {
 import type { Unit } from '../store/types';
 import type { FakeBasket } from './fakeBasket';
 import type { FakeRecognitionService } from './fakeRecognition';
-import { asReceipt, changed, newestFirst, pricesOf, spendingOf, type GivenSpending, type KeptReceipt } from './fakeSpending';
+import { asReceipt, batchCostOf, changed, newestFirst, pricesOf, recipeCostOf, spendingOf, type GivenSpending, type KeptReceipt, type Priced } from './fakeSpending';
 import type { FakeTrends } from './fakeTrends';
 
 const dimensions: readonly (readonly Unit[])[] = [['pcs'], ['g', 'kg'], ['ml', 'l']];
@@ -888,9 +889,11 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
       return refused;
     }
     this.addStock(product.itemId, this.inBase({ ...product, quantity: good }));
+    const cost = this.receipts === undefined ? undefined : batchCostOf(recipe, lines, good, failed, this.priced());
     const batch: Batch = {
       ...this.newRecord(idempotencyKey, request),
       ...{ recipeName: recipe.name, itemId: product.itemId, good, failed, unit: product.unit, expiresOn, lines },
+      ...(cost !== undefined && { cost }),
     };
     this.batches = [batch, ...this.batches];
     return this.answer('createBatch', batch);
@@ -1163,6 +1166,43 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
 
   private pricesOf(item: StockItem): ItemPrice[] {
     return pricesOf(item, this.receipts ?? [], this.entered.get(item.id), this.packSizes.get(item.id) ?? []);
+  }
+
+  private priced(): Priced {
+    return { items: this.items, recipes: this.recipes, pricesOf: (item) => this.pricesOf(item), sizesOf: (id) => this.packSizes.get(id) ?? [] };
+  }
+
+  async getRecipeCost(recipeId: number): Promise<InventoryResult<RecipeCost>> {
+    const recipe = this.recipes.find((x) => x.id === recipeId);
+    const failure = this.noReceipts('getRecipeCost');
+    if (failure !== undefined || recipe === undefined) {
+      return failure ?? recipeNotFound;
+    }
+    return recipe.lines.length === 0
+      ? { ok: false, status: 409, title: 'Recipe has no lines.', code: 'recipe-empty' }
+      : { ok: true, value: recipeCostOf(recipe, this.priced()) };
+  }
+
+  async setOtherCost(recipeId: number, otherCost: number | null): Promise<InventoryResult<Recipe>> {
+    const recipe = this.recipes.find((x) => x.id === recipeId);
+    const failure = this.injected('setOtherCost');
+    if (failure !== undefined || recipe === undefined) {
+      return failure ?? recipeNotFound;
+    }
+    const updated: Recipe = { ...recipe, otherCost: otherCost ?? undefined };
+    this.recipes = this.recipes.map((x) => (x === recipe ? updated : x));
+    return this.answer('setOtherCost', updated);
+  }
+
+  async setSellingPrice(itemId: number, sellingPrice: number | null): Promise<InventoryResult<StockItem>> {
+    const item = this.items.find((x) => x.id === itemId);
+    const failure = this.injected('setSellingPrice');
+    if (failure !== undefined || item === undefined) {
+      return failure ?? { ok: false, status: 404, title: 'Item not found.' };
+    }
+    const updated: StockItem = { ...item, sellingPrice: sellingPrice ?? undefined };
+    this.items = this.items.map((x) => (x === item ? updated : x));
+    return this.answer('setSellingPrice', updated);
   }
 
   async getPrices(itemId: number): Promise<InventoryResult<readonly ItemPrice[]>> {

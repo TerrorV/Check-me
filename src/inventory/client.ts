@@ -110,6 +110,8 @@ export interface Recipe {
   readonly servings: number;
   readonly lines: readonly ProposalLine[];
   readonly product: RecipeProduct | null;
+  /** What anything else costs, such as packaging or work, for one piece, kg or l of the product, or for one serving; absent for nothing. */
+  readonly otherCost?: number;
 }
 
 /** A recipe as it is saved; that replaces all of an earlier one. */
@@ -118,6 +120,8 @@ export interface RecipeRequest {
   readonly servings: number;
   readonly lines: readonly ConsumptionLine[];
   readonly product: RecipeProduct | null;
+  /** As in `Recipe`: left out, the recipe has none from then on. */
+  readonly otherCost?: number;
 }
 
 /** Something sold (InventoryService INV-105), written in one go. */
@@ -182,6 +186,18 @@ export interface Batch extends Recorded {
   readonly expiresOn: string | null;
   /** What was used. */
   readonly lines: readonly ConsumptionLine[];
+  /** Absent when no price is known, and for a batch from before there were prices (InventoryService INV-111). */
+  readonly cost?: BatchCost;
+}
+
+/** What a batch cost at the prices of when it was made, what failed included. */
+export interface BatchCost {
+  readonly currency: string;
+  readonly total: number;
+  /** For each good piece, kg or l; null when none was good. */
+  readonly perPiece: number | null;
+  /** False: a price was missing, so it cost more. */
+  readonly complete: boolean;
 }
 
 /**
@@ -417,6 +433,8 @@ export interface StockItem {
   readonly reorderMode: ReorderMode;
   /** The recipe that makes it, if one does. */
   readonly madeBy: { readonly recipeId: number; readonly recipeName: string; readonly mode: ProductionMode } | null;
+  /** For one piece, kg or l, in the currency of the household; absent when it has none. */
+  readonly sellingPrice?: number;
 }
 
 /** An item's reorder settings as the user edits them; suggest and auto need a threshold. */
@@ -662,6 +680,7 @@ export function toStockItem(item: Schemas['Item']): StockItem {
       item.madeBy == null
         ? null
         : { recipeId: item.madeBy.recipeId ?? 0, recipeName: item.madeBy.recipeName ?? '', mode: item.madeBy.mode ?? 'forStock' },
+    ...(item.sellingPrice != null && { sellingPrice: item.sellingPrice }),
   };
 }
 
@@ -760,12 +779,13 @@ function recognitionForm(photo: Blob, mode: RecognitionMode, candidates: readonl
   return form;
 }
 
-function fromRecipe({ name, servings, lines, product }: RecipeRequest): Schemas['RecipeBody'] {
+export function fromRecipe({ name, servings, lines, product, otherCost }: RecipeRequest): Schemas['RecipeBody'] {
   return {
     name,
     servings,
     lines: lines.map(({ itemId, quantity, unit }) => ({ itemId, quantity, unit })),
     ...(product !== null && { product }),
+    ...(otherCost !== undefined && { otherCost }),
   };
 }
 
@@ -831,13 +851,14 @@ function toProposal(proposal: Schemas['ConsumptionProposal']): ConsumptionPropos
   };
 }
 
-function toRecipe({ product, ...recipe }: Schemas['Recipe']): Recipe {
+export function toRecipe({ product, ...recipe }: Schemas['Recipe']): Recipe {
   return {
     id: recipe.id ?? 0,
     name: recipe.name ?? '',
     servings: recipe.servings ?? 1,
     lines: (recipe.lines ?? []).map(toLine),
     product: product == null ? null : { itemId: product.itemId ?? 0, quantity: product.quantity ?? 0, unit: product.unit ?? '', mode: product.mode ?? 'forStock' },
+    ...(recipe.otherCost != null && { otherCost: recipe.otherCost }),
   };
 }
 
@@ -873,7 +894,7 @@ function toSale(sale: Schemas['Sale']): Sale {
   };
 }
 
-function toBatch(batch: Schemas['Batch']): Batch {
+function toBatch({ cost, ...batch }: Schemas['Batch']): Batch {
   return {
     ...toRecorded(batch),
     recipeName: batch.recipeName ?? '',
@@ -883,6 +904,7 @@ function toBatch(batch: Schemas['Batch']): Batch {
     unit: batch.unit ?? '',
     expiresOn: text(batch.expiresOn) ?? null,
     lines: (batch.lines ?? []).map(toUsed),
+    ...(cost != null && { cost: { currency: cost.currency ?? '', total: cost.total ?? 0, perPiece: cost.perPiece ?? null, complete: cost.complete ?? false } }),
   };
 }
 

@@ -46,6 +46,20 @@ export interface PriceChange {
   readonly before: PricePaid;
 }
 
+/** What one product was sold for and what it cost, in each period: only of sales of which both are known. */
+export interface ProductResult {
+  readonly key: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly currency: string;
+  readonly quantity: Amounts;
+  readonly turnover: Amounts;
+  readonly cost: Amounts;
+  readonly left: Amounts;
+  /** How much was sold without a price or without a known cost. */
+  readonly unknown: Amounts;
+}
+
 export interface Spending {
   /** The first day of each period, oldest first; the last one is the current period, which is not over. */
   readonly starts: readonly string[];
@@ -53,6 +67,8 @@ export interface Spending {
   /** The largest change first. */
   readonly dearer: readonly PriceChange[];
   readonly cheaper: readonly PriceChange[];
+  /** What was sold, the most money first. */
+  readonly products: readonly ProductResult[];
 }
 
 type SentPrice = NonNullable<NonNullable<NonNullable<SentSpending['priceChanges']>['up']>[number]>;
@@ -74,7 +90,7 @@ const toChange = ({ name, currency, priceUnit, changePercent, now = {}, before =
   before: toPaid(before),
 });
 
-export function readSpending({ periods, currencies, priceChanges }: SentSpending): Spending {
+export function readSpending({ periods, currencies, priceChanges, products }: SentSpending): Spending {
   const starts = (periods ?? []).map(({ start }) => start ?? '');
   const amounts = (sent: readonly number[] | null | undefined): Amounts => starts.map((_, i) => sent?.[i] ?? 0);
   const paidFor = <Name>(name: Name, sent: readonly number[] | null | undefined): Share<Name>[] => {
@@ -108,6 +124,13 @@ export function readSpending({ periods, currencies, priceChanges }: SentSpending
     }),
     dearer: (priceChanges?.up ?? []).map(toChange),
     cheaper: (priceChanges?.down ?? []).map(toChange),
+    products: (products ?? [])
+      .map(({ itemId, name, unit, currency, quantity, turnover, cost, left, unknown }) => ({
+        ...{ key: `${itemId} ${currency} ${unit}`, name: name ?? '', unit: unit ?? '', currency: currency ?? '' },
+        ...{ quantity: amounts(quantity), turnover: amounts(turnover), cost: amounts(cost), left: amounts(left), unknown: amounts(unknown) },
+      }))
+      .filter((product) => sum(product.quantity) + sum(product.unknown) > 0)
+      .sort((a, b) => sumOf(b.turnover) - sumOf(a.turnover)),
   };
 }
 

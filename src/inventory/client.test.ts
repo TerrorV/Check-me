@@ -997,4 +997,57 @@ describe('InventoryService client', () => {
       conversions: [item.conversions[0], { unit: 'pcs', unitAmount: 1, baseAmount: 500 }],
     });
   });
+
+  it('reads what a recipe costs, and what a batch cost', async () => {
+    const purchase = { day: '2026-12-20', shop: null, line: { receiptId: 9, lineId: 92 }, paid: 3, currency: 'EUR', quantity: 1, unit: null, unitPrice: null, priceUnit: 'pcs' };
+    const missing = { itemId: 2, itemName: 'Eggs', reason: 'noUnit', purchase: { source: 'receipt', ...purchase, line: undefined, receiptId: 9, lineId: 92, problem: 'noUnit' } };
+    const cost = {
+      ...{ recipeId: 20, currency: 'EUR', quantity: 12, unit: 'pcs', material: 0.45, other: 0.6, total: 1.05, perPiece: 0.09, priceUnit: 'pcs', complete: false },
+      lines: [
+        { lineId: 1, itemId: 1, itemName: 'Flour', quantity: 500, unit: 'g', cost: 0.45, complete: true, madeByRecipeId: null },
+        { lineId: 2, itemId: 2, itemName: 'Eggs', quantity: 2, unit: 'pcs', cost: null, complete: false },
+      ],
+      // Once in a line, and once in the recipe of another one.
+      missing: [missing, { ...missing, forItemId: 7 }],
+    };
+    const batch = { id: 6, recipeName: 'Muffins', itemId: 3, good: 3, failed: 1, unit: 'pcs', lines: [], cost: { currency: 'EUR', total: 4.4, perPiece: 1.47, priceUnit: 'pcs', complete: true } };
+    const answers = [json(200, cost), json(200, [batch, { ...batch, cost: null }]), json(404, null)];
+    const { requests, api } = recording(() => answers.shift() as Response);
+    const insights = api.insights(createInsightsApi);
+    expect(await insights.getRecipeCost(20)).toEqual({
+      ok: true,
+      value: {
+        ...{ currency: 'EUR', quantity: 12, unit: 'pcs', other: 0.6, total: 1.05, perPiece: 0.09, priceUnit: 'pcs', complete: false },
+        lines: [
+          { lineId: 1, itemId: 1, name: 'Flour', quantity: 500, unit: 'g', cost: 0.45, complete: true },
+          { lineId: 2, itemId: 2, name: 'Eggs', quantity: 2, unit: 'pcs', cost: null, complete: false },
+        ],
+        missing: [{ itemId: 2, name: 'Eggs', reason: 'noUnit', purchase }],
+      },
+    });
+    const batches = await api.getBatches();
+    expect(batches.ok && batches.value.map((x) => x.cost)).toEqual([{ currency: 'EUR', total: 4.4, perPiece: 1.47, complete: true }, undefined]);
+    expect(await insights.getRecipeCost(21)).toMatchObject({ ok: false, status: 404 });
+    expect(new URL(requests[0].url).pathname).toBe('/api/recipes/20/cost');
+  });
+
+  it('sets the other costs and the selling price without touching the rest of the recipe and the item', async () => {
+    const lines = [{ itemId: 4, quantity: 45, unit: 'g' }];
+    const product = { itemId: 5, quantity: 1, unit: 'pcs', mode: 'forStock' };
+    const recipe = { id: 21, name: 'Phone stand', servings: 1, createdAt: '2026-12-14T08:00:00Z', lines: [{ id: 3, ...lines[0] }], product, otherCost: 0.1 };
+    const item = { id: 5, name: 'Phone stand', baseUnit: 'pcs', amount: 7, allowedUnits: ['pcs'], priceUnit: 'pcs', reorderThreshold: 2, reorderMode: 'auto' };
+    const answers = [json(200, recipe), json(200, { ...recipe, otherCost: 0.2 }), json(200, recipe), json(200, { ...recipe, otherCost: null }), json(200, item), json(200, { ...item, sellingPrice: 3 })];
+    const { requests, api: all } = recording(() => answers.shift() as Response);
+    const api = all.insights(createInsightsApi);
+    expect(await api.setOtherCost(21, 0.2)).toMatchObject({ ok: true, value: { id: 21, otherCost: 0.2 } });
+    const without = await api.setOtherCost(21, null);
+    expect(without.ok && 'otherCost' in without.value).toBe(false);
+    expect(await api.setSellingPrice(5, 3)).toMatchObject({ ok: true, value: { id: 5, amount: 7, sellingPrice: 3 } });
+    expect(requests.map((x) => `${x.method} ${new URL(x.url).pathname}`)).toEqual([
+      ...['GET /api/recipes/21', 'PUT /api/recipes/21', 'GET /api/recipes/21', 'PUT /api/recipes/21', 'GET /api/Items/5', 'PUT /api/Items/5'],
+    ]);
+    expect(await requests[1].json()).toEqual({ name: 'Phone stand', servings: 1, lines, product, otherCost: 0.2 });
+    expect(await requests[3].json()).toEqual({ name: 'Phone stand', servings: 1, lines, product });
+    expect(await requests[5].json()).toEqual({ id: 5, name: 'Phone stand', baseUnit: 'pcs', amount: 7, reorderThreshold: 2, reorderMode: 'auto', sellingPrice: 3 });
+  });
 });

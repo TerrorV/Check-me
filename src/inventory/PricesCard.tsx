@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -17,8 +17,9 @@ import { describeFailure, isUnsupported, type Problem } from './failures';
 import { createInsightsApi, householdCurrency, type ItemPrice } from './insightsClient';
 import { ShowAll } from './InsightsSection';
 import { useInsightsTexts } from './insightsTexts';
+import { OptionalPart } from './OptionalPart';
 import { PackDialog } from './PackDialog';
-import { askedOf, countedAs, missingAmount, type PackUnit } from './packSize';
+import { askedOf, missingAmount, noteAmount, type PackUnit } from './packSize';
 import { unitPriceText } from './priceFormat';
 import { ProblemAlert } from './ProblemAlert';
 import { PurchaseDialog } from './PurchaseDialog';
@@ -35,27 +36,12 @@ interface PricesCardProps {
   readonly onNotice: (message: string) => void;
 }
 
-/** What failed to load leaves the rest of the item's page alone. */
-class WithoutFailure extends Component<{ readonly children: ReactNode }, { readonly failed: boolean }> {
-  override state = { failed: false };
-
-  static getDerivedStateFromError(): { readonly failed: boolean } {
-    return { failed: true };
-  }
-
-  override render(): ReactNode {
-    return this.state.failed ? null : this.props.children;
-  }
-}
-
 /** On an item: what was paid for it lately (PLAN.md D32). Loads with the texts of "Insights", apart from the start. */
 export function PricesCard(props: PricesCardProps): ReactNode {
   return (
-    <WithoutFailure>
-      <Suspense fallback={null}>
-        <Prices {...props} />
-      </Suspense>
-    </WithoutFailure>
+    <OptionalPart>
+      <Prices {...props} />
+    </OptionalPart>
   );
 }
 
@@ -91,16 +77,13 @@ function Prices({ api, item, onChange, onNotice }: PricesCardProps) {
 
   const refresh = (): void => setAttempt((n) => n + 1);
 
-  /** Says on the receipt how much it was, where the receipt does not. */
-  const count = async ({ line, quantity, unit }: ItemPrice): Promise<void> => {
-    if (line !== null && (quantity === null || unit === null)) {
-      setProblem(null);
-      setBusy(true);
-      const result = await insights.changeReceipt(line.receiptId, { lines: [{ id: line.lineId, ...countedAs({ quantity, unit }) }] });
-      setBusy(false);
-      if (!result.ok) {
-        setProblem(describeFailure(result, texts));
-      }
+  const count = async (price: ItemPrice): Promise<void> => {
+    setProblem(null);
+    setBusy(true);
+    const failure = await noteAmount(insights, price);
+    setBusy(false);
+    if (failure !== null) {
+      setProblem(describeFailure(failure, texts));
     }
     refresh();
   };

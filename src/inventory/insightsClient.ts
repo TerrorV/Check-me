@@ -1,6 +1,6 @@
 // The calls of InventoryService that only "Insights" and the prices of an item need: trends (INV-107), receipts (INV-110),
-// prices (INV-111) and spending (INV-112). Apart from client.ts, which is part of the start.
-import { inOwnZone, isUnit, type InventoryCalls, type InventoryResult, type PeriodLength, type StockItem, type UnitConversion } from './client';
+// prices and costs (INV-111) and spending (INV-112). Apart from client.ts, which is part of the start.
+import { fromRecipe, inOwnZone, isUnit, toRecipe, type InventoryCalls, type InventoryResult, type PeriodLength, type Recipe, type StockItem, type UnitConversion } from './client';
 import type { components } from './schema';
 import type { Unit } from '../store/types';
 
@@ -82,6 +82,50 @@ export interface ItemPrice {
   readonly priceUnit: string;
 }
 
+/** Why something has no price. */
+export type PriceProblem = Schemas['PriceProblem'];
+
+/** What one line of a recipe costs, for all that the recipe makes. */
+export interface CostLine {
+  readonly lineId: number;
+  readonly itemId: number;
+  readonly name: string;
+  readonly quantity: number;
+  readonly unit: string;
+  /** As far as it is known; null when nothing is. */
+  readonly cost: number | null;
+  /** False: a price is missing, so it costs more. */
+  readonly complete: boolean;
+}
+
+/** An item whose price is missing. */
+export interface MissingPrice {
+  readonly itemId: number;
+  readonly name: string;
+  readonly reason: PriceProblem;
+  /** Its newest purchase, when that is what gives no price. */
+  readonly purchase: ItemPrice | null;
+}
+
+/** What a recipe costs at the prices of now. */
+export interface RecipeCost {
+  readonly currency: string;
+  /** What the lines make, in `unit`; null for servings. */
+  readonly quantity: number;
+  readonly unit: string | null;
+  readonly lines: readonly CostLine[];
+  /** The other cost of all of it. */
+  readonly other: number;
+  readonly total: number;
+  /** For one `priceUnit`: pcs, kg or l; null for a serving. */
+  readonly perPiece: number;
+  readonly priceUnit: string | null;
+  /** False: the amounts are without the prices that are `missing`. */
+  readonly complete: boolean;
+  /** Each item once. */
+  readonly missing: readonly MissingPrice[];
+}
+
 /** A purchase entered by hand, in the currency of the household. */
 export interface EnteredPurchase {
   readonly paid: number;
@@ -108,6 +152,12 @@ export interface InsightsApi {
   enterPurchase(itemId: number, purchase: EnteredPurchase): Promise<InventoryResult<readonly ItemPrice[]>>;
   /** Says how much of the item an amount in another kind of unit is, in place of what was said about that kind before. */
   setPackSize(itemId: number, size: UnitConversion): Promise<InventoryResult<StockItem>>;
+  /** 404 from an InventoryService without it, or when the recipe is gone; 409 `recipe-empty`; 403 for staff, who see no prices. */
+  getRecipeCost(recipeId: number): Promise<InventoryResult<RecipeCost>>;
+  /** What anything else costs, for one of what the recipe makes. The rest of the recipe stays; null takes it away. */
+  setOtherCost(recipeId: number, otherCost: number | null): Promise<InventoryResult<Recipe>>;
+  /** For one piece, kg or l. The rest of the item stays; null takes it away. */
+  setSellingPrice(itemId: number, sellingPrice: number | null): Promise<InventoryResult<StockItem>>;
 }
 
 export const receiptsPerPage = 20;
@@ -145,18 +195,39 @@ const toReceipt = ({ fiscalId, lines, ...receipt }: Schemas['Receipt']): Receipt
   })),
 });
 
-const toPrices = ({ prices }: Schemas['ItemPrices']): readonly ItemPrice[] =>
-  (prices ?? []).map(({ day, shop, receiptId, lineId, paid, currency, quantity, unit, unitPrice, priceUnit }) => ({
-    day: day ?? '',
-    shop: shop ?? null,
-    line: receiptId == null || lineId == null ? null : { receiptId, lineId },
-    paid: paid ?? null,
-    currency: currency ?? '',
-    quantity: quantity ?? null,
-    unit: toUnit(unit),
-    unitPrice: unitPrice ?? null,
-    priceUnit: priceUnit ?? '',
-  }));
+const toPrice = ({ day, shop, receiptId, lineId, paid, currency, quantity, unit, unitPrice, priceUnit }: Schemas['ItemPrice']): ItemPrice => ({
+  day: day ?? '',
+  shop: shop ?? null,
+  line: receiptId == null || lineId == null ? null : { receiptId, lineId },
+  paid: paid ?? null,
+  currency: currency ?? '',
+  quantity: quantity ?? null,
+  unit: toUnit(unit),
+  unitPrice: unitPrice ?? null,
+  priceUnit: priceUnit ?? '',
+});
+
+const toPrices = ({ prices }: Schemas['ItemPrices']): readonly ItemPrice[] => (prices ?? []).map(toPrice);
+
+const toMissing = ({ itemId, itemName, reason, purchase }: Schemas['MissingPrice']): MissingPrice => ({
+  itemId: itemId ?? 0,
+  name: itemName ?? '',
+  reason: reason ?? 'noPrice',
+  purchase: purchase == null ? null : toPrice(purchase),
+});
+
+const toRecipeCost = ({ lines, missing, ...cost }: Schemas['RecipeCost']): RecipeCost => ({
+  currency: cost.currency ?? '',
+  quantity: cost.quantity ?? 0,
+  unit: cost.unit ?? null,
+  lines: (lines ?? []).map((line) => ({
+    ...{ lineId: line.lineId ?? 0, itemId: line.itemId ?? 0, name: line.itemName ?? '', quantity: line.quantity ?? 0, unit: line.unit ?? '' },
+    ...{ cost: line.cost ?? null, complete: line.complete ?? false },
+  })),
+  ...{ other: cost.other ?? 0, total: cost.total ?? 0, perPiece: cost.perPiece ?? 0, priceUnit: cost.priceUnit ?? null, complete: cost.complete ?? false },
+  // One can be missing in a line and in the recipe of another line: that is one price to enter.
+  missing: [...new Map((missing ?? []).map((x) => [`${x.itemId} ${x.reason}`, toMissing(x)])).values()],
+});
 
 const asSent = <T>(answer: T): T => answer;
 
@@ -188,5 +259,14 @@ export function createInsightsApi({ client, call, changeItem }: InventoryCalls):
       changeItem(id, ({ conversions }) => ({
         conversions: [...(conversions ?? []).filter(({ unit }) => !isUnit(unit) || !sameKind(size.unit).includes(unit)), size],
       })),
+    getRecipeCost: (id) => call(() => client.GET('/api/recipes/{id}/cost', { params: { path: { id } } }), toRecipeCost),
+    setOtherCost: async (id, otherCost) => {
+      // InventoryService only replaces a whole recipe.
+      const current = await call(() => client.GET('/api/recipes/{id}', { params: { path: { id } } }), toRecipe);
+      return current.ok
+        ? call(() => client.PUT('/api/recipes/{id}', { params: { path: { id } }, body: fromRecipe({ ...current.value, otherCost: otherCost ?? undefined }) }), toRecipe)
+        : current;
+    },
+    setSellingPrice: (id, sellingPrice) => changeItem(id, () => ({ sellingPrice })),
   };
 }

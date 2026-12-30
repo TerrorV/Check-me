@@ -23,6 +23,7 @@ import { PurchaseDialog } from './PurchaseDialog';
 import { ReceiptDialog } from './ReceiptDialog';
 import { toRequest } from './receiptDraft';
 import { ReceiptList } from './ReceiptList';
+import { SalesResult } from './SalesResult';
 import { ShareTable, type ShareRow } from './ShareTable';
 import { lastMonths, readSpending, type CurrencySpending, type Spending } from './spending';
 import { TrendChart } from './TrendChart';
@@ -162,10 +163,14 @@ export function SpendingView({ api }: { readonly api: InventoryApi }) {
         )}
         {data !== null &&
           (data.receiptCount === 0 ? (
-            <Typography>{t('insights.spending.empty')}</Typography>
+            <>
+              <Typography>{t('insights.spending.empty')}</Typography>
+              <SalesResult spending={data.spending} by={periods.by} />
+            </>
           ) : (
             <>
               <Totals data={data} by={periods.by} />
+              <SalesResult spending={data.spending} by={periods.by} />
               <PriceChanges spending={data.spending} onOpen={setReceiptId} />
               <ReceiptList receipts={data.receipts} hasMore={data.receipts.length < data.receiptCount} onMore={() => setPages(pages + 1)} onOpen={setReceiptId} />
             </>
