@@ -23,6 +23,8 @@ import {
   type StockItem,
   type StockLocation,
 } from './client';
+import { ExpiryField } from './ExpiryField';
+import { expiryDay, isExpiryWrong, noExpiry, useLastSpan, type Expiry, type ReadLastSpan } from './expiry';
 import { describeFailure, describeUnitRefusal, type Problem } from './failures';
 import { ProblemAlert } from './ProblemAlert';
 import { ScanToPick } from './ScanToPick';
@@ -36,6 +38,8 @@ interface IntakeCardProps {
   readonly items: readonly StockItem[];
   readonly locations: readonly StockLocation[];
   readonly api: InventoryApi;
+  /** How long an item kept the last time; null when InventoryService does not keep a date for each purchase. */
+  readonly readLastSpan: ReadLastSpan | null;
   /** The entry is done (assigned or dismissed); `message` says what happened. */
   readonly onDone: (entry: IntakeEntry, message: string) => void;
   /** A 422 named the units the item accepts. */
@@ -67,8 +71,8 @@ function initialChoice(entry: IntakeEntry, items: readonly StockItem[]): Choice 
     : 'new';
 }
 
-/** One purchase to put away: item (the suggestion preselected), quantity, unit and locations; or dismiss it. */
-export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnits, onItemFound }: IntakeCardProps) {
+/** One purchase to put away: item (the suggestion preselected), quantity, unit, best-before date and locations; or dismiss it. */
+export function IntakeCard({ entry, items, locations, api, readLastSpan, onDone, onAllowedUnits, onItemFound }: IntakeCardProps) {
   const texts = useTexts();
   const { t } = texts;
   const [choice, setChoice] = useState<Choice>(() => initialChoice(entry, items));
@@ -79,6 +83,8 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
   const [quantityError, setQuantityError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [unitError, setUnitError] = useState<string | null>(null);
+  const [expiry, setExpiry] = useState(noExpiry);
+  const [isDateWrong, setIsDateWrong] = useState(false);
   const [error, setError] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -143,13 +149,17 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
     const nameProblem = choice === 'new' && newName.trim() === '' ? t('common.nameMissing') : null;
     setQuantityError(quantityProblem);
     setNameError(nameProblem);
-    if (!parsed.ok || parsed.amount === null || nameProblem !== null) {
+    const hasWrongDate = isExpiryWrong(expiry);
+    setIsDateWrong(hasWrongDate);
+    if (!parsed.ok || parsed.amount === null || nameProblem !== null || hasWrongDate) {
       return;
     }
+    const expiresAt = expiryDay(expiry);
     const request: AssignIntakeRequest = {
       ...(choice === 'new' ? { newItem: { name: newName.trim(), baseUnit: shownUnit } } : { itemId: choice }),
       quantity: parsed.amount.quantity,
       unit: shownUnit,
+      ...(expiresAt !== null && { expiresAt }),
       locationIds,
     };
     setBusy(true);
@@ -295,6 +305,18 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
                 {unitError}
               </Typography>
             )}
+            {readLastSpan !== null && (
+              <PurchaseExpiry
+                read={readLastSpan}
+                item={chosenItem}
+                value={expiry}
+                isWrong={isDateWrong}
+                onChange={(next) => {
+                  setExpiry(next);
+                  setIsDateWrong(false);
+                }}
+              />
+            )}
             {locations.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
                 {t('inventory.intake.noLocations')}
@@ -335,4 +357,17 @@ export function IntakeCard({ entry, items, locations, api, onDone, onAllowedUnit
       {__FEATURE_SCAN__ && scanning && <ScanToPick api={api} onFound={pickScanned} onClose={() => setScanning(false)} />}
     </Card>
   );
+}
+
+interface PurchaseExpiryProps {
+  readonly read: ReadLastSpan;
+  /** Undefined for a new one. */
+  readonly item: StockItem | undefined;
+  readonly value: Expiry;
+  readonly isWrong: boolean;
+  readonly onChange: (value: Expiry) => void;
+}
+
+function PurchaseExpiry({ read, item, ...field }: PurchaseExpiryProps) {
+  return <ExpiryField last={useLastSpan(read, item)} {...field} />;
 }

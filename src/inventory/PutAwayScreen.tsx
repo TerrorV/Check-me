@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -8,6 +8,7 @@ import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
 import type { Unit } from '../store/types';
 import type { IntakeEntry, InventoryApi, InventoryFailure, StockItem, StockLocation } from './client';
+import { createReadLastSpan } from './expiry';
 import { describeFailure } from './failures';
 import { IntakeCard } from './IntakeCard';
 import { ProblemAlert } from './ProblemAlert';
@@ -20,6 +21,8 @@ type Load =
       readonly entries: readonly IntakeEntry[];
       readonly items: readonly StockItem[];
       readonly locations: readonly StockLocation[];
+      /** InventoryService keeps a best-before date for each purchase; one from before INV-113 would drop it without a word. */
+      readonly keepsDates: boolean;
     };
 
 async function loadAll(api: InventoryApi): Promise<Load> {
@@ -33,7 +36,9 @@ async function loadAll(api: InventoryApi): Promise<Load> {
   if (!locations.ok) {
     return { kind: 'failed', failure: locations };
   }
-  return { kind: 'ready', entries: entries.value, items: items.value, locations: locations.value };
+  // Items tell; while there are none, the call for what expires does.
+  const keepsDates = items.value.length > 0 ? items.value.some(({ portions }) => portions !== undefined) : entries.value.length > 0 && (await api.getExpiring()).ok;
+  return { kind: 'ready', entries: entries.value, items: items.value, locations: locations.value, keepsDates };
 }
 
 /** Pending intake (purchases ticked off on the shopping list): assign each to an item with locations, or dismiss it. */
@@ -43,6 +48,7 @@ export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const readLastSpan = useMemo(() => createReadLastSpan(api), [api]);
 
   useEffect(() => {
     let live = true;
@@ -134,6 +140,7 @@ export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
             items={load.items}
             locations={load.locations}
             api={api}
+            readLastSpan={load.keepsDates ? readLastSpan : null}
             onDone={done}
             onAllowedUnits={narrowUnits}
             onItemFound={addItem}

@@ -66,7 +66,8 @@ const words = {
     used: 'What was used',
     grams: 'Flour (g)',
     eggs: 'Eggs (pcs)',
-    expires: 'Expires on (optional)',
+    aDate: 'A date',
+    expires: 'Best before',
     expiresWrong: 'Enter a whole date, today or later.',
     nothingMade: 'Enter how many you made.',
     quantityMissing: 'Enter the quantity.',
@@ -88,7 +89,7 @@ const words = {
     undoDeleted: 'This batch cannot be undone: Muffin was deleted from the inventory.',
     unreachable: /^Could not reach InventoryService\./,
     empty: 'No sales or batches yet.',
-    row: /^Made: Muffin 20 pcs\..* · expires Jan 31, 2027Used: Flour 1 kg\.Undo$/,
+    row: /^Made: Muffin 20 pcs\..* · best before Jan 31, 2027Used: Flour 1 kg\.Undo$/,
     rowUndone: /^Sold: Latte 1 pcs\..*Missing: Milk 50 ml\.Undone Dec 30, 2026/,
     undoThis: 'Undo – Made: Muffin 20 pcs.',
     undoBatch: ['Undo this batch?', 'What it used goes back into the stock, and what it made is taken out again.'],
@@ -126,7 +127,8 @@ const words = {
     used: 'Какво е изразходвано',
     grams: 'Flour (г)',
     eggs: 'Eggs (бр.)',
-    expires: 'Срок на годност (по желание)',
+    aDate: 'Дата',
+    expires: 'Най-добър до',
     expiresWrong: 'Въведи цяла дата, днес или по-късно.',
     nothingMade: 'Въведи колко направи.',
     quantityMissing: 'Въведи количество.',
@@ -148,7 +150,7 @@ const words = {
     undoDeleted: 'Тази партида не може да се отмени: продуктът „Muffin“ е изтрит от наличностите.',
     unreachable: /^Няма връзка с InventoryService\./,
     empty: 'Още няма продажби и партиди.',
-    row: /^Направено: Muffin 20 бр\..* · срок на годност: 31\.01\.2027 г\.Изразходвано: Flour 1 кг\.Отмени$/,
+    row: /^Направено: Muffin 20 бр\..* · най-добър до 31\.01\.2027 г\.Изразходвано: Flour 1 кг\.Отмени$/,
     rowUndone: /^Продадено: Latte 1 бр\..*Не достигнаха: Milk 50 мл\.Отменено на 30\.12\.2026/,
     undoThis: 'Отмени – Направено: Muffin 20 бр.',
     undoBatch: ['Да се отмени ли тази партида?', 'Изразходваното се връща в запаса, а направеното се вади от него.'],
@@ -186,7 +188,8 @@ const words = {
     used: 'Qué se ha gastado',
     grams: 'Flour (g)',
     eggs: 'Eggs (uds.)',
-    expires: 'Caduca el (opcional)',
+    aDate: 'Una fecha',
+    expires: 'Consumo preferente',
     expiresWrong: 'Escribe una fecha completa, de hoy en adelante.',
     nothingMade: 'Escribe cuánto has hecho.',
     quantityMissing: 'Escribe la cantidad.',
@@ -208,7 +211,7 @@ const words = {
     undoDeleted: 'Esta tanda no se puede deshacer: el producto «Muffin» se ha eliminado del inventario.',
     unreachable: /^No se ha podido conectar con InventoryService\./,
     empty: 'Todavía no hay ventas ni tandas.',
-    row: /^Hecho: Muffin 20 uds\..* · caduca el 31 ene 2027Gastado: Flour 1 kg\.Deshacer$/,
+    row: /^Hecho: Muffin 20 uds\..* · consumo preferente: 31 ene 2027Gastado: Flour 1 kg\.Deshacer$/,
     rowUndone: /^Vendido: Latte 1 ud\..*Faltaba: Milk 50 ml\.Deshecho el 30 dic 2026/,
     undoThis: 'Deshacer – Hecho: Muffin 20 uds.',
     undoBatch: ['¿Deshacer esta tanda?', 'Lo gastado vuelve a las existencias y lo que se hizo se resta de ellas.'],
@@ -541,6 +544,7 @@ describe.each(languages)('in %s', (language) => {
       expect(field(w.grams)).toHaveValue('1000');
       await fill(user, w.grams, language === 'en' ? '1000.5' : '1000,5');
       expect(field(w.eggs)).toHaveValue('4'); // still from the recipe
+      await user.click(button(w.aDate));
       const expires = screen.getByLabelText(w.expires);
       fireEvent.change(expires, { target: { value: '2020-01-31' } });
       await user.click(button(w.recordBatch));

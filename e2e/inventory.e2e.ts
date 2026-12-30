@@ -396,7 +396,8 @@ test('a batch of 20, 3 sold from stock, 2 made to order, a sale short of stock, 
   expect(await amounts()).toMatchObject({ Flour: 5 });
   await expect(page.getByRole('dialog', { name: 'Made a batch' })).toBeVisible();
   await dialog.getByLabel('How many failed (pcs)').fill('0');
-  await dialog.getByLabel('Expires on (optional)').fill('2099-01-31');
+  await dialog.getByRole('group', { name: 'Best before (optional)' }).getByRole('button', { name: 'A date' }).click();
+  await dialog.getByLabel('Best before', { exact: true }).fill('2099-01-31');
   await button(page, 'Record the batch').click();
   await expect(status).toContainText('Made: Muffin 20 pcs. Used: Flour 833.333 g, Eggs 3.333 pcs.');
   await expect(dialog).toHaveCount(0);
@@ -465,7 +466,7 @@ test('a batch of 20, 3 sold from stock, 2 made to order, a sale short of stock, 
   await expect(log.nth(0)).toContainText('Sold: Latte 3 pcs.');
   await expect(log.nth(0)).toContainText(new RegExp(`Undone .* by ${ana}$`));
   await expect(log.nth(1)).toContainText(`by ${ana}`);
-  await expect(log.nth(2)).toContainText('expires Jan 31, 2099');
+  await expect(log.nth(2)).toContainText('best before Jan 31, 2099');
   await button(other, 'Undo – Made: Muffin 20 pcs.').click();
   const question = other.getByRole('alertdialog');
   await question.getByRole('button', { name: 'Undo' }).click();

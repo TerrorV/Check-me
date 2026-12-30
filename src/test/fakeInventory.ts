@@ -5,7 +5,8 @@
 // and mode with their 400s, one open suggestion per low item, accept pushes once with a fixed list item id, a failed
 // push stays queued, dismiss only before the push, a closed suggestion refuses both) and the sale and batch rules of
 // INV-104/INV-105 (all or nothing, what is made to order takes its recipe's lines, a key counts once, recordShort takes
-// what is there, undo once and not when the product is gone) that the screens rely on.
+// what is there, undo once and not when the product is gone) and the dates of INV-113 (what goes out takes the oldest first,
+// what is thrown away only its own date) that the screens rely on.
 import type {
   AssignIntakeRequest,
   Basket,
@@ -16,6 +17,8 @@ import type {
   ConsumptionLine,
   ConsumptionProposal,
   ConsumptionStatus,
+  DiscardRequest,
+  ExpiringStock,
   FoodGroup,
   IntakeEntry,
   InventoryApi,
@@ -59,6 +62,7 @@ import {
   type SentSpending,
   type SentTrends,
 } from '../inventory/insightsClient';
+import { daysSince } from '../receipts/day';
 import type { Unit } from '../store/types';
 import type { FakeBasket } from './fakeBasket';
 import type { FakeRecognitionService } from './fakeRecognition';
@@ -145,6 +149,30 @@ function round3(value: number): number {
   return (Math.sign(value) * Math.round(Math.abs(value) * 1000)) / 1000;
 }
 
+/**
+ * The item after so much came in (with this date) or went out: from its oldest date first, or from this one only. An item
+ * without portions is in a service from before INV-113, and stays that way.
+ */
+function moved(item: StockItem, delta: number, expiresAt: string | null = null, onlyThatDate = false): StockItem {
+  const amount = round3(item.amount + delta);
+  if (item.portions === undefined) {
+    return { ...item, amount };
+  }
+  let portions = item.portions.some((x) => x.expiresAt === expiresAt) || delta <= 0 ? item.portions : [...item.portions, { expiresAt, amount: 0 }];
+  if (delta > 0) {
+    portions = portions.map((x) => (x.expiresAt === expiresAt ? { ...x, amount: round3(x.amount + delta) } : x));
+  } else {
+    let left = -delta;
+    portions = portions.map((x) => {
+      const taken = onlyThatDate && x.expiresAt !== expiresAt ? 0 : Math.min(left, x.amount);
+      left = round3(left - taken);
+      return { ...x, amount: round3(x.amount - taken) };
+    });
+  }
+  const byDate = portions.filter((x) => x.amount > 0).sort((a, b) => (a.expiresAt ?? '9999').localeCompare(b.expiresAt ?? '9999'));
+  return { ...item, amount, portions: byDate };
+}
+
 const recipeNotFound: InventoryFailure = { ok: false, status: 404, title: 'Recipe not found.' };
 
 type Method = keyof InventoryApi | keyof InsightsApi;
@@ -175,6 +203,10 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
   movements: StockMovement[];
   /** Every recordMovement call with its key, accepted or not. */
   readonly recorded: { itemId: number; request: MovementRequest; idempotencyKey: string }[] = [];
+  /** Every discard call with its key, answered or not. */
+  readonly discarded: { itemId: number; request: DiscardRequest; idempotencyKey: string }[] = [];
+  /** It keeps a date for each purchase (INV-113). */
+  readonly hasDates: boolean;
   private readonly byKey = new Map<string, { itemId: number; body: string; movement: StockMovement }>();
   private nextMovementId = 5000;
   readonly calls: Method[] = [];
@@ -236,6 +268,8 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     init: {
       entries?: IntakeEntry[];
       items?: StockItem[];
+      /** When left out: as the items have it. */
+      hasDates?: boolean;
       barcodes?: Readonly<Record<string, number>>;
       capabilities?: Partial<Capabilities>;
       products?: Readonly<Record<string, Product>>;
@@ -262,6 +296,7 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     this.receipts = init.receipts?.map((request, i) => ({ id: i + 1, memberId: null, savedAt: `${request.day}T18:00:00Z`, request })) ?? (init.receipt === undefined ? undefined : []);
     this.spending = init.spending ?? {};
     this.items = init.items ?? [];
+    this.hasDates = init.hasDates ?? this.items.some(({ portions }) => portions !== undefined);
     this.barcodes = init.barcodes ?? {};
     this.capabilities = { productLookup: false, recognition: false, modes: [], allowance: null, ...init.capabilities };
     this.products = init.products ?? {};
@@ -339,12 +374,16 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     return maker?.product == null ? null : { recipeId: maker.id, recipeName: maker.name, mode: maker.product.mode };
   }
 
+  private newItem(name: string, baseUnit: Unit): StockItem {
+    return stockItem(this.nextItemId++, name.trim(), { baseUnit, ...(this.hasDates && { portions: [] }) });
+  }
+
   async createItem(name: string, baseUnit: Unit): Promise<InventoryResult<StockItem>> {
     const failure = this.injected('createItem');
     if (failure !== undefined) {
       return failure;
     }
-    const created = stockItem(this.nextItemId++, name.trim(), { baseUnit });
+    const created = this.newItem(name, baseUnit);
     this.items = [...this.items, created];
     return { ok: true, value: created };
   }
@@ -427,8 +466,7 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     }
     let item = this.items.find((x) => x.id === request.itemId);
     if (request.newItem != null) {
-      const baseUnit = request.newItem.baseUnit as Unit;
-      item = stockItem(this.nextItemId++, request.newItem.name.trim(), { baseUnit });
+      item = this.newItem(request.newItem.name, request.newItem.baseUnit as Unit);
     }
     if (item === undefined) {
       return { ok: false, status: 400, title: 'Item not found.' };
@@ -437,14 +475,14 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
       return { ok: false, status: 422, title: 'Unit not allowed for this item.', allowedUnits: item.allowedUnits };
     }
     const added = this.locations.filter((l) => request.locationIds.includes(l.id) && !item.locations.some((x) => x.id === l.id));
-    const updated: StockItem = {
-      ...item,
-      amount: item.amount + toBase(request.quantity, request.unit as Unit, item.baseUnit),
-      locations: [...item.locations, ...added],
-    };
+    const delta = toBase(request.quantity, request.unit as Unit, item.baseUnit);
+    const updated: StockItem = { ...moved(item, delta, request.expiresAt), locations: [...item.locations, ...added] };
     this.items = [...this.items.filter((x) => x.id !== updated.id), updated];
     this.entries = this.entries.filter((e) => e.id !== entryId);
     this.assigned.push({ entryId, request });
+    if (this.hasDates) {
+      this.keep(updated, delta, { reason: 'intake', ...(request.expiresAt != null && { expiresAt: request.expiresAt }) });
+    }
     return { ok: true, value: { itemId: updated.id } };
   }
 
@@ -470,6 +508,56 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
       return { ok: false, status: 404, title: 'Item not found.' };
     }
     return { ok: true, value: this.movements.filter((m) => m.itemId === itemId) };
+  }
+
+  private keep({ id, baseUnit, amount }: StockItem, delta: number, extra: Pick<StockMovement, 'reason'> & Partial<StockMovement>): StockMovement {
+    const movement: StockMovement = {
+      ...{ id: this.nextMovementId++, itemId: id, delta, enteredQuantity: delta, enteredUnit: baseUnit },
+      ...{ sourceRef: null, memberId: null, note: null, createdAt: new Date().toISOString(), amountAfter: amount },
+      ...extra,
+    };
+    this.movements = [...this.movements, movement];
+    return movement;
+  }
+
+  async getExpiring(): Promise<InventoryResult<ExpiringStock[]>> {
+    const failure = this.injected('getExpiring') ?? (this.hasDates ? undefined : { ok: false, status: 404, title: 'Not found.' });
+    if (failure !== undefined) {
+      return failure;
+    }
+    const value = this.items.flatMap(({ id, name, baseUnit, locations, portions = [] }) =>
+      portions.flatMap(({ expiresAt, amount }) =>
+        expiresAt !== null && daysSince(expiresAt) >= -7 ? [{ itemId: id, itemName: name, expiresAt, amount, unit: baseUnit, locations }] : [],
+      ),
+    );
+    return { ok: true, value: value.sort((a, b) => a.expiresAt.localeCompare(b.expiresAt) || a.itemName.localeCompare(b.itemName)) };
+  }
+
+  async discard(itemId: number, request: DiscardRequest, idempotencyKey: string): Promise<InventoryResult<StockMovement>> {
+    this.discarded.push({ itemId, request, idempotencyKey });
+    const body = JSON.stringify(['discard', itemId, request]);
+    const earlier = this.byKey.get(idempotencyKey);
+    const item = this.items.find((x) => x.id === itemId);
+    const failure = this.injected('discard');
+    if (failure !== undefined || item === undefined) {
+      return failure ?? { ok: false, status: 404, title: 'Item not found.' };
+    }
+    if (earlier !== undefined) {
+      return earlier.body === body
+        ? this.answer('discard', earlier.movement)
+        : { ok: false, status: 409, title: 'Idempotency key already used.', code: 'idempotency-key-conflict' };
+    }
+    const { quantity, unit, expiresAt } = request;
+    const required = toBase(quantity, unit, item.baseUnit);
+    const available = item.portions?.find((x) => x.expiresAt === expiresAt)?.amount ?? 0;
+    if (available < required) {
+      return { ok: false, status: 409, title: 'Not enough stock.', code: 'insufficient-stock', baseUnit: item.baseUnit, available, required };
+    }
+    const updated = moved(item, -required, expiresAt, true);
+    this.items = this.items.map((x) => (x.id === itemId ? updated : x));
+    const movement = this.keep(updated, -required, { reason: 'consumption', waste: true, expiresAt, enteredQuantity: -quantity, enteredUnit: unit });
+    this.byKey.set(idempotencyKey, { itemId, body, movement });
+    return this.answer('discard', movement);
   }
 
   async recordMovement(itemId: number, request: MovementRequest, idempotencyKey: string): Promise<InventoryResult<StockMovement>> {
@@ -526,7 +614,7 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
       createdAt: new Date().toISOString(),
       amountAfter,
     };
-    this.items = this.items.map((x) => (x.id === itemId ? { ...x, amount: amountAfter } : x));
+    this.items = this.items.map((x) => (x.id === itemId ? moved(x, delta) : x));
     this.movements = [...this.movements, movement];
     this.byKey.set(idempotencyKey, { itemId, body, movement });
     return this.answer('recordMovement', movement);
@@ -617,7 +705,7 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
         },
       ];
     }
-    this.items = this.items.map((x) => ({ ...x, amount: after.get(x.id) ?? x.amount }));
+    this.items = this.items.map((x) => moved(x, round3((after.get(x.id) ?? x.amount) - x.amount)));
     return { ok: true, value: this.store({ ...found, status: 'confirmed' }) };
   }
 
@@ -759,12 +847,12 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     if (shortfalls.length > 0) {
       return this.short(shortfalls);
     }
-    this.items = this.items.map((x) => ({ ...x, amount: running.get(x.id) ?? x.amount }));
+    this.items = this.items.map((x) => moved(x, round3((running.get(x.id) ?? x.amount) - x.amount)));
     return undefined;
   }
 
-  private addStock(itemId: number, amount: number): void {
-    this.items = this.items.map((x) => (x.id === itemId ? { ...x, amount: round3(x.amount + amount) } : x));
+  private addStock(itemId: number, amount: number, expiresAt: string | null = null): void {
+    this.items = this.items.map((x) => (x.id === itemId ? moved(x, amount, expiresAt) : x));
   }
 
   /** What an earlier call with the key recorded: its ID, a conflict, or nothing. */
@@ -888,7 +976,7 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     if (refused !== undefined) {
       return refused;
     }
-    this.addStock(product.itemId, this.inBase({ ...product, quantity: good }));
+    this.addStock(product.itemId, this.inBase({ ...product, quantity: good }), expiresOn);
     const cost = this.receipts === undefined ? undefined : batchCostOf(recipe, lines, good, failed, this.priced());
     const batch: Batch = {
       ...this.newRecord(idempotencyKey, request),

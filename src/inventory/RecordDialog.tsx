@@ -23,11 +23,15 @@ interface RecordDialogProps {
   readonly unsaved: string;
   /** Why it was refused; above the buttons, where it cannot be scrolled out of sight. */
   readonly problem?: ReactNode;
+  /** A question or two: not all of the screen on a phone. */
+  readonly isSmall?: boolean;
+  /** Where to look whether it was recorded; the last sales and batches when left out. */
+  readonly lookIn?: string;
   readonly children: ReactNode;
 }
 
-/** The dialog around a sale or a batch that is entered. */
-export function RecordDialog({ recording, title, submitLabel, onSubmit, unsaved, problem, children }: RecordDialogProps) {
+/** The dialog around something that is recorded, such as a sale or a batch. */
+export function RecordDialog({ recording, title, submitLabel, onSubmit, unsaved, problem, isSmall = false, lookIn, children }: RecordDialogProps) {
   const { t } = useTexts();
   const id = useId();
   const isPhone = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -60,7 +64,7 @@ export function RecordDialog({ recording, title, submitLabel, onSubmit, unsaved,
 
   return (
     <>
-      <Dialog open fullWidth fullScreen={isPhone} onClose={recording.leave} aria-labelledby={`${id}-title`}>
+      <Dialog open fullWidth maxWidth={isSmall ? 'xs' : 'sm'} fullScreen={isPhone && !isSmall} onClose={recording.leave} aria-labelledby={`${id}-title`}>
         <Box
           component="form"
           ref={form}
@@ -68,7 +72,7 @@ export function RecordDialog({ recording, title, submitLabel, onSubmit, unsaved,
           onSubmit={submit}
           sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}
         >
-          <DialogTitle id={`${id}-title`}>{title}</DialogTitle>
+          <DialogTitle id={`${id}-title`} sx={{ overflowWrap: 'anywhere' }}>{title}</DialogTitle>
           <DialogContent>
             {/* Without an answer nothing may be changed: see `Recording.unanswered`. */}
             <Box
@@ -113,7 +117,7 @@ export function RecordDialog({ recording, title, submitLabel, onSubmit, unsaved,
         ) : (
           <ConfirmDialog
             title={t('inventory.record.closeUnanswered')}
-            lines={[t('inventory.record.lookFirst', { log: t('inventory.log.open') })]}
+            lines={[t('inventory.record.lookFirst', { log: lookIn ?? t('inventory.log.open') })]}
             confirmLabel={t('common.close')}
             onConfirm={recording.discard}
             onClose={recording.stay}

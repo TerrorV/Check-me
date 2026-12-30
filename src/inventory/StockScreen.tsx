@@ -16,6 +16,7 @@ import type { InventoryApi, InventoryFailure, StockItem } from './client';
 import { describeFailure } from './failures';
 import { ProblemAlert } from './ProblemAlert';
 import { SellAndMake } from './SellAndMake';
+import { inventoryHash, itemOfStock } from './route';
 import { StockItemView } from './StockItemView';
 import { formatQuantity, type LoadPeople } from './stockFormat';
 
@@ -45,7 +46,7 @@ export function StockScreen({ api, loadPeople }: StockScreenProps) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState(() => itemOfStock(window.location.hash));
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -97,6 +98,13 @@ export function StockScreen({ api, loadPeople }: StockScreenProps) {
     });
   };
 
+  const closeItem = (): void => {
+    setOpenId(null);
+    if (itemOfStock(window.location.hash) !== null) {
+      window.history.replaceState(null, '', inventoryHash('stock')); // else a reload would open the item again
+    }
+  };
+
   const open = openId === null ? undefined : load.items.find((item) => item.id === openId);
   if (open !== undefined) {
     return (
@@ -105,7 +113,7 @@ export function StockScreen({ api, loadPeople }: StockScreenProps) {
         items={load.items}
         api={api}
         loadPeople={loadPeople}
-        onBack={() => setOpenId(null)}
+        onBack={closeItem}
         onChange={(changed) =>
           setLoad((current) =>
             current.kind === 'ready'
@@ -116,7 +124,7 @@ export function StockScreen({ api, loadPeople }: StockScreenProps) {
         onItems={setItems}
         onStockChange={refresh}
         onGone={() => {
-          setOpenId(null);
+          closeItem();
           setNotice(t('inventory.itemGone', { name: open.name }));
           reload();
         }}

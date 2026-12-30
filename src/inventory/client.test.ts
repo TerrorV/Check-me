@@ -819,6 +819,45 @@ describe('InventoryService client', () => {
     expect(await api.getItemByBarcode('96385074')).toEqual({ ok: false, status: 404, title: 'Barcode not found.' });
   });
 
+  it('reads what expires and what is left of each date, and records what was thrown away', async () => {
+    const stock = { itemId: 1, itemName: 'Milk', expiresAt: '2027-01-02', isPast: false, amount: 2, unit: 'l', locations: [{ id: 10, name: 'Fridge' }] };
+    const item = { id: 1, name: 'Milk', baseUnit: 'l', amount: 3 };
+    const movement = { ...{ id: 9, itemId: 1, delta: -2, reason: 'consumption', enteredQuantity: -2, enteredUnit: 'l' }, ...{ createdAt: '2026-12-30T08:00:00Z', amountAfter: 1 } };
+    const answers = [
+      json(200, [stock]),
+      json(200, [{ ...item, portions: [{ expiresAt: '2027-01-02', amount: 2 }, { expiresAt: null, amount: 1 }] }, { ...item, portions: [] }, item]),
+      json(200, { ...movement, expiresAt: '2027-01-02', waste: true }),
+      json(200, [{ ...movement, expiresAt: null, waste: false }]),
+    ];
+    const { requests, api } = recording(() => answers.shift() as Response);
+
+    expect(await api.getExpiring()).toEqual({
+      ok: true,
+      value: [{ itemId: 1, itemName: 'Milk', expiresAt: '2027-01-02', amount: 2, unit: 'l', locations: [{ id: 10, name: 'Fridge' }] }],
+    });
+    const items = await api.getItems();
+    // The last one is from an InventoryService that does not keep dates apart.
+    expect(items.ok && items.value.map(({ portions }) => portions)).toEqual([
+      [{ expiresAt: '2027-01-02', amount: 2 }, { expiresAt: null, amount: 1 }],
+      [],
+      undefined,
+    ]);
+    expect(await api.discard(1, { quantity: 2, unit: 'l', expiresAt: '2027-01-02' }, 'k-1')).toMatchObject({
+      ok: true,
+      value: { id: 9, reason: 'consumption', amountAfter: 1, expiresAt: '2027-01-02', waste: true },
+    });
+    const history = await api.getMovements(1);
+    expect(history.ok && Object.keys(history.value[0])).not.toEqual(expect.arrayContaining(['expiresAt']));
+    expect(history.ok && Object.keys(history.value[0])).not.toEqual(expect.arrayContaining(['waste']));
+
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    const asked = new URL(requests[0].url);
+    expect([asked.pathname, Object.fromEntries(asked.searchParams)]).toEqual(['/api/expiring', { days: '7', timeZone }]);
+    expect(`${requests[2].method} ${new URL(requests[2].url).pathname}`).toBe('POST /api/Items/1/discard');
+    expect(requests[2].headers.get('Idempotency-Key')).toBe('k-1');
+    expect(await requests[2].json()).toEqual({ quantity: 2, unit: 'l', expiresAt: '2027-01-02' });
+  });
+
   it('sets reorder settings by writing back the item it just read with only those two fields changed', async () => {
     const item = {
       id: 1,

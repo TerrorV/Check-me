@@ -61,6 +61,19 @@ export interface StockMovement {
   readonly amountAfter: number;
   /** The account that made it; null for a job, and for what was made without accounts. */
   readonly memberId: string | null;
+  /** The best-before date of what came in, or the one date of what was thrown away: YYYY-MM-DD; absent without one. */
+  readonly expiresAt?: string;
+  /** It was thrown away; a movement of reason `consumption`. */
+  readonly waste?: true;
+}
+
+/** What was thrown away of an item: of the stock with this date. */
+export interface DiscardRequest {
+  /** More than 0. */
+  readonly quantity: number;
+  readonly unit: Unit;
+  /** YYYY-MM-DD */
+  readonly expiresAt: string;
 }
 
 /** A purchase read from the shopping list, waiting to be put away. */
@@ -415,6 +428,26 @@ export interface UnitConversion {
   readonly baseAmount: number;
 }
 
+/** How much of an item is left with one best-before date (InventoryService PLAN D23). */
+export interface StockPortion {
+  /** YYYY-MM-DD; null for what has none. */
+  readonly expiresAt: string | null;
+  /** In the item's base unit. */
+  readonly amount: number;
+}
+
+/** Stock of one item with one date that is near or past. */
+export interface ExpiringStock {
+  readonly itemId: number;
+  readonly itemName: string;
+  /** YYYY-MM-DD */
+  readonly expiresAt: string;
+  readonly amount: number;
+  /** The item's base unit. */
+  readonly unit: Unit;
+  readonly locations: readonly StockLocation[];
+}
+
 export interface StockItem {
   readonly id: number;
   readonly name: string;
@@ -435,6 +468,11 @@ export interface StockItem {
   readonly madeBy: { readonly recipeId: number; readonly recipeName: string; readonly mode: ProductionMode } | null;
   /** For one piece, kg or l, in the currency of the household; absent when it has none. */
   readonly sellingPrice?: number;
+  /**
+   * What is in stock by date, the oldest first, and last what has none; together they are `amount`. Whatever goes out takes
+   * the oldest first. Absent from an InventoryService that does not keep dates apart (before INV-113).
+   */
+  readonly portions?: readonly StockPortion[];
 }
 
 /** An item's reorder settings as the user edits them; suggest and auto need a threshold. */
@@ -574,6 +612,16 @@ export interface InventoryApi {
   getMovements(itemId: number): Promise<InventoryResult<StockMovement[]>>;
   /** Sending the same key and body again writes nothing and answers the first result. */
   recordMovement(itemId: number, request: MovementRequest, idempotencyKey: string): Promise<InventoryResult<StockMovement>>;
+  /**
+   * Records what was thrown away, with a key as for a movement. 409 `insufficient-stock`: `available` is what there is with
+   * this date.
+   */
+  discard(itemId: number, request: DiscardRequest, idempotencyKey: string): Promise<InventoryResult<StockMovement>>;
+  /**
+   * What is past its date or expires within a week, on the device's calendar, the oldest date first; an item is there once
+   * for each date. 404 from an InventoryService without it, 403 for staff.
+   */
+  getExpiring(): Promise<InventoryResult<ExpiringStock[]>>;
   /** Proposals with this status, oldest first. */
   getProposals(status: ConsumptionStatus): Promise<InventoryResult<ConsumptionProposal[]>>;
   /** Replaces every line of a proposed proposal. */
@@ -681,6 +729,18 @@ export function toStockItem(item: Schemas['Item']): StockItem {
         ? null
         : { recipeId: item.madeBy.recipeId ?? 0, recipeName: item.madeBy.recipeName ?? '', mode: item.madeBy.mode ?? 'forStock' },
     ...(item.sellingPrice != null && { sellingPrice: item.sellingPrice }),
+    ...(item.portions != null && { portions: item.portions.map(({ expiresAt, amount }) => ({ expiresAt: expiresAt ?? null, amount: amount ?? 0 })) }),
+  };
+}
+
+function toExpiring({ itemId, itemName, expiresAt, amount, unit, locations }: Schemas['ExpiringStock']): ExpiringStock {
+  return {
+    itemId: itemId ?? 0,
+    itemName: itemName ?? '',
+    expiresAt: expiresAt ?? '',
+    amount: amount ?? 0,
+    unit: isUnit(unit) ? unit : 'pcs',
+    locations: (locations ?? []).map(toLocation),
   };
 }
 
@@ -833,6 +893,8 @@ function toMovement(movement: Schemas['StockMovement']): StockMovement {
     createdAt: movement.createdAt ?? '',
     amountAfter: movement.amountAfter ?? 0,
     memberId: text(movement.memberId) ?? null,
+    ...picked(movement, ['expiresAt'], text),
+    ...(movement.waste === true && { waste: true }),
   };
 }
 
@@ -1189,6 +1251,22 @@ export function createInventoryApi(
             },
           }),
         toMovement,
+      ),
+    discard: (itemId, { quantity, unit, expiresAt }, idempotencyKey) =>
+      call(
+        () =>
+          client.POST('/api/Items/{id}/discard', {
+            params: { path: { id: itemId }, header: { 'Idempotency-Key': idempotencyKey } },
+            body: { quantity, unit, expiresAt },
+          }),
+        toMovement,
+      ),
+    getExpiring: () =>
+      inOwnZone((zone) =>
+        call(
+          () => client.GET('/api/expiring', { params: { query: { days: 7, ...zone } } }),
+          (stock) => stock.map(toExpiring),
+        ),
       ),
     getProposals: (status) =>
       call(

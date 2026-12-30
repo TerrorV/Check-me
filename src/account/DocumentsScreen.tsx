@@ -21,6 +21,7 @@ import QrCode2Rounded from '@mui/icons-material/QrCode2Rounded';
 import StorefrontRounded from '@mui/icons-material/StorefrontRounded';
 import { useTexts } from '../i18n/context';
 import type { InventoryApi } from '../inventory/client';
+import { lazyPart } from '../inventory/lazyPart';
 import { listHash } from '../routing/shareLink';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
 import { NameDialog } from '../screens/NameDialog';
@@ -42,6 +43,9 @@ import { useAccount } from './useAccount';
 const BasketCard = __FEATURE_INVENTORY__
   ? lazy(() => import('../inventory/BasketCard').then((module) => ({ default: module.BasketCard })))
   : null;
+
+// Its own chunk as well: with it come the dialogs to record what was used.
+const UseSoonCard = __FEATURE_INVENTORY__ ? lazyPart(() => import('../inventory/UseSoonCard').then((module) => module.UseSoonCard)) : null;
 
 interface DocumentsScreenProps {
   readonly account: AccountSession;
@@ -238,6 +242,11 @@ export function DocumentsScreen({ account, household, stores, inventory }: Docum
         <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
           <CircularProgress aria-label={t('documents.opening')} />
         </Box>
+      )}
+      {UseSoonCard !== null && inventory !== null && (
+        <Suspense fallback={null}>
+          <UseSoonCard key={id} api={inventory} />
+        </Suspense>
       )}
       {/* Without a list that feeds the inventory there is nothing to see. */}
       {BasketCard !== null && inventory !== null && lists.some((list) => list.feedsInventory) && (

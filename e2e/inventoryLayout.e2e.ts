@@ -54,6 +54,7 @@ const languages = {
     notForUs: 'Not for us',
     months: 'Months',
     year: '12 months',
+    aDate: 'A date',
     packKg: 'How much is 1 kg of it?',
     purchase: 'Enter a purchase without a receipt',
     otherCosts: 'Change other costs and selling price',
@@ -99,6 +100,7 @@ const languages = {
     notForUs: 'Не е за нас',
     months: 'Месеци',
     year: '12 месеца',
+    aDate: 'Дата',
     packKg: 'Колко е 1 кг от него?',
     purchase: 'Въведи покупка без касов бон',
     otherCosts: 'Промени други разходи и продажна цена',
@@ -144,6 +146,7 @@ const languages = {
     notForUs: 'No es para nosotros',
     months: 'Meses',
     year: '12 meses',
+    aDate: 'Una fecha',
     packKg: '¿Cuánto es 1 kg?',
     purchase: 'Añadir una compra sin ticket',
     otherCosts: 'Cambiar otros gastos y precio de venta',
@@ -204,15 +207,18 @@ async function fakeInventory(page: Page, { products: [bread, milk, eggs], places
     missing: [noPrice, { itemId: 2, itemName: milk, reason: 'unitNotAllowed', purchase: pack }, { itemId: 1, itemName: bread, reason: 'otherCurrency', purchase: { ...pack, currency: 'BGN' } }, { ...noPrice, reason: 'recipeUnitNotAllowed' }],
   };
   const engine = (name: string, models: string[], key: object) => ({ name, kind: 'anthropic', models, needsKey: true, key });
+  const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('sv-SE');
+  const portions = [{ expiresAt: tomorrow, amount: 1000.5 }, { expiresAt: '2028-12-14', amount: 200 }, { expiresAt: null, amount: 34 }];
   const answers: Record<string, unknown> = {
     'GET /api/Locations': locations,
     'GET /api/Items': [
       item(1, bread, 'pcs', 1, ['pcs', 'g', 'kg'], { ...low(2, 'suggest'), madeBy: { recipeId: 1, recipeName: bread, mode: 'forStock' }, sellingPrice: 9.99 }),
-      item(2, milk, 'l', 1234.5, ['pcs', 'ml', 'l'], low(0.125, 'auto')),
+      item(2, milk, 'l', 1234.5, ['pcs', 'ml', 'l'], { ...low(0.125, 'auto'), portions }),
       item(3, eggs, 'pcs', 12, ['pcs']),
     ],
     'GET /api/Items/2/movements': [
-      movement(1, 'intake', 1500),
+      movement(1, 'intake', 1500, { expiresAt: '2028-12-14' }),
+      movement(3, 'consumption', -1250.5, { waste: true, expiresAt: '2026-12-13' }),
       movement(2, 'consumption', -250.5, { note: `${milk} for 6 servings`, sourceRef: 'consumption:3' }),
     ],
     'GET /api/Items/1/prices': { itemId: 1, current: null, prices: [] },
@@ -349,7 +355,16 @@ for (const [language, words] of Object.entries(languages)) {
       await open(page, '#/inventory');
       const purchase = page.getByRole('region', { name: words.products[1] });
       await expect(purchase).toBeVisible();
+      const dates = purchase.getByRole('group').filter({ has: button(page, words.aDate) });
+      await expect(dates.getByRole('button')).toHaveCount(5); // with the span from last time
       await fits(page, 'put-away');
+      await dates.getByRole('button').first().click();
+      await fits(page, 'put-away-span');
+      await dates.getByRole('button').last().click();
+      await button(page, words.putAway).first().click();
+      await expect(purchase.locator('input[type="date"]')).toHaveAttribute('aria-invalid', 'true');
+      await fits(page, 'put-away-date-wrong');
+      await dates.getByRole('button').last().click();
       await button(page, words.putAway).first().click();
       await purchase.getByText(words.details).click();
       await fits(page, 'put-away-failed');
@@ -359,7 +374,7 @@ for (const [language, words] of Object.entries(languages)) {
       await expect(row).toBeVisible();
       await fits(page, 'stock');
       await row.click();
-      await expect(page.getByRole('listitem')).toHaveCount(5);
+      await expect(page.getByRole('listitem')).toHaveCount(9);
       await fits(page, 'item');
       await button(page, words.packKg).click();
       await expect(page.getByRole('dialog').getByRole('textbox')).toBeVisible();
@@ -479,6 +494,7 @@ for (const [language, words] of Object.entries(languages)) {
       await button(page, words.made).click();
       await button(page, words.someFailed).click();
       await fits(page, 'batch');
+      await button(page, words.aDate).click();
       await dialog.getByRole('textbox').first().fill('');
       await dialog.locator('input[type="date"]').fill('2020-01-31');
       await button(page, words.recordBatch).click();

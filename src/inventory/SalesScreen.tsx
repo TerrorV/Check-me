@@ -9,6 +9,7 @@ import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
+import { toDate } from '../receipts/day';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
 import type { InventoryApi, InventoryFailure, StockItem } from './client';
 import { describeFailure } from './failures';
@@ -136,7 +137,7 @@ export function SalesScreen({ api, loadPeople }: SalesScreenProps) {
     return [
       formatWhen(createdAt, texts),
       ...by(memberId),
-      ...(expiresOn === null ? [] : [t('inventory.log.expires', { date: texts.formatDate(new Date(`${expiresOn}T00:00`)) })]),
+      ...(expiresOn === null ? [] : [t('inventory.expiry.until', { date: texts.formatDate(toDate(expiresOn)) })]),
     ].join(' · ');
   };
 

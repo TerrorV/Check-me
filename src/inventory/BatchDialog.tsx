@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -10,6 +10,8 @@ import { quantityText } from '../screens/amount';
 import { newId } from '../store/newId';
 import type { Batch, BatchRequest, ConsumptionLine, InventoryApi, InventoryFailure, Recipe, RecipeProduct, StockItem } from './client';
 import { CountDialog, type Correction } from './CountDialog';
+import { ExpiryField } from './ExpiryField';
+import { createReadLastSpan, expiryDay, isExpiryWrong, noExpiry, useLastSpan, type Expiry } from './expiry';
 import { describeFailure, type Problem } from './failures';
 import { ProblemAlert } from './ProblemAlert';
 import { RecordDialog } from './RecordDialog';
@@ -34,21 +36,15 @@ interface Draft {
   readonly failed: string | null;
   /** What was typed in place of the amounts worked out from the recipe, by the ID of its line. */
   readonly used: ReadonlyMap<number, string>;
-  readonly expiresOn: string;
+  readonly expiry: Expiry;
 }
 
 function draftOf({ id, product }: StockRecipe, decimalSign: string): Draft {
-  return { recipeId: id, good: String(product.quantity).replace('.', decimalSign), failed: null, used: new Map(), expiresOn: '' };
+  return { recipeId: id, good: String(product.quantity).replace('.', decimalSign), failed: null, used: new Map(), expiry: noExpiry };
 }
 
 /** The same for as long as nobody saves the recipe: that gives its lines new IDs. */
 const madeOf = ({ lines, product }: StockRecipe): string => JSON.stringify([lines, product]);
-
-/** Today on this device, as a date field has it. */
-function today(): string {
-  const now = new Date();
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
-}
 
 type Load =
   | { readonly kind: 'loading' }
@@ -81,7 +77,6 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
   const [isStockCurrent, setIsStockCurrent] = useState(true);
   const unconfirmed = useRef<Correction | null>(null);
   const failedField = useRef<HTMLInputElement>(null);
-  const dateField = useRef<HTMLInputElement>(null);
   const itemId = item?.id;
 
   const read = useCallback(async (): Promise<Load> => {
@@ -114,7 +109,9 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
   const recipes = load.kind === 'ready' ? load.recipes : [];
   const items = load.kind === 'ready' ? load.items : [];
   const recipe = recipes.find(({ id }) => id === draft?.recipeId);
-  const contentOf = (x: Draft | null): string => (x === null ? '' : JSON.stringify([x.recipeId, x.good, x.failed ?? '', [...x.used], x.expiresOn]));
+  const readLastSpan = useMemo(() => createReadLastSpan(api), [api]);
+  const lastSpan = useLastSpan(readLastSpan, items.find((x) => x.id === recipe?.product.itemId));
+  const contentOf = (x: Draft | null): string => (x === null ? '' : JSON.stringify([x.recipeId, x.good, x.failed ?? '', [...x.used], x.expiry]));
   const recording = useRecording({ isChanged: contentOf(draft) !== contentOf(initial), onClose });
 
   const edit = (change: Partial<Draft>): void => {
@@ -186,8 +183,7 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
     if (draft === null || recipe === undefined) {
       return;
     }
-    // A date that is only partly there looks empty, except to the browser.
-    const hasBadDate = dateField.current?.validity.badInput === true || (draft.expiresOn !== '' && draft.expiresOn < today());
+    const hasBadDate = isExpiryWrong(draft.expiry);
     setIsChecked(true);
     setIsDateWrong(hasBadDate);
     setShortages([]);
@@ -203,7 +199,7 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
       recipeId: recipe.id,
       good,
       failed,
-      expiresOn: draft.expiresOn === '' ? null : draft.expiresOn,
+      expiresOn: expiryDay(draft.expiry),
       lines: draft.used.size === 0 ? null : lines,
     };
     const key = newId();
@@ -276,7 +272,7 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
               onChange={(e) => {
                 const next = recipes.find(({ id }) => id === Number(e.target.value));
                 if (next !== undefined) {
-                  edit({ ...draftOf(next, decimalSign), expiresOn: draft.expiresOn });
+                  edit({ ...draftOf(next, decimalSign), expiry: draft.expiry });
                 }
               }}
               slotProps={{ select: { native: true } }}
@@ -364,16 +360,7 @@ export function BatchDialog({ api, item, onRecorded, onClose }: BatchDialogProps
                 );
               })}
             </Stack>
-            <TextField
-              type="date"
-              inputRef={dateField}
-              label={t('inventory.batch.expires')}
-              value={draft.expiresOn}
-              onChange={(e) => edit({ expiresOn: e.target.value })}
-              error={isChecked && isDateWrong}
-              helperText={isChecked && isDateWrong ? t('inventory.batch.expiresWrong') : undefined}
-              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: today(), max: '9999-12-31' } }}
-            />
+            <ExpiryField value={draft.expiry} last={lastSpan} isWrong={isChecked && isDateWrong} onChange={(expiry) => edit({ expiry })} />
           </Stack>
         )}
       </RecordDialog>
