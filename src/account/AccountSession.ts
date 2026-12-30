@@ -1034,11 +1034,16 @@ export class AccountSession {
     this.publishDocuments(data, { ...this.state.documents, [householdId]: documents });
   }
 
-  /** The account is not in it any more: its lists and stores go from the device. A page closed meanwhile does it later. */
+  /** The account is not in it any more: its lists and stores go from the device. What is closed meanwhile does it later. */
   private async forgetHousehold(householdId: string): Promise<void> {
     const { data, documents } = this.state;
     if (data !== null) {
-      await Promise.all([data.forgetHousehold(householdId), ...(documents[householdId] ?? []).map(({ id }) => data.forget(id))]);
+      try {
+        await Promise.all([data.forgetHousehold(householdId), ...(documents[householdId] ?? []).map(({ id }) => data.forget(id))]);
+      } catch (error) {
+        console.warn(`${brand.name}: a household could not be dropped from this device; trying again later`, error);
+        return; // its documents stay noted
+      }
       const left = Object.fromEntries(Object.entries(this.state.documents).filter(([id]) => id !== householdId));
       this.publishDocuments(data, left);
     }

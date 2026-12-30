@@ -7,6 +7,7 @@ import { readQrCodes } from '../scan/readQrCodes';
 import { button, choose, confirm, freshBrowserPerTest, gateway, item, openPage, signInAs, signInButton, user } from '../test/accountPages';
 import { FakeInventoryApi, recognized } from '../test/fakeInventory';
 import { engine, enteredKey, FakeRecognitionService } from '../test/fakeRecognition';
+import { openDeviceData, type DeviceData } from './deviceData';
 
 vi.mock('../photo/preparePhoto', () => ({ preparePhoto: vi.fn() }));
 vi.mock('../scan/readQrCodes', () => ({ readQrCodes: vi.fn() }));
@@ -155,5 +156,40 @@ describe('a scanned receipt', () => {
     await user.click(await button('Confirm (1)'));
     expect(await item('milk')).toBeChecked();
     expect(book.receiptCalls).toEqual([]);
+  });
+});
+
+describe('the data of an account that was closed', () => {
+  const unavailable = async () => new Response('{}', { status: 503 });
+
+  it.each([['ana'], [null]])('is still counted, and nothing fails: owner %s', async (owner) => {
+    const data = openDeviceData('', owner, unavailable);
+    expect(await data.unsent()).toBe(0);
+    data.close();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await data.unsent()).toBe(0);
+    await data.sync();
+    await data.receipts?.undo();
+  });
+
+  it('still has the receipt that waits', async () => {
+    const data = openDeviceData('', 'ana', unavailable);
+    await data.receipts?.save('home', { day: '2026-12-29', currency: 'EUR', total: 2.58, lines: [] });
+    data.close();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await data.unsent()).toBe(1);
+  });
+
+  it('is dropped later when its page is closed while it leaves the household', async () => {
+    const { page, home } = await open('Ana');
+    await waitFor(() => expect(page.account.getState().documents[home]).toHaveLength(1));
+    gateway.setMember(home, 'Boris', 'owner');
+    const data = page.data.at(-1);
+    vi.spyOn(data as DeviceData, 'forgetHousehold').mockRejectedValue(new DOMException('closed', 'InvalidStateError'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await page.account.leaveHousehold(home)).toBeNull();
+    await waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not be dropped'), expect.anything()));
+    expect(page.account.getState().documents[home]).toHaveLength(1); // noted, for the next start
+    warn.mockRestore();
   });
 });

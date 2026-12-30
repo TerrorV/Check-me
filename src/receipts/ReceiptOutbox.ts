@@ -49,6 +49,10 @@ export class ReceiptOutbox {
   private readonly loop: SyncLoop;
   private readonly listeners = new Set<() => void>();
   private db: Promise<ReceiptsDb>;
+  /** The IDs of what waits, as last read and changed since: what there is to count when the database cannot be read. */
+  private known = new Set<string>();
+  /** What is being written for the user now; the database stays open until it is done. */
+  private readonly writing = new Set<Promise<void>>();
   /** Saved on this page and not told about yet, with what stops the clock. */
   private readonly quiet = new Map<string, () => void>();
   private notice: ReceiptNotice | null = null;
@@ -60,7 +64,7 @@ export class ReceiptOutbox {
     this.log = options.log ?? ((message, detail) => console.warn(`${brand.name}: receipts: ${message}`, detail ?? ''));
     this.db = options.db;
     this.loop = new SyncLoop({
-      targets: async () => [...(await (await this.db).all())].sort((a, b) => a.at.localeCompare(b.at)).map(({ id }) => id),
+      targets: async () => [...(await this.all())].sort((a, b) => a.at.localeCompare(b.at)).map(({ id }) => id),
       syncOne: (id) => alone(id, () => this.send(id)),
       log: this.log,
       retry: options.retry,
@@ -83,51 +87,93 @@ export class ReceiptOutbox {
     this.publish(null, null);
   }
 
-  /** Keeps a receipt for this place; resolves once this device has it, and then sends it. */
+  /** Keeps a receipt for this place; resolves once this device has it, and then sends it. Fails when it is closed already. */
   async save(place: string, receipt: ReceiptRequest): Promise<void> {
     const record: WaitingReceipt = { id: newId(), place, at: new Date().toISOString(), receipt };
     const timer = setTimeout(() => this.tellWaiting(record), this.options.tellAfterMs ?? 4_000);
     this.quiet.set(record.id, () => clearTimeout(timer)); // before it is kept: from then on a pass can send it
-    await this.keep(record);
+    await this.beforeClosing(() => this.keep(record));
     void this.loop.sync();
   }
 
-  /** Takes back the receipt the notice is about, wherever it is by now. */
+  /** Takes back the receipt the notice is about, wherever it is by now. Never fails; does nothing once this is closed. */
   async undo(): Promise<void> {
     const { told, notice } = this;
-    if (told === null || (notice?.state !== 'saved' && notice?.state !== 'waiting')) {
+    if (told === null || this.loop.closed || (notice?.state !== 'saved' && notice?.state !== 'waiting')) {
       return;
     }
     this.publish({ id: told.id, receipt: told.receipt, state: 'undone' }, null);
-    const left = await (await this.db).change(told.id, (now) => ({ ...now, isUndone: true }));
-    if (left === undefined) {
-      await this.keep({ ...told, isTried: true, isUndone: true });
-    }
+    await this.beforeClosing(async () => {
+      const left = await this.change(await this.db, told.id, (now) => ({ ...now, isUndone: true })).catch((error: unknown) => {
+        this.log('a receipt could not be read to undo it', error);
+        return undefined;
+      });
+      if (left === undefined) {
+        await this.keep({ ...told, isTried: true, isUndone: true });
+      }
+    }).catch((error: unknown) => this.log('an "Undo" could not be stored on this device', error));
     void this.loop.sync();
   }
 
-  /** Receipts, and "Undo" of some, that the server has not heard of. */
+  /**
+   * Receipts, and "Undo" of some, that the server has not heard of. Never fails: when the database cannot be read, as when
+   * this or another tab has closed it, it is what this page knows to wait.
+   */
   async unsent(): Promise<number> {
-    return (await (await this.db).all()).length;
+    try {
+      return (await this.all()).length;
+    } catch (error) {
+      if (!this.loop.closed) {
+        this.log('the receipts could not be counted; these are the ones this page knows of', error);
+      }
+      return this.known.size;
+    }
   }
 
   sync(): Promise<void> {
     return this.loop.sync();
   }
 
-  /** The user is not in that household any more: what waits for it can never be sent. */
+  /** The user is not in that household any more: what waits for it can never be sent. Fails when it is still there. */
   async forget(place: string): Promise<void> {
-    const db = await this.db;
-    const mine = (await db.all()).filter((record) => record.place === place);
-    await Promise.all(mine.map(({ id }) => db.change(id, () => undefined)));
+    await this.beforeClosing(async () => {
+      const db = await this.db;
+      const mine = (await this.all()).filter((record) => record.place === place);
+      await Promise.all(mine.map(({ id }) => this.change(db, id, () => undefined)));
+    });
   }
 
-  /** Stops; what the call in progress answers is still noted. */
+  /** Stops; what the call in progress answers is still noted, and what the user did before is still stored. */
   async abandon(): Promise<void> {
     this.quiet.forEach((stop) => stop());
     this.quiet.clear();
     await this.loop.close();
+    await Promise.allSettled(this.writing);
     (await this.db).close();
+  }
+
+  private async beforeClosing(write: () => Promise<void>): Promise<void> {
+    const written = write();
+    this.writing.add(written);
+    try {
+      await written;
+    } finally {
+      this.writing.delete(written);
+    }
+  }
+
+  private async all(): Promise<readonly WaitingReceipt[]> {
+    const records = await (await this.db).all();
+    this.known = new Set(records.map(({ id }) => id));
+    return records;
+  }
+
+  private async change(db: ReceiptsDb, id: string, to: (record: WaitingReceipt) => WaitingReceipt | undefined): Promise<WaitingReceipt | undefined> {
+    const left = await db.change(id, to);
+    if (left === undefined) {
+      this.known.delete(id);
+    }
+    return left;
   }
 
   private async keep(record: WaitingReceipt): Promise<void> {
@@ -142,13 +188,14 @@ export class ReceiptOutbox {
       await memory.put(record);
       this.db = Promise.resolve(memory);
     }
+    this.known.add(record.id);
   }
 
   private async send(id: string): Promise<Outcome> {
     const db = await this.db;
     const way: { api: InventoryApi | null } = { api: null };
     // Read anew: another tab may have sent it, and the user may have undone it. Noted before it is sent, not after.
-    const record = await db.change(id, (now) => {
+    const record = await this.change(db, id, (now) => {
       way.api = this.options.apiOf(now.place);
       return way.api === null ? now : now.isUndone && !now.isTried ? undefined : { ...now, isTried: true };
     });
@@ -166,7 +213,7 @@ export class ReceiptOutbox {
       }
       const savedAs = sent.ok ? sent.value.id : undefined;
       let isUndone = false;
-      await db.change(id, (now) => {
+      await this.change(db, id, (now) => {
         isUndone = now.isUndone === true;
         return isUndone && savedAs !== undefined ? { ...now, receiptId: savedAs } : undefined;
       });
@@ -184,7 +231,7 @@ export class ReceiptOutbox {
     if (!removed.ok && isPassing(removed)) {
       return { ok: false, status: removed.status };
     }
-    await db.change(id, () => undefined);
+    await this.change(db, id, () => undefined);
     return ok;
   }
 

@@ -314,6 +314,78 @@ describe('a receipt on its way', () => {
     expect([await two.unsent(), api.receipts]).toEqual([0, []]);
   });
 
+  describe('when its database is closed', () => {
+    /** As another tab does when its account signs out there. */
+    const remove = (name: string) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.deleteDatabase(name);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+
+    it('still counts for this page, and nothing fails', async () => {
+      const box = open({ db: openReceiptsDb('receipts-closed') });
+      api.failNext.set('createReceipt', offline);
+      await box.save('home', receipt);
+      await told(box, 'waiting');
+      await box.abandon();
+      expect(await box.unsent()).toBe(1);
+      await box.sync();
+      await box.undo();
+      expect(box.getNotice()?.state).toBe('waiting'); // nothing says that it is undone
+      await expect(box.save('home', receipt)).rejects.toThrow(); // it is not stored, and must not seem to be
+      expect(api.receipts).toEqual([]);
+    });
+
+    it('stores what the user did just before: "Undo"', async () => {
+      const box = open({ db: openReceiptsDb('receipts-closing') });
+      await box.save('home', receipt);
+      await told(box, 'saved');
+      const undone = box.undo();
+      await box.abandon();
+      await undone;
+      const next = open({ db: openReceiptsDb('receipts-closing') });
+      await vi.waitFor(async () => expect(await next.unsent()).toBe(0));
+      expect(api.receipts).toEqual([]);
+    });
+
+    it('stores what the user did just before: a receipt', async () => {
+      const box = open({ db: openReceiptsDb('receipts-closing-save') });
+      const saved = box.save('home', receipt);
+      await box.abandon();
+      await saved;
+      open({ db: openReceiptsDb('receipts-closing-save') });
+      await vi.waitFor(() => expect(api.receipts).toHaveLength(1));
+    });
+
+    it('by another tab, it is counted and undone all the same', async () => {
+      const box = open({ db: openReceiptsDb('receipts-deleted') });
+      api.loseNext.add('createReceipt');
+      await box.save('home', receipt);
+      await told(box, 'waiting');
+      expect(api.receipts).toHaveLength(1);
+      await remove('receipts-deleted');
+      expect(await box.unsent()).toBe(1);
+      await box.undo();
+      expect(box.getNotice()?.state).toBe('undone');
+      await vi.waitFor(() => expect(api.receipts).toEqual([]));
+      expect(await box.unsent()).toBe(0);
+    });
+  });
+
+  it('is counted although the database cannot be read, and that is logged', async () => {
+    const db = new MemoryReceiptsDb();
+    const log = vi.fn();
+    const box = open({ db: Promise.resolve(db), log });
+    api.failNext.set('createReceipt', offline);
+    await box.save('home', receipt);
+    await told(box, 'waiting');
+    vi.spyOn(db, 'all').mockRejectedValue(new Error('UnknownError'));
+    expect(await box.unsent()).toBe(1);
+    expect(log).toHaveBeenCalled();
+    await expect(box.forget('home')).rejects.toThrow('UnknownError'); // it is still there
+  });
+
   it('is still sent from a device that has no room for it', async () => {
     const full = new MemoryReceiptsDb();
     vi.spyOn(full, 'put').mockRejectedValue(new Error('QuotaExceededError'));
