@@ -422,6 +422,13 @@ export interface Basket {
   readonly weeksWithPurchases: number;
 }
 
+/** The length of a period of trends: Monday to Sunday, or a calendar month. */
+export type PeriodLength = Schemas['PeriodLength'];
+/** What came in and went out over time, as InventoryService sends it (INV-107, INV-108); trends.ts, which loads with the page, reads it. */
+export type SentTrends = Schemas['Trends'];
+/** One item's stock over time, as InventoryService sends it. */
+export type SentHistory = Schemas['ItemHistory'];
+
 /** A call that did not succeed. `status` 0 means no response (offline, wrong address, CORS). */
 export interface InventoryFailure {
   readonly ok: false;
@@ -562,6 +569,10 @@ export interface InventoryApi {
   getBasket(weeks: number): Promise<InventoryResult<Basket>>;
   /** What a member says about a product counts before anything else, for earlier purchases too. */
   setFoodGroup(name: string, group: FoodGroup): Promise<InventoryResult<void>>;
+  /** The weeks or months from the one that the day `from` (YYYY-MM-DD) is in up to now, in the device's time zone; none before the first record. */
+  getTrends(by: PeriodLength, from: string): Promise<InventoryResult<SentTrends>>;
+  /** From the item's first movement to now. */
+  getItemHistory(itemId: number, by: PeriodLength): Promise<InventoryResult<SentHistory>>;
 }
 
 export function isUnit(value: unknown): value is Unit {
@@ -856,6 +867,12 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
 }
 
+/** The fields that `read` can read; the others are left out. */
+function picked<Key extends string, T>(from: Record<string, unknown>, keys: readonly Key[], read: (value: unknown) => T | undefined): Partial<Record<Key, T>> {
+  const fields = keys.map((key) => [key, read(from[key])] as const);
+  return Object.fromEntries(fields.filter(([, value]) => value !== undefined)) as Partial<Record<Key, T>>;
+}
+
 /**
  * Reads a ProblemDetails body (with the 409 and 422 extensions) into a failure. A plain text body (PUT of an item
  * answers 400 with the reason as text) becomes the detail.
@@ -868,8 +885,6 @@ export function failureFrom(status: number, body: unknown): InventoryFailure {
   const problem = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
   const allowed = Array.isArray(problem.allowedUnits) ? knownUnits(problem.allowedUnits as unknown[] as string[]) : undefined;
   const entryStatus = problem.entryStatus;
-  const available = number(problem.available);
-  const required = number(problem.required);
   const proposalStatus = consumptionStatuses.find((s) => s === problem.proposalStatus);
   const suggestionStatus = suggestionStatuses.find((s) => s === problem.suggestionStatus);
   const shortfalls = Array.isArray(problem.shortfalls)
@@ -878,20 +893,13 @@ export function failureFrom(status: number, body: unknown): InventoryFailure {
   return {
     ok: false,
     status,
-    ...(text(problem.title) !== undefined && { title: text(problem.title) }),
-    ...(text(problem.detail) !== undefined && { detail: text(problem.detail) }),
+    ...picked(problem, ['title', 'detail', 'code', 'unit', 'barcode', 'itemName', 'recipeName'], text),
+    ...picked(problem, ['available', 'required'], number),
     ...(allowed !== undefined && { allowedUnits: allowed }),
     ...((entryStatus === 'pending' || entryStatus === 'assigned' || entryStatus === 'dismissed') && { entryStatus }),
-    ...(text(problem.code) !== undefined && { code: text(problem.code) }),
-    ...(available !== undefined && { available }),
-    ...(required !== undefined && { required }),
     ...(isUnit(problem.baseUnit) && { baseUnit: problem.baseUnit }),
     ...(proposalStatus !== undefined && { proposalStatus }),
     ...(shortfalls !== undefined && shortfalls.length > 0 && { shortfalls }),
-    ...(text(problem.unit) !== undefined && { unit: text(problem.unit) }),
-    ...(text(problem.barcode) !== undefined && { barcode: text(problem.barcode) }),
-    ...(text(problem.itemName) !== undefined && { itemName: text(problem.itemName) }),
-    ...(text(problem.recipeName) !== undefined && { recipeName: text(problem.recipeName) }),
     ...(suggestionStatus !== undefined && { suggestionStatus }),
     ...(typeof problem.isOpen === 'boolean' && { isOpen: problem.isOpen }),
   };
@@ -926,6 +934,16 @@ function callsFor(ofHousehold: boolean) {
       }
     },
   };
+}
+
+const asSent = <T>(answer: T): T => answer;
+
+/** Reads something by weeks or months in the time zone of the device. */
+async function inOwnZone<T>(read: (zone: { readonly timeZone?: string }) => Promise<InventoryResult<T>>): Promise<InventoryResult<T>> {
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions() as { readonly timeZone?: string };
+  const result = await read(timeZone === undefined ? {} : { timeZone });
+  // A browser can name a zone that the server does not know, such as Etc/Unknown. Days in UTC are close enough then.
+  return !result.ok && result.status === 400 && timeZone !== undefined ? read({}) : result;
 }
 
 /** The server's address without trailing slashes. */
@@ -1183,14 +1201,10 @@ export function createInventoryApi(
         ({ enabled }) => enabled === true,
       ),
     setBasketEnabled: (enabled) => callEmpty(() => client.PUT('/api/insights/settings', { body: { enabled } })),
-    getBasket: async (weeks) => {
-      const read = (timeZone?: string): Promise<InventoryResult<Basket>> =>
-        call(() => client.GET('/api/insights/basket', { params: { query: { weeks, ...(timeZone !== undefined && { timeZone }) } } }), toBasket);
-      const { timeZone } = Intl.DateTimeFormat().resolvedOptions() as { readonly timeZone?: string };
-      const result = await read(timeZone);
-      // A browser can name a zone that the server does not know, such as Etc/Unknown. Weeks in UTC are close enough then.
-      return !result.ok && result.status === 400 && timeZone !== undefined ? read() : result;
-    },
+    getBasket: (weeks) => inOwnZone((zone) => call(() => client.GET('/api/insights/basket', { params: { query: { weeks, ...zone } } }), toBasket)),
     setFoodGroup: (name, group) => callEmpty(() => client.PUT('/api/insights/groups', { body: { groups: [{ name, group }] } })),
+    getTrends: (by, from) => inOwnZone((zone) => call(() => client.GET('/api/insights/trends', { params: { query: { by, from, ...zone } } }), asSent)),
+    getItemHistory: (id, by) =>
+      inOwnZone((zone) => call(() => client.GET('/api/Items/{id}/history', { params: { path: { id }, query: { by, ...zone } } }), asSent)),
   };
 }

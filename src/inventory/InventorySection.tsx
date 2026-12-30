@@ -11,6 +11,7 @@ import Tabs from '@mui/material/Tabs';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
+import InsightsRounded from '@mui/icons-material/InsightsRounded';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import SettingsRounded from '@mui/icons-material/SettingsRounded';
 import ShoppingBasketRounded from '@mui/icons-material/ShoppingBasketRounded';
@@ -44,6 +45,9 @@ const RecognitionSettingsScreen = __FEATURE_RECOGNITION__
   ? lazy(() => import('../photo/RecognitionSettingsScreen').then((module) => ({ default: module.RecognitionSettingsScreen })))
   : null;
 
+// The charts load with the page, and so do its texts.
+const InsightsScreen = lazy(() => import('./InsightsScreen').then((module) => ({ default: module.InsightsScreen })));
+
 /** With accounts: the household whose inventory shows. Give the section a key of its own for each. */
 export interface InventoryHousehold {
   readonly id: string;
@@ -65,7 +69,7 @@ interface InventorySectionProps {
 }
 
 /**
- * Inventory screens (PLAN.md D11): "Put away", stock, deductions, reorder, recipes, sales, "Our basket" and photo recognition. Without accounts also the
+ * Inventory screens (PLAN.md D11): "Put away", stock, deductions, reorder, recipes, sales, "Our basket", "Insights" and photo recognition. Without accounts also the
  * settings; with accounts (D21) it is the household's inventory.
  */
 export function InventorySection({ page: asked, apiFor, accounts }: InventorySectionProps) {
@@ -74,10 +78,10 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
   const [settings, setSettings] = useState<InventorySettings | null>(readInventorySettings);
   const ownApi = useMemo(() => (accounts !== undefined || settings === null ? null : apiFor(settings)), [accounts, settings, apiFor]);
   const api = accounts === undefined ? ownApi : (household?.api ?? null);
-  // With accounts there are no settings of the connection, and photo recognition is a household's; recipes, sales and
-  // the basket need an inventory: else the first page opens.
+  // With accounts there are no settings of the connection, and photo recognition is a household's; recipes, sales, the
+  // basket and the insights need an inventory: else the first page opens.
   const isMissing =
-    (accounts !== undefined && (asked === 'settings' || (asked === 'recognition' && household === null))) || ((asked === 'recipes' || asked === 'sales' || asked === 'basket') && api === null);
+    (accounts !== undefined && (asked === 'settings' || (asked === 'recognition' && household === null))) || (api === null && ['recipes', 'sales', 'basket', 'insights'].includes(asked));
   const page = isMissing ? 'putAway' : asked;
   const go = (next: InventoryPage): void => {
     window.location.hash = inventoryHash(next);
@@ -116,7 +120,9 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
             ? { title: t('inventory.log.title'), back: t('inventory.log.back'), to: inventoryHash('stock') }
             : page === 'basket'
               ? { title: t('inventory.basket.title'), back: t('inventory.back'), to: inventoryHash('putAway') }
-              : null;
+              : page === 'insights'
+                ? { title: t('inventory.insights.title'), back: t('inventory.back'), to: inventoryHash('putAway') }
+                : null;
 
   return (
     <>
@@ -137,7 +143,12 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
               </Typography>
             )}
           </Box>
-          {above === null && api !== null && <BarButton label={t('inventory.basket.title')} icon={<ShoppingBasketRounded />} href={inventoryHash('basket')} />}
+          {above === null && api !== null && (
+            <>
+              <BarButton label={t('inventory.insights.title')} icon={<InsightsRounded />} href={inventoryHash('insights')} />
+              <BarButton label={t('inventory.basket.title')} icon={<ShoppingBasketRounded />} href={inventoryHash('basket')} />
+            </>
+          )}
           {above === null && accounts === undefined && (
             <IconButton color="inherit" edge="end" aria-label={t('inventory.settings.title')} onClick={() => go('settings')}>
               <SettingsRounded />
@@ -163,7 +174,7 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
         )}
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
-        {hasNoList && (page === 'putAway' || page === 'reorder' || page === 'basket') && (
+        {hasNoList && (page === 'putAway' || page === 'reorder' || page === 'basket' || page === 'insights') && (
           <Alert
             severity="info"
             sx={{ m: 2, mb: 0, flexWrap: 'wrap' }}
@@ -216,6 +227,16 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
           <SalesScreen api={api} loadPeople={household?.loadPeople} />
         ) : page === 'basket' ? (
           <BasketScreen api={api} householdId={household?.id ?? null} lists={household === null ? undefined : household.lists} />
+        ) : page === 'insights' ? (
+          <Suspense
+            fallback={
+              <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+                <CircularProgress aria-label={t('inventory.opening')} />
+              </Box>
+            }
+          >
+            <InsightsScreen api={api} />
+          </Suspense>
         ) : page === 'reorder' ? (
           <ReorderScreen api={api} />
         ) : (

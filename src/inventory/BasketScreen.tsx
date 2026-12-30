@@ -15,7 +15,7 @@ import { basketWeeks, seenIn, withGroup } from './basket';
 import { BasketIdeas } from './BasketIdeas';
 import { markSeenThisWeek } from './basketNotes';
 import type { Basket, BasketWeek, FoodGroup, InventoryApi, InventoryFailure } from './client';
-import { describeFailure, type Problem } from './failures';
+import { describeFailure, isUnsupported, type Problem } from './failures';
 import { FoodGroupDialog } from './FoodGroupDialog';
 import { ProblemAlert } from './ProblemAlert';
 import { SeenGroups, type TappedProduct } from './SeenGroups';
@@ -31,9 +31,6 @@ type Load =
 
 /** Names are sorted in the background: when to look again whether they are. The service may never know some of them. */
 const lookAgainMs = [1_500, 4_000, 10_000];
-
-/** An address that InventoryService does not have. The gateway's own 404 is about the household. */
-const isUnsupported = ({ status, code }: InventoryFailure): boolean => status === 404 && code !== 'not_found';
 
 interface BasketScreenProps {
   readonly api: InventoryApi;

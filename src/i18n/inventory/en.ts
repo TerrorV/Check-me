@@ -365,6 +365,9 @@ export const texts = {
   'inventory.basket.idea.fishFillets': 'Frozen fish fillets: from the freezer into the oven.',
   'inventory.basket.idea.fishFillets.item': 'Frozen fish fillets',
 
+  // Its other texts are in ../insights/, which loads with the page.
+  'inventory.insights.title': 'Insights',
+
   'inventory.reorder.loading': 'Loading reorder suggestions',
   'inventory.reorder.empty':
     'Nothing to reorder. Items show up here when their stock drops to their reorder threshold; set one on the Stock tab.',

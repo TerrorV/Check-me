@@ -23,6 +23,7 @@ import type {
   InventoryResult,
   MatchAnswer,
   MovementRequest,
+  PeriodLength,
   Product,
   ProposalLine,
   RecognitionAdmin,
@@ -35,6 +36,8 @@ import type {
   ReorderSuggestion,
   Sale,
   SaleRequest,
+  SentHistory,
+  SentTrends,
   Shortfall,
   StockItem,
   StockLocation,
@@ -43,6 +46,7 @@ import type {
 import type { Unit } from '../store/types';
 import type { FakeBasket } from './fakeBasket';
 import type { FakeRecognitionService } from './fakeRecognition';
+import type { FakeTrends } from './fakeTrends';
 
 const dimensions: readonly (readonly Unit[])[] = [['pcs'], ['g', 'kg'], ['ml', 'l']];
 
@@ -191,6 +195,8 @@ export class FakeInventoryApi implements InventoryApi {
   pushToList: ShoppingListPush | undefined;
   /** What was ticked off lately; undefined for an InventoryService from before INV-106. */
   readonly basket: FakeBasket | undefined;
+  /** Stock and sales over time; undefined for an InventoryService from before INV-107. */
+  readonly trends: FakeTrends | undefined;
 
   constructor(
     init: {
@@ -210,6 +216,7 @@ export class FakeInventoryApi implements InventoryApi {
       batches?: Batch[];
       pushToList?: ShoppingListPush;
       basket?: FakeBasket;
+      trends?: FakeTrends;
     } = {},
   ) {
     this.entries = init.entries ?? [];
@@ -228,6 +235,7 @@ export class FakeInventoryApi implements InventoryApi {
     this.batches = init.batches ?? [];
     this.pushToList = init.pushToList;
     this.basket = init.basket;
+    this.trends = init.trends;
   }
 
   /** 400 for a missing item, 422 for a unit the item does not accept, else undefined. */
@@ -1007,5 +1015,18 @@ export class FakeInventoryApi implements InventoryApi {
       this.basket?.sort(name, group);
     }
     return failure ?? { ok: true, value: undefined };
+  }
+
+  async getTrends(by: PeriodLength, from: string): Promise<InventoryResult<SentTrends>> {
+    const failure = this.injected('getTrends');
+    return failure ?? (this.trends === undefined ? { ok: false, status: 404 } : { ok: true, value: this.trends.read(by, from) });
+  }
+
+  async getItemHistory(itemId: number, by: PeriodLength): Promise<InventoryResult<SentHistory>> {
+    const failure = this.injected('getItemHistory');
+    if (failure !== undefined || this.trends === undefined) {
+      return failure ?? { ok: false, status: 404 };
+    }
+    return this.items.some((x) => x.id === itemId) ? { ok: true, value: this.trends.history(itemId, by) } : { ok: false, status: 404, title: 'Item not found.' };
   }
 }

@@ -873,4 +873,22 @@ describe('InventoryService client', () => {
     expect(await api.getBasket(4)).toEqual({ ok: true, value: { weeks: [], weeksWithPurchases: 0 } });
     expect(requests.map((x) => new URL(x.url).searchParams.has('timeZone'))).toEqual([true, false]);
   });
+
+  it('reads trends and the history of an item in the time zone of the device, else in UTC', async () => {
+    const trends = { by: 'month', periods: [{ start: '2026-12-01', purchases: 3 }], items: [], products: [{ itemId: 5, name: 'Latte', unit: 'pcs', sold: [2] }] };
+    const history = { itemId: 5, unit: 'pcs', by: 'week', periods: [{ start: '2026-12-28', stock: 4 }], averageUsePerWeek: null };
+    const wrong = { title: 'One or more validation errors occurred.' };
+    const answers = [json(200, trends), json(400, wrong), json(200, history), json(404, { title: 'Item not found.' })];
+    const { requests, api } = recording(() => answers.shift() as Response);
+    expect(await api.getTrends('month', '2026-09-01')).toEqual({ ok: true, value: trends });
+    expect(await api.getItemHistory(5, 'week')).toEqual({ ok: true, value: history });
+    expect(await api.getItemHistory(6, 'week')).toMatchObject({ ok: false, status: 404 });
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    expect(requests.map((x) => [new URL(x.url).pathname, Object.fromEntries(new URL(x.url).searchParams)])).toEqual([
+      ['/api/insights/trends', { by: 'month', from: '2026-09-01', timeZone }],
+      ['/api/Items/5/history', { by: 'week', timeZone }],
+      ['/api/Items/5/history', { by: 'week' }],
+      ['/api/Items/6/history', { by: 'week', timeZone }],
+    ]);
+  });
 });

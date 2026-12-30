@@ -41,8 +41,10 @@ type Args<Text> = Text extends string
     : [params: Params<Placeholders<Text>>]
   : [params: Params<'count' | Placeholders<Text[keyof Text]>>];
 
-/** The text for a key; numbers in `params` are written the way the language does. */
-export type Translate = <Key extends keyof Messages>(key: Key, ...args: Args<Messages[Key]>) => string;
+/** The text for a key of one catalogue; numbers in `params` are written the way the language does. */
+export type TranslateFrom<Catalogue> = <Key extends keyof Catalogue>(key: Key, ...args: Args<Catalogue[Key]>) => string;
+
+export type Translate = TranslateFrom<Messages>;
 
 /** Everything a component needs to word something in the active language. */
 export interface Texts {
@@ -66,9 +68,35 @@ export interface Texts {
   readonly mui: Localization;
 }
 
+/** `t` for a catalogue. Those that load with a page of their own (insights/) use it too. */
+export function createTranslate<Catalogue>(
+  language: Language,
+  messages: Translation<Catalogue>,
+  formatNumber: (value: number) => string,
+): TranslateFrom<Catalogue> {
+  const pluralRules = new Intl.PluralRules(language);
+  const translate = (key: keyof Catalogue, params: Readonly<Record<string, string | number>> = {}): string => {
+    // Absent when the text belongs to a feature this build leaves out.
+    const message = messages[key] as string | Plural | undefined;
+    if (message === undefined) {
+      return String(key);
+    }
+    const text = typeof message === 'string' ? message : (message[pluralRules.select(Number(params.count))] ?? message.other);
+    return text.replace(/\{(\w+)\}(\.?)/g, (place, name: string, stop: string) => {
+      const value = params[name];
+      if (value === undefined) {
+        return place;
+      }
+      const shown = typeof value === 'number' ? formatNumber(value) : value;
+      // A sentence that ends with an abbreviation ("2 uds.", "2 бр.") has one full stop.
+      return shown.endsWith('.') ? shown : shown + stop;
+    });
+  };
+  return translate as TranslateFrom<Catalogue>;
+}
+
 export function createTexts(language: Language, { messages, mui }: LanguagePack): Texts {
   const numberFormat = new Intl.NumberFormat(language, { maximumFractionDigits: 3 });
-  const pluralRules = new Intl.PluralRules(language);
   const dateTimeFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
   const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
   const monthFormat = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -87,27 +115,9 @@ export function createTexts(language: Language, { messages, mui }: LanguagePack)
       : `${new Intl.NumberFormat(language, digits).format(value)} ${currency}`.trim();
   };
 
-  const translate = (key: keyof Messages, params: Readonly<Record<string, string | number>> = {}): string => {
-    // Absent when the text belongs to a feature this build leaves out.
-    const message = messages[key] as string | Plural | undefined;
-    if (message === undefined) {
-      return key;
-    }
-    const text = typeof message === 'string' ? message : (message[pluralRules.select(Number(params.count))] ?? message.other);
-    return text.replace(/\{(\w+)\}(\.?)/g, (place, name: string, stop: string) => {
-      const value = params[name];
-      if (value === undefined) {
-        return place;
-      }
-      const shown = typeof value === 'number' ? formatNumber(value) : value;
-      // A sentence that ends with an abbreviation ("2 uds.", "2 бр.") has one full stop.
-      return shown.endsWith('.') ? shown : shown + stop;
-    });
-  };
-
   return {
     language,
-    t: translate as Translate,
+    t: createTranslate<Messages>(language, messages, formatNumber),
     formatNumber,
     decimalSign: numberFormat.formatToParts(1.5).find((part) => part.type === 'decimal')?.value ?? '.',
     formatDateTime: (date) => dateTimeFormat.format(date),

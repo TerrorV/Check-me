@@ -11,7 +11,9 @@ export function textProblems(page: Page): Promise<string[]> {
       const text = walker.currentNode.textContent?.trim() ?? '';
       const parent = walker.currentNode.parentElement;
       // The legend is MUI's invisible copy of the label, which makes the gap in the border. A closed <details> has boxes too.
-      if (parent === null || !/[\p{L}\d]/u.test(text) || parent.closest('legend') !== null || !parent.checkVisibility()) {
+      // What is there for screen readers only, such as the table of a chart, is in a box of a pixel.
+      const isForReaders = parent?.closest('table')?.parentElement?.clientWidth === 1;
+      if (parent === null || isForReaders || !/[\p{L}\d]/u.test(text) || parent.closest('legend') !== null || !parent.checkVisibility()) {
         continue;
       }
       const range = document.createRange();

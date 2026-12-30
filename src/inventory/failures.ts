@@ -37,6 +37,11 @@ export function describeShortStock(name: string, itemUnit: string, failure: Inve
       });
 }
 
+/** An address that InventoryService does not have. The gateway's own 404 is about the household. */
+export function isUnsupported({ status, code }: InventoryFailure): boolean {
+  return status === 404 && code !== 'not_found';
+}
+
 /** A 404 from InventoryService itself: what the call was for is gone. The gateway's own is about the household. */
 export function isGone({ status, code, title, detail }: InventoryFailure): boolean {
   return status === 404 && code !== 'not_found' && (title !== undefined || detail !== undefined);

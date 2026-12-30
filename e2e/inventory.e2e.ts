@@ -480,6 +480,96 @@ test('a batch of 20, 3 sold from stock, 2 made to order, a sale short of stock, 
   expect(await amounts()).toEqual({ Flour: 5, Eggs: 30, Milk: 1, Muffin: 0, Latte: 0 });
 });
 
+// CM-127: a bakery in its first week, and then as if that had been last week, because nothing can be recorded for earlier ones.
+test('"Insights": when there will be a chart, then what was bought, sold and made, and the stock of an item', async ({ browser }) => {
+  const page = await openPage(browser);
+  await signIn(page, person('Ana'));
+  const home = await createHousehold(page, 'Our bakery');
+  const inventory = `/parties/${home}/inventory/api`;
+  const send = (method: string, path: string, data: object) => call(page.context(), method, `${inventory}/${path}`, data);
+  const list = await feedingList(page.context(), home, 'Groceries');
+  await page.goto(`/#/l/${list}`);
+  await page.reload();
+  for (const [i, name] of ['Apples', 'Chocolate'].entries()) {
+    await add(page, name);
+    await tick(page, name, i + 1);
+  }
+  const intake = async (): Promise<number> => ((await call(page.context(), 'GET', `${inventory}/intake?status=pending`)) as unknown[]).length;
+  await expect.poll(intake, { timeout: 30_000 }).toBe(2);
+  await send('PUT', 'insights/groups', { groups: [{ name: 'Apples', group: 'fruit' }, { name: 'Chocolate', group: 'sweets' }] });
+  await send('PUT', 'insights/settings', { enabled: true });
+  const item = async (data: object): Promise<number> => ((await send('POST', 'Items', data)) as { id: number }).id;
+  const milk = await item({ name: 'Milk', amount: 2, baseUnit: 'l', defaultConsumptionUnit: 'ml' });
+  const muffin = await item({ name: 'Muffin', amount: 0 });
+  const latte = await item({ name: 'Latte', amount: 0 });
+  const product = { quantity: 1, unit: 'pcs' };
+  await send('POST', 'recipes', { name: 'Muffins', servings: 1, product: { ...product, itemId: muffin, mode: 'forStock' }, lines: [{ itemId: milk, quantity: 10, unit: 'ml' }] });
+  await send('POST', 'recipes', { name: 'Latte', servings: 1, product: { ...product, itemId: latte, mode: 'toOrder' }, lines: [{ itemId: milk, quantity: 250, unit: 'ml' }] });
+
+  await openStock(page);
+  const dialog = page.getByRole('dialog');
+  await button(page, 'Made a batch').click();
+  await dialog.getByLabel('How many good ones (pcs)').fill('20');
+  await button(page, 'Some failed').click();
+  await dialog.getByLabel('How many failed (pcs)').fill('5');
+  await button(page, 'Record the batch').click();
+  await expect(dialog).toHaveCount(0);
+  await button(page, 'Sold').click();
+  await button(page, 'Latte: more').click();
+  await button(page, 'Latte: more').click();
+  await button(page, 'Record the sale').click();
+  await expect(dialog).toHaveCount(0);
+
+  // 2 l, of which 250 ml went into muffins and 500 ml into lattes.
+  await stock(page).filter({ hasText: 'Milk' }).click();
+  await page.locator('main').getByRole('link', { name: 'Insights' }).click();
+  await expect(page.getByText(/^The first chart comes on .*\. Then there are three weeks to compare\.$/)).toHaveCount(2);
+  await expect(page.getByRole('combobox', { name: 'Item' })).toHaveValue('Milk');
+  await expect(page.getByRole('slider')).toHaveCount(0);
+
+  type Week = { start: string; groups: unknown[]; unsorted: string[] };
+  const weekLater = (start: string, weeks: number): string => new Date(Date.parse(start) + weeks * 7 * 86_400_000).toISOString().slice(0, 10);
+  const lastWeek = <T extends object>(line: T): T => Object.fromEntries(Object.entries(line).map(([key, x]) => [key, Array.isArray(x) ? [0, x.at(-1), 0] : x])) as T;
+  await page.route('**/insights/trends?*', async (route) => {
+    const response = await route.fetch();
+    const { periods, items, products, ...rest } = (await response.json()) as { periods: { start: string; purchases: number }[]; items: object[]; products: object[] };
+    const { start, purchases } = periods.at(-1) as (typeof periods)[number];
+    const three = [-2, -1, 0].map((x) => ({ start: weekLater(start, x), purchases: x === -1 ? purchases : 0 }));
+    await route.fulfill({ response, json: { ...rest, periods: three, items: items.map(lastWeek), products: products.map(lastWeek) } });
+  });
+  await page.route('**/insights/basket?*', async (route) => {
+    const response = await route.fetch();
+    const basket = (await response.json()) as { weeks: Week[] };
+    const weeks = basket.weeks.map(({ start }, i) => ({ ...(basket.weeks[i + 1] ?? { groups: [], unsorted: [] }), start }));
+    await route.fulfill({ response, json: { ...basket, weeks } });
+  });
+  await page.route('**/history?*', async (route) => {
+    const response = await route.fetch();
+    const history = (await response.json()) as { periods: { start: string; stock: number }[] };
+    const { start, stock: now } = history.periods.at(-1) as { start: string; stock: number };
+    await route.fulfill({ response, json: { ...history, averageUsePerWeek: 0.75, periods: [3, 2, now].map((x, i) => ({ start: weekLater(start, i - 2), stock: x })) } });
+  });
+  await page.reload();
+  const value = (name: string) => expect(page.getByRole('slider', { name }));
+  await expect(page.getByText('More purchases last week than the week before: 2 instead of 0.')).toBeVisible();
+  await value('Purchases per week').toHaveAttribute('aria-valuetext', /^Week from .*: 2 purchases$/);
+  await value('Products of each food group per week').toHaveAttribute('aria-valuetext', /: Fruit 1; Sweets 1$/);
+  await expect(page.getByRole('table', { name: 'Bought most often' }).getByRole('row')).toHaveCount(3);
+  // The lattes themselves, not the milk that went into them.
+  await expect(page.getByText('More “Latte” sold last week than the week before: 2 pcs instead of 0 pcs.')).toBeVisible();
+  await value('Sold per week').toHaveAttribute('aria-valuetext', /: Latte 2 pcs$/);
+  await value('Batches per week: good and failed').toHaveAttribute('aria-valuetext', /: Muffin 20 pcs, 5 pcs failed$/);
+  await expect(page.getByText('Less in stock now than at the end of last week: 1.25 l instead of 2 l.')).toBeVisible();
+  await expect(page.getByText('Used or sold: about 750 ml a week.')).toBeVisible();
+
+  // The tap on a bar, and the arrow keys.
+  const chart = page.getByRole('slider', { name: 'Purchases per week' });
+  await chart.locator('svg').click({ position: { x: 5, y: 40 } });
+  await expect(chart.getByText('0 purchases')).toBeVisible();
+  await chart.press('End');
+  await expect(chart.getByText('This week so far')).toBeVisible();
+});
+
 // CM-126: names are sorted by RecognitionService with its fake engine, which knows a few that start with "Sample".
 test('"Our basket": switched on, sorted, corrected, an idea on the list, and a card once a week', async ({ browser }) => {
   test.skip((process.env.CHECKME_E2E_RECOGNITION ?? '') === '', 'RecognitionService is not checked out beside this repository');

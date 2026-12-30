@@ -4,7 +4,7 @@ import { brandNameFromEnv, loadBrand } from '../brand/brand.ts';
 import { textProblems } from './textProblems.ts';
 
 // CM-077, CM-087, CM-111: the inventory screens, the photo dialog, what is asked for before it without accounts, and the
-// settings of photo recognition, and "Our basket" (CM-126), at the width of a small phone, in every language, with the longest
+// settings of photo recognition, "Our basket" (CM-126) and "Insights" (CM-127), at the width of a small phone, in every language, with the longest
 // texts open. InventoryService is not running here: the browser answers its calls from the data below.
 // CHECKME_E2E_SHOTS=<folder> keeps a picture of every state that is measured.
 
@@ -52,6 +52,8 @@ const languages = {
     switchOn: 'Switch on for the household',
     addToList: 'Add to the list',
     notForUs: 'Not for us',
+    months: 'Months',
+    year: '12 months',
   },
   bg: {
     products: ['Пълнозърнест хляб', 'Прясно мляко с намалена масленост', 'Яйца'],
@@ -91,6 +93,8 @@ const languages = {
     switchOn: 'Включи за домакинството',
     addToList: 'Добави в списъка',
     notForUs: 'Не е за нас',
+    months: 'Месеци',
+    year: '12 месеца',
   },
   es: {
     products: ['Pan de molde integral', 'Leche semidesnatada ecológica', 'Huevos'],
@@ -130,6 +134,8 @@ const languages = {
     switchOn: 'Activar para el hogar',
     addToList: 'Añadir a la lista',
     notForUs: 'No es para nosotros',
+    months: 'Meses',
+    year: '12 meses',
   },
 } as const;
 
@@ -534,6 +540,79 @@ for (const [language, words] of Object.entries(languages)) {
       const [below, bar] = [await notice.boundingBox(), await page.locator('nav').boundingBox()];
       expect((below?.y ?? 0) + (below?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
       await fits(page, 'basket-sorted');
+    });
+
+    test(`"Insights" fits a 360 px screen in ${language}, light and dark`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 3600 });
+      const main = page.getByRole('main');
+      const [bread, milk, eggs] = words.products;
+      const day = (date: Date): string => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
+      const startsOf = (by: string | null, count: number): string[] =>
+        Array.from({ length: count }, (_, i) => {
+          const [now, ago] = [new Date(), count - 1 - i];
+          const monday = now.getDate() - ((now.getDay() + 6) % 7);
+          return day(by === 'month' ? new Date(now.getFullYear(), now.getMonth() - ago, 1) : new Date(now.getFullYear(), now.getMonth(), monday - 7 * ago));
+        });
+      /** Null: as many periods as the span has. */
+      let periods: number | null = 2;
+      const wave = (count: number, high: number) => Array.from({ length: count }, (_, i) => Math.round(high * (1 + Math.sin(i * 1.7))));
+      const long = `${milk} ${bread} 1234567890`;
+      await page.route('**/api/insights/trends?*', async (route) => {
+        const query = new URL(route.request().url()).searchParams;
+        const by = query.get('by');
+        const all = startsOf(by, 60).filter((start) => start >= day(new Date(Date.parse(`${query.get('from')}T00:00`))));
+        const starts = periods === null ? all : all.slice(-periods);
+        const n = starts.length;
+        const names = [bread, long, 'Strawberryraspberryblackcurrantjamandhoneycake', eggs, 'X', 'Tiramisù', `${eggs} 2`, `${eggs} 3`];
+        const products = names.map((name, i) => ({ itemId: i + 1, name, unit: i === 1 ? 'l' : 'pcs', sold: wave(n, 1200 / (i + 1)) }));
+        const items = names.slice(0, 3).map((name, i) => ({ itemId: i + 1, name, unit: 'pcs', cameIn: [], used: [], sold: [], made: wave(n, 1234), failed: wave(n, 300).reverse() }));
+        await route.fulfill({ json: { by, periods: starts.map((start, i) => ({ start, purchases: wave(n, 40)[i] })), items, products } });
+      });
+      await page.route('**/api/insights/basket?*', async (route) => {
+        const weeks = startsOf('week', Number(new URL(route.request().url()).searchParams.get('weeks')));
+        const groups = ['vegetables', 'fruit', 'wholegrain', 'grains', 'legumesNuts', 'fish', 'meat', 'eggsDairy', 'sweets', 'fats', 'drinks', 'otherFood', 'notFood'];
+        const products = (week: number, i: number) => Array.from({ length: 1 + ((week * (i + 2)) % 5) }, (_, x) => (x === 0 ? `${long} ${i}` : `${eggs} ${i} ${x}`));
+        const json = weeks.map((start, week) => ({ start, groups: groups.map((group, i) => ({ group, products: products(week, i) })), unsorted: [milk] }));
+        await route.fulfill({ json: { weeks: json, weeksWithPurchases: weeks.length, unsorted: [milk] } });
+      });
+      await page.route('**/api/insights/settings', (route) => route.fulfill({ json: { enabled: true } }));
+      await page.route('**/api/Items/*/history?*', async (route) => {
+        const by = new URL(route.request().url()).searchParams.get('by');
+        const starts = startsOf(by, periods ?? 60);
+        await route.fulfill({ json: { itemId: 1, unit: 'l', by, averageUsePerWeek: periods === null ? 1234.5 : null, periods: starts.map((start, i) => ({ start, stock: wave(starts.length, 617)[i] + 0.125 })) } });
+      });
+
+      await open(page, '#/inventory/insights');
+      await expect(main.getByRole('combobox')).toBeVisible();
+      await expect(main.getByRole('slider')).toHaveCount(0);
+      await main.getByRole('combobox').click();
+      await page.getByRole('option').first().click();
+      await expect(main.getByRole('progressbar')).toHaveCount(0);
+      await fits(page, 'insights-too-little');
+
+      for (const [name, count] of [['few', 3], ['some', 8], ['weeks', null]] as const) {
+        periods = count;
+        await open(page, '#/inventory/insights/1');
+        await expect(main.getByRole('slider')).toHaveCount(5);
+        await fits(page, `insights-${name}`);
+      }
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await button(page, words.year).click();
+      await expect(main.getByRole('slider')).toHaveCount(5);
+      await fits(page, 'insights-year-in-weeks');
+      await button(page, words.months).click();
+      await expect(main.getByRole('slider')).toHaveCount(5);
+      await fits(page, 'insights-year-in-months');
+
+      // A tap on the first bar and on the last one.
+      const chart = main.getByRole('slider').first();
+      const plot = chart.locator('svg');
+      const { width, height } = (await plot.boundingBox()) ?? { width: 0, height: 0 };
+      await plot.click({ position: { x: 3, y: height / 2 } });
+      await expect(chart).toHaveAttribute('aria-valuenow', '0');
+      await plot.click({ position: { x: width - 3, y: height / 2 } });
+      await expect(chart).toHaveAttribute('aria-valuenow', '12');
+      await fits(page, 'insights-tapped');
     });
 
     test(`the photo dialog fits a 360 px screen in ${language}`, async ({ page }) => {

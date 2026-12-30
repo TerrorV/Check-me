@@ -11,10 +11,12 @@ import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
+import InsightsRounded from '@mui/icons-material/InsightsRounded';
 import { useTexts } from '../i18n/context';
 import type { Unit } from '../store/types';
 import type { InventoryApi, InventoryFailure, StockItem, StockMovement } from './client';
 import { describeFailure } from './failures';
+import { itemInsightsHash } from './insightsRoute';
 import { MadeOfCard } from './MadeOfCard';
 import { MovementForm } from './MovementForm';
 import { ProblemAlert } from './ProblemAlert';
@@ -46,7 +48,7 @@ interface StockItemViewProps {
   readonly onGone: () => void;
 }
 
-/** One item: amount, locations, "Sold" and "Made a batch", a form to record a movement, what it is made of, its reorder settings and its history, newest first. */
+/** One item: amount, locations, "Sold" and "Made a batch", a form to record a movement, what it is made of, its reorder settings and its history, newest first, with the way to its stock over time. */
 export function StockItemView({ item, items, api, loadPeople, onBack, onChange, onItems, onStockChange, onGone }: StockItemViewProps) {
   const texts = useTexts();
   const { t } = texts;
@@ -173,9 +175,14 @@ export function StockItemView({ item, items, api, loadPeople, onBack, onChange, 
           />
         </CardContent>
       </Card>
-      <Typography variant="subtitle1" component="h3" id={`${titleId}-history`}>
-        {t('inventory.stock.history')}
-      </Typography>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 2 }}>
+        <Typography variant="subtitle1" component="h3" id={`${titleId}-history`}>
+          {t('inventory.stock.history')}
+        </Typography>
+        <Button href={itemInsightsHash(item.id)} startIcon={<InsightsRounded />}>
+          {t('inventory.insights.title')}
+        </Button>
+      </Box>
       {history.kind === 'loading' && (
         <Box sx={{ display: 'flex', justifyContent: 'center', p: 2 }}>
           <CircularProgress aria-label={t('inventory.stock.historyLoading')} />

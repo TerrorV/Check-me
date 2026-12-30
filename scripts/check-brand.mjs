@@ -3,7 +3,7 @@
 // (CM-071): the chunks, code and texts of a feature that is switched off are not in the output, in any language (CM-076).
 // Usage: node scripts/check-brand.mjs <distDir> <brand>   Exits 1 with the reasons on failure.
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { brandManifest, brandNames, brandPublicDir, escapeHtml, loadBrand } from '../brand/brand.ts';
 
@@ -55,7 +55,7 @@ for (const value of [brand.name, ...palettes.flatMap((palette) => [main(palette.
 // What each feature puts into a build: its lazy chunks, and texts only its code has. They must be there with the
 // switch on (else this list is out of date) and absent with it off.
 const featureParts = {
-  inventory: { chunks: [/InventorySection-.*\.js$/], texts: ['X-Api-Key', 'checkme.inventory.settings', '#/inventory'] },
+  inventory: { chunks: [/InventorySection-.*\.js$/, /InsightsScreen-.*\.js$/], texts: ['X-Api-Key', 'checkme.inventory.settings', '#/inventory'] },
   scan: { chunks: [/fallbackDetector-.*\.js$/, /zxing_reader-.*\.wasm$/], texts: ['checkme.knownBarcodes', 'qr_code'] },
   recognition: { chunks: [/PhotoTask-.*\.js$/, /RecognitionSettingsScreen-.*\.js$/], texts: ['X-Admin-Key', '/api/recognition/settings'] },
   stores: { chunks: [/StoresSection-.*\.js$/], texts: ['checkme-stores', '/api/v2/stores', '#/stores', '#\\/s\\/', 'checkme.listStores'] },
@@ -95,6 +95,15 @@ for (const language of languages) {
       if (brand.features[feature] ? !chunk.includes(text) : scripts.some((script) => script.includes(text))) {
         problems.push(`${feature} is ${brand.features[feature] ? 'on, but there is no' : 'off, but there is a'} text "${text}" (${language})`);
       }
+    }
+  }
+  // The texts of "Insights" load with that page of the inventory: nothing that a start loads has them (CM-127).
+  const atStart = textFiles.filter(({ file }) => html.includes(basename(file)) || /\/language-[^/]*\.js$/.test(file)).map(({ text }) => text);
+  for (const text of (await catalogueTexts('insights', language)).filter((x) => plain(x) && x.includes(' ') && ![...used].some((other) => other.includes(x)))) {
+    if (scripts.some((script) => script.includes(text)) !== brand.features.inventory) {
+      problems.push(`inventory is ${brand.features.inventory ? 'on, but there is no' : 'off, but there is a'} text "${text}" (${language})`);
+    } else if (atStart.some((script) => script.includes(text))) {
+      problems.push(`the start loads the text "${text}" of "Insights" (${language})`);
     }
   }
 }

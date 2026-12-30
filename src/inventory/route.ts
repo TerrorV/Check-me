@@ -1,6 +1,6 @@
 // Inventory pages live under `#/inventory`; list share links stay `#/l/{id}` (routing/shareLink.ts).
 
-export type InventoryPage = 'putAway' | 'stock' | 'deductions' | 'reorder' | 'recipes' | 'sales' | 'basket' | 'settings' | 'recognition';
+export type InventoryPage = 'putAway' | 'stock' | 'deductions' | 'reorder' | 'recipes' | 'sales' | 'basket' | 'insights' | 'settings' | 'recognition';
 
 const hashes: Record<InventoryPage, string> = {
   putAway: '#/inventory',
@@ -10,6 +10,7 @@ const hashes: Record<InventoryPage, string> = {
   recipes: '#/inventory/recipes',
   sales: '#/inventory/sales',
   basket: '#/inventory/basket',
+  insights: '#/inventory/insights',
   settings: '#/inventory/settings',
   recognition: '#/inventory/recognition',
 };
@@ -20,34 +21,8 @@ export function inventoryHash(page: InventoryPage): string {
 
 /** The inventory page in a location hash, or null when the hash is not an inventory route. */
 export function inventoryPageFromHash(hash: string): InventoryPage | null {
-  const path = hash.replace(/\/+$/, '');
-  if (path === hashes.putAway) {
-    return 'putAway';
-  }
-  if (path === hashes.stock) {
-    return 'stock';
-  }
-  if (path === hashes.deductions) {
-    return 'deductions';
-  }
-  if (path === hashes.reorder) {
-    return 'reorder';
-  }
-  if (path === hashes.recipes) {
-    return 'recipes';
-  }
-  if (path === hashes.sales) {
-    return 'sales';
-  }
-  if (path === hashes.basket) {
-    return 'basket';
-  }
-  if (path === hashes.settings) {
-    return 'settings';
-  }
+  const path = hash.replace(/\/+\d*$/, ''); // "Insights" can have the ID of an item behind it
+  const page = (Object.keys(hashes) as InventoryPage[]).find((x) => hashes[x] === path);
   // Settings of photo recognition; without the feature an unknown hash like any other.
-  if (__FEATURE_RECOGNITION__ && path === hashes.recognition) {
-    return 'recognition';
-  }
-  return null;
+  return page === undefined || (!__FEATURE_RECOGNITION__ && page === 'recognition') ? null : page;
 }

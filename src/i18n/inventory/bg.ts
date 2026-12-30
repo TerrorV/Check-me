@@ -356,6 +356,8 @@ export const texts = {
   'inventory.basket.idea.fishFillets': 'Замразено рибно филе: от фризера право във фурната.',
   'inventory.basket.idea.fishFillets.item': 'Замразено рибно филе',
 
+  'inventory.insights.title': 'Тенденции',
+
   'inventory.reorder.loading': 'Предложенията за докупуване се зареждат',
   'inventory.reorder.empty':
     'Няма нищо за докупуване. Тук се появяват продуктите, чието количество падне до минимума. Минимум се задава в раздел „Запаси“.',

@@ -357,6 +357,8 @@ export const texts = {
   'inventory.basket.idea.fishFillets': 'Filetes de pescado congelados: del congelador al horno.',
   'inventory.basket.idea.fishFillets.item': 'Filetes de pescado congelados',
 
+  'inventory.insights.title': 'Tendencias',
+
   'inventory.reorder.loading': 'Cargando las sugerencias de reposición',
   'inventory.reorder.empty':
     'No hay nada que reponer. Aquí aparecen los productos cuya cantidad baja hasta el mínimo. El mínimo se fija en la pestaña «Existencias».',
