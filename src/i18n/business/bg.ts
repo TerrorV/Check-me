@@ -59,7 +59,6 @@ export const texts = {
   'business.soon': 'Тази страница още не е готова.',
   'business.soon.family': 'Дотогава го има в {family}.',
   'business.soon.sales': 'Виж последните продажби',
-  'business.soon.stock': 'Отвори склада',
   'business.soon.spending': 'Отвори разходите',
 
   'business.load.failed': 'Страницата не се зареди. Провери връзката и опитай пак.',
@@ -71,6 +70,7 @@ export const texts = {
   'business.stock.old': 'Няма връзка със сървъра. Това са продуктите и количествата от {when}.',
   'business.stock.left': 'Налични: {amount}',
   'business.stock.none': 'Няма повече',
+  'business.stock.open': 'Отвори склада',
 
   'business.sell.products': 'Какво продаваш',
   'business.sell.everything': 'Всичко в склада',
@@ -100,7 +100,7 @@ export const texts = {
   'business.sell.arrange.first': '{name}: най-отпред',
   'business.sell.arrange.earlier': '{name}: по-напред',
   'business.sell.arrange.later': '{name}: по-назад',
-  'business.sell.nothing': 'Още няма какво да се продава. Първо добави продуктите си в склада; докато тук има страница за това, такава има в {family}.',
+  'business.sell.nothing': 'Още няма какво да се продава. Първо добави продуктите си в склада.',
   'business.sell.nothing.staff': 'Още няма какво да се продава. Първо собственик трябва да добави продуктите.',
 
   'business.waiting': { one: '{count} продажба чака на това устройство.', other: '{count} продажби чакат на това устройство.' },
@@ -123,9 +123,8 @@ export const texts = {
   'business.make.enoughFor': 'Стига за още {amount}',
   'business.make.need': 'За още {amount} трябват още {items}.',
   'business.make.of': '{amount} от {name}',
-  'business.make.nothing': 'Още нищо не се прави за склада. Запиши в рецепта какво влиза в продукта и че се прави предварително; докато тук има страница за това, такава има в {family}.',
+  'business.make.nothing': 'Още нищо не се прави за склада. Отвори продукт в склада и запиши какво влиза в него и че се прави предварително.',
   'business.make.nothing.staff': 'Още нищо не се прави за склада. Първо собственик трябва да запише какво влиза във всеки продукт.',
-  'business.make.recipes': 'Отвори рецептите',
 
   'business.signOut.text': 'Така излизаш и от {family} на това устройство, а каквото двете приложения пазят тук за профила ти, се премахва. Изпратеното ще е там, когато влезеш отново.',
 } as const satisfies Translation<typeof english>;

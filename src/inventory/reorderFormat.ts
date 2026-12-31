@@ -40,3 +40,19 @@ export function queuedMessage(suggestion: ReorderSuggestion, texts: Texts): stri
   const reason = pushProblem(suggestion, texts);
   return reason === null ? texts.t('inventory.reorder.isQueued', { name }) : texts.t('inventory.reorder.itemNotYet', { name, reason });
 }
+
+/** 0 or more, up to 3 decimals after `.` or `,` (InventoryService: `reorderThreshold` >= 0, thousandths). */
+const thresholdPattern = /^(\d{1,9})(?:[.,](\d{1,3}))?$/;
+
+/** The threshold as a number, null for none, or undefined when the text is no threshold. */
+export function parseThreshold(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (trimmed === '') {
+    return null;
+  }
+  const match = thresholdPattern.exec(trimmed);
+  if (match === null) {
+    return undefined;
+  }
+  return Number(match[2] === undefined ? match[1] : `${match[1]}.${match[2]}`);
+}

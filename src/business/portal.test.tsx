@@ -51,11 +51,7 @@ describe('an owner', () => {
     const { page, bakery } = await openBakery('Ana');
     expect(await places()).toEqual(['Today', 'Sell', 'Make', 'Stock', 'Money', 'Team']);
     expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
-    await goTo('Stock');
-    expect(await screen.findByText('Your products and materials, and how much is left of each.')).toBeInTheDocument();
-    expect(window.location.hash).toBe('#/stock');
-    const link = screen.getByRole('link', { name: 'Open the stock' });
-    expect(link).toHaveAttribute('href', '/#/inventory/stock');
+    expect(await screen.findByRole('link', { name: 'See the last sales' })).toHaveAttribute('href', '/#/inventory/sales');
     await goTo('Money');
     expect(await screen.findByRole('link', { name: 'Open the spending' })).toHaveAttribute('href', '/#/inventory/insights/spending');
 

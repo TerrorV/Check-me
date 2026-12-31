@@ -31,6 +31,11 @@ export function unitPriceText(price: number, currency: string, unit: string, tex
   return ofUnit(withDecimals(price, decimalsFor([price]), texts.language), currency, unit, texts);
 }
 
+/** "13.96 EUR", for one of whatever: with more decimals where cents would not say it. */
+export function exactMoney(price: number, currency: string, { language }: Texts): string {
+  return `${withDecimals(price, decimalsFor([price]), language)}\u00a0${currency}`;
+}
+
 /** "in November", or the day when that was in the same month. */
 function whenBefore(before: PricePaid, now: PricePaid, { language, formatDate, formatMonth }: Texts): { readonly kind: 'In' | 'On'; readonly when: string } {
   if (before.day.slice(0, 7) === now.day.slice(0, 7)) {

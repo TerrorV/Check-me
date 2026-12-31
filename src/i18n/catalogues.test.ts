@@ -10,7 +10,7 @@ type Catalogue = Readonly<Record<string, string | Plural>>;
 
 const files = import.meta.glob<Catalogue>('./*/*.ts', { eager: true, import: 'texts' });
 const catalogue = (feature: string, language: Language): Catalogue => files[`./${feature}/${language}.ts`];
-const features = ['business', 'core', 'household', 'insights', 'inventory', 'recognition', 'scan', 'shared', 'stores'];
+const features = ['business', 'core', 'household', 'insights', 'inventory', 'recognition', 'scan', 'shared', 'stock', 'stores'];
 /** Those with the texts of more than one part of an app. */
 const general = ['core', 'shared'];
 

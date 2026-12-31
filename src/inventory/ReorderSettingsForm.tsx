@@ -11,26 +11,10 @@ import { quantityText } from '../screens/amount';
 import type { InventoryApi, ReorderMode, StockItem } from './client';
 import { describeFailure, type Problem } from './failures';
 import { ProblemAlert } from './ProblemAlert';
-import { describeReorder } from './reorderFormat';
+import { describeReorder, parseThreshold } from './reorderFormat';
 import { unitText } from './stockFormat';
 
 const modes: readonly ReorderMode[] = ['off', 'suggest', 'auto'];
-
-/** 0 or more, up to 3 decimals after `.` or `,` (InventoryService: `reorderThreshold` >= 0, thousandths). */
-const thresholdPattern = /^(\d{1,9})(?:[.,](\d{1,3}))?$/;
-
-/** The threshold as a number, null for none, or undefined when the text is no threshold. */
-function parseThreshold(text: string): number | null | undefined {
-  const trimmed = text.trim();
-  if (trimmed === '') {
-    return null;
-  }
-  const match = thresholdPattern.exec(trimmed);
-  if (match === null) {
-    return undefined;
-  }
-  return Number(match[2] === undefined ? match[1] : `${match[1]}.${match[2]}`);
-}
 
 interface ReorderSettingsFormProps {
   readonly item: StockItem;

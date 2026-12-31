@@ -90,9 +90,9 @@ test('a business is made, and a second browser joins as staff', async ({ browser
   await button(first, 'Close').click();
   await first.reload();
   await expect(member(first, vera)).toContainText('Staff');
-  await goTo(first, 'Stock');
-  await first.getByRole('link', { name: 'Open the stock' }).click();
-  await expect(first).toHaveURL(`${origin}/#/inventory/stock`);
+  await goTo(first, 'Today');
+  await first.getByRole('link', { name: 'See the last sales' }).click();
+  await expect(first).toHaveURL(`${origin}/#/inventory/sales`);
   await openHousehold(first);
   await expect(first.getByRole('heading', { name: 'Rye and Co' })).toBeVisible();
   await first.getByRole('link', { name: `Open ${portalName}` }).click();

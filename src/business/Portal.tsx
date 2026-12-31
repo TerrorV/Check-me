@@ -19,7 +19,7 @@ import type { SalesOutbox } from './counter/SalesOutbox';
 import { WaitingSales } from './counter/WaitingSales';
 import { PageBoundary } from './PageBoundary';
 import { PlacePage } from './PlacePage';
-import { placeHash, placesFor, type PlaceId } from './places';
+import { placeHash, placesFor, type PlaceId, type StockDetail } from './places';
 import { useBusinessTexts } from './texts';
 import { TopBar } from './TopBar';
 
@@ -29,6 +29,7 @@ const TeamPage = lazy(() => import('./TeamPage').then((module) => ({ default: mo
 const StockTexts = lazy(() => import('./StockTexts').then((module) => ({ default: module.StockTexts })));
 const SellPage = lazy(() => import('./counter/SellPage').then((module) => ({ default: module.SellPage })));
 const MakePage = lazy(() => import('./counter/MakePage').then((module) => ({ default: module.MakePage })));
+const StockPage = lazy(() => import('./stock/StockPage').then((module) => ({ default: module.StockPage })));
 const LastPage = lazy(() => import('./counter/LastPage').then((module) => ({ default: module.LastPage })));
 
 const icons: Readonly<Record<PlaceId, ReactElement>> = {
@@ -49,10 +50,12 @@ interface PortalProps {
   readonly place: PlaceId;
   /** In Sell or Make: the last sales and batches. */
   readonly isLast: boolean;
+  /** In Stock: what is open besides the tables. */
+  readonly detail: StockDetail;
 }
 
 /** A business: its places (PLAN.md D35), and the one that is open. */
-export function Portal({ session, outbox, me, business, place, isLast }: PortalProps) {
+export function Portal({ session, outbox, me, business, place, isLast, detail }: PortalProps) {
   const { t } = useBusinessTexts();
   const { trade, gone } = useAccount(session);
   const label = t(`business.place.${place}`);
@@ -73,10 +76,17 @@ export function Portal({ session, outbox, me, business, place, isLast }: PortalP
     if (place === 'team') {
       return <TeamPage session={session} me={me} business={business} trade={trade} />;
     }
-    if (place !== 'sell' && place !== 'make') {
-      return <PlacePage session={session} place={place} business={business} trade={trade ?? 'other'} />;
+    if (place === 'today' || place === 'money') {
+      return <PlacePage session={session} place={place} business={business} />;
     }
     const about = { session, business, api, counter, outbox, trade: trade ?? 'other' };
+    if (place === 'stock') {
+      return (
+        <StockTexts>
+          <StockPage {...about} me={me} detail={detail} />
+        </StockTexts>
+      );
+    }
     return <StockTexts>{isLast ? <LastPage {...about} me={me} place={place} /> : place === 'sell' ? <SellPage {...about} /> : <MakePage {...about} />}</StockTexts>;
   };
 
@@ -89,7 +99,7 @@ export function Portal({ session, outbox, me, business, place, isLast }: PortalP
       <TopBar title={label}>
         <BusinessMenu session={session} me={me} business={business} />
       </TopBar>
-      <Container maxWidth={place === 'sell' && !isLast ? 'xl' : 'md'} disableGutters component="main">
+      <Container maxWidth={(place === 'sell' && !isLast) || (place === 'stock' && detail !== 'import') ? 'xl' : 'md'} disableGutters component="main">
         {gone !== null && (
           <Alert severity="info" sx={{ borderRadius: 0, overflowWrap: 'anywhere' }} onClose={() => session.dismissGone()}>
             {t('business.gone', { name: gone })}

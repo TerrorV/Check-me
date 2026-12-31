@@ -59,7 +59,6 @@ export const texts = {
   'business.soon': 'Esta página todavía no está lista.',
   'business.soon.family': 'Mientras tanto, lo tienes en {family}.',
   'business.soon.sales': 'Ver las últimas ventas',
-  'business.soon.stock': 'Abrir el stock',
   'business.soon.spending': 'Abrir los gastos',
 
   'business.load.failed': 'No se ha podido cargar esta página. Comprueba la conexión e inténtalo de nuevo.',
@@ -71,6 +70,7 @@ export const texts = {
   'business.stock.old': 'Sin conexión con el servidor. Estos son los productos y las cantidades del {when}.',
   'business.stock.left': 'Hay {amount}',
   'business.stock.none': 'No queda nada',
+  'business.stock.open': 'Abrir el stock',
 
   'business.sell.products': 'Lo que vendes',
   'business.sell.everything': 'Todo lo del almacén',
@@ -100,7 +100,7 @@ export const texts = {
   'business.sell.arrange.first': '{name}: al principio',
   'business.sell.arrange.earlier': '{name}: antes',
   'business.sell.arrange.later': '{name}: después',
-  'business.sell.nothing': 'Todavía no hay nada que vender. Primero añade tus productos al almacén; hasta que esta aplicación tenga una página para eso, la tiene {family}.',
+  'business.sell.nothing': 'Todavía no hay nada que vender. Primero añade tus productos al almacén.',
   'business.sell.nothing.staff': 'Todavía no hay nada que vender. Primero un propietario tiene que añadir los productos.',
 
   'business.waiting': { one: '{count} venta espera en este dispositivo.', other: '{count} ventas esperan en este dispositivo.' },
@@ -123,9 +123,8 @@ export const texts = {
   'business.make.enoughFor': 'Alcanza para {amount} más',
   'business.make.need': 'Para {amount} más todavía necesitas {items}.',
   'business.make.of': '{amount} de {name}',
-  'business.make.nothing': 'Todavía no se hace nada para el almacén. Anota en una receta qué lleva un producto y que se hace por adelantado; hasta que esta aplicación tenga una página para eso, la tiene {family}.',
+  'business.make.nothing': 'Todavía no se hace nada para el almacén. Abre un producto en el almacén y anota qué lleva y que se hace por adelantado.',
   'business.make.nothing.staff': 'Todavía no se hace nada para el almacén. Primero un propietario tiene que anotar qué lleva cada producto.',
-  'business.make.recipes': 'Abrir las recetas',
 
   'business.signOut.text': 'Así cierras sesión también en {family} en este dispositivo, y se quita lo que ambas guardan aquí de tu cuenta. Lo que ya se ha enviado seguirá ahí cuando vuelvas a iniciar sesión.',
 } as const satisfies Translation<typeof english>;

@@ -752,8 +752,11 @@ export interface InventoryApi {
   getBasket(weeks: number): Promise<InventoryResult<Basket>>;
   /** What a member says about a product counts before anything else, for earlier purchases too. */
   setFoodGroup(name: string, group: FoodGroup): Promise<InventoryResult<void>>;
-  /** The calls that only "Insights" and the prices of an item need. `create` is `createInsightsApi`: the start does not carry it. */
-  insights(create: (calls: InventoryCalls) => InsightsApi): InsightsApi;
+  /**
+   * The calls that only some pages need, which the start does not carry: `create` is `createInsightsApi`, for "Insights" and
+   * the prices of an item, or `createStockApi` of the portal for businesses.
+   */
+  insights<Api extends object = InsightsApi>(create: (calls: InventoryCalls) => Api): Api;
   /** Succeeds when this InventoryService keeps receipts; one from before INV-110 answers 404. */
   findReceipts(): Promise<InventoryResult<void>>;
   getReceipt(receiptId: number): Promise<InventoryResult<SavedReceipt>>;

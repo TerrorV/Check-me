@@ -1275,8 +1275,8 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
   }
 
   /** All of its calls are here. */
-  insights(): InsightsApi {
-    return this;
+  insights<Api extends object = InsightsApi>(): Api {
+    return this as unknown as Api;
   }
 
   /** An InventoryService without receipts does not have these addresses. */
@@ -1314,7 +1314,7 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     return this.answer('changeReceipt', asReceipt(next));
   }
 
-  private pricesOf(item: StockItem): ItemPrice[] {
+  pricesOf(item: StockItem): ItemPrice[] {
     return pricesOf(item, this.receipts ?? [], this.entered.get(item.id), this.packSizes.get(item.id) ?? []);
   }
 

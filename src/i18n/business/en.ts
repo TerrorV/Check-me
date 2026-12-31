@@ -57,7 +57,6 @@ export const texts = {
   'business.soon': 'This page is not ready yet.',
   'business.soon.family': 'Until it is, {family} has this for you.',
   'business.soon.sales': 'See the last sales',
-  'business.soon.stock': 'Open the stock',
   'business.soon.spending': 'Open the spending',
 
   // A page that did not load, and what the server says when something does not work, for people who run no server.
@@ -70,6 +69,7 @@ export const texts = {
   'business.stock.old': 'No connection to the server. These are the products and amounts of {when}.',
   'business.stock.left': '{amount} left',
   'business.stock.none': 'None left',
+  'business.stock.open': 'Open the stock',
 
   // Selling.
   'business.sell.products': 'What you sell',
@@ -100,7 +100,7 @@ export const texts = {
   'business.sell.arrange.first': '{name}: to the front',
   'business.sell.arrange.earlier': '{name}: earlier',
   'business.sell.arrange.later': '{name}: later',
-  'business.sell.nothing': 'There is nothing to sell yet. Add your products to the stock first; until this app has a page for that, {family} has one.',
+  'business.sell.nothing': 'There is nothing to sell yet. Add your products to the stock first.',
   'business.sell.nothing.staff': 'There is nothing to sell yet. An owner has to add the products first.',
 
   // Sales that the server does not have yet, on every page.
@@ -125,9 +125,8 @@ export const texts = {
   'business.make.enoughFor': 'Enough for {amount} more',
   'business.make.need': 'For {amount} more you still need {items}.',
   'business.make.of': '{amount} of {name}',
-  'business.make.nothing': 'Nothing is made for stock yet. Note in a recipe what goes into a product, and that it is made ahead; until this app has a page for that, {family} has one.',
+  'business.make.nothing': 'Nothing is made for stock yet. Open a product in the stock and note what goes into it, and that it is made ahead.',
   'business.make.nothing.staff': 'Nothing is made for stock yet. An owner has to note first what goes into each product.',
-  'business.make.recipes': 'Open the recipes',
 
   'business.signOut.text': 'You are then signed out of {family} on this device too, and what both keep here of your account is removed. What was sent is still there when you sign in again.',
 } as const;

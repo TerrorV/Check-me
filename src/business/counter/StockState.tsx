@@ -5,14 +5,12 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { Household } from '../../account/api';
-import { familyPath } from '../../apps';
 import type { InventoryFailure } from '../../inventory/client';
 import { describeFailure } from '../../inventory/failures';
 import { ProblemAlert } from '../../inventory/ProblemAlert';
 import { formatWhen } from '../../inventory/stockFormat';
 import { useTexts } from '../../i18n/context';
-import type { BusinessSession } from '../BusinessSession';
-import { familyName } from '../names';
+import { placeHash } from '../places';
 import { useBusinessTexts } from '../texts';
 import type { Trade } from '../trades';
 import type { Counter, CounterState } from './Counter';
@@ -55,29 +53,23 @@ export function StockState({ counter, state: { stock, failure, isLoading } }: { 
 }
 
 interface NothingYetProps {
-  readonly session: BusinessSession;
   readonly business: Household;
   readonly place: 'sell' | 'make';
   readonly trade: Trade;
 }
 
 /** What the page is for, for a business that has nothing to show on it, and where to begin. */
-export function NothingYet({ session, business, place, trade }: NothingYetProps) {
+export function NothingYet({ business, place, trade }: NothingYetProps) {
   const { t } = useBusinessTexts();
   const isStaff = business.role === 'staff';
   return (
     <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
       <Typography>{t(`business.${place}.text`)}</Typography>
       <Typography color="text.secondary">{t('business.example', { example: t(`business.${place}.${trade}`) })}</Typography>
-      <Alert severity="info">{isStaff ? t(`business.${place}.nothing.staff`) : t(`business.${place}.nothing`, { family: familyName })}</Alert>
+      <Alert severity="info">{isStaff ? t(`business.${place}.nothing.staff`) : t(`business.${place}.nothing`)}</Alert>
       {!isStaff && (
-        <Button
-          variant="outlined"
-          href={`${familyPath}${place === 'sell' ? '#/inventory/stock' : '#/inventory/recipes'}`}
-          onClick={() => session.prepareFamily(business)}
-          sx={{ textTransform: 'none' }}
-        >
-          {t(place === 'sell' ? 'business.soon.stock' : 'business.make.recipes')}
+        <Button variant="outlined" component="a" href={placeHash('stock')} sx={{ textTransform: 'none' }}>
+          {t('business.stock.open')}
         </Button>
       )}
     </Stack>

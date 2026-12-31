@@ -205,8 +205,24 @@ export class Counter {
     if (!result.ok) {
       return result.status === 404 && result.code === undefined ? null : result;
     }
-    this.learn(result.value);
+    this.put(result.value);
     return result.value;
+  }
+
+  /** The server told of these items: they are there at once, and all are read again, as others may have changed with them. */
+  put(...told: readonly StockItem[]): void {
+    const { stock } = this.state;
+    if (stock !== null) {
+      const others = told.filter(({ id }) => !stock.items.some((x) => x.id === id));
+      this.keep({ ...stock, items: [...stock.items.map((item) => told.find(({ id }) => id === item.id) ?? item), ...others] });
+    }
+    this.reread();
+  }
+
+  /** Something here changed the stock: what is being read just now is out of date. */
+  reread(): void {
+    this.version += 1;
+    void this.refresh();
   }
 
   /** What is in the order was sold. The next order can begin at once. */
@@ -437,17 +453,6 @@ export class Counter {
     if (stock !== null && stock.sold !== null) {
       this.keep({ ...stock, sold: countedWith(stock.sold, sale, times) });
     }
-  }
-
-  /** The server told of one product: it is there at once, and all are read again, as others may have changed with it. */
-  private learn(item: StockItem): void {
-    const { stock } = this.state;
-    if (stock !== null) {
-      const isKnown = stock.items.some(({ id }) => id === item.id);
-      this.keep({ ...stock, items: isKnown ? stock.items.map((x) => (x.id === item.id ? item : x)) : [...stock.items, item] });
-    }
-    this.version += 1;
-    void this.refresh();
   }
 
   private keep(stock: KnownStock): void {

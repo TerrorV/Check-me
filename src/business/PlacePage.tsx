@@ -7,12 +7,10 @@ import { familyPath } from '../apps';
 import type { BusinessSession } from './BusinessSession';
 import { familyName } from './names';
 import { useBusinessTexts } from './texts';
-import type { Trade } from './trades';
 
 /** Where the app for the household has the same until a place has its page here (src/inventory/route.ts). */
 const inFamily = {
   today: { hash: '#/inventory/sales', label: 'business.soon.sales' },
-  stock: { hash: '#/inventory/stock', label: 'business.soon.stock' },
   money: { hash: '#/inventory/insights/spending', label: 'business.soon.spending' },
 } as const;
 
@@ -20,20 +18,17 @@ interface PlacePageProps {
   readonly session: BusinessSession;
   readonly place: keyof typeof inFamily;
   readonly business: Household;
-  readonly trade: Trade;
 }
 
-/** What a place is for, with an example from the user's trade, until it has its page (CM-137 and later). */
-export function PlacePage({ session, place, business, trade }: PlacePageProps) {
+/** What a place is for, until it has its page (CM-138). */
+export function PlacePage({ session, place, business }: PlacePageProps) {
   const { t } = useBusinessTexts();
   const { hash, label } = inFamily[place];
-  const example = place === 'stock' ? t(`business.stock.${trade}`) : null;
   // Staff cannot open anything of the business there.
   const isThere = business.role !== 'staff';
   return (
     <Stack spacing={2} sx={{ p: 2, alignItems: 'flex-start' }}>
       <Typography>{t(`business.${place}.text`)}</Typography>
-      {example !== null && <Typography color="text.secondary">{t('business.example', { example })}</Typography>}
       <Alert severity="info">
         {t('business.soon')}
         {isThere && ` ${t('business.soon.family', { family: familyName })}`}

@@ -17,7 +17,6 @@ import { ProblemAlert } from '../../inventory/ProblemAlert';
 import { useTexts } from '../../i18n/context';
 import { parseTypedBarcode } from '../../scan/barcode';
 import { ScannerDialog } from '../../scan/ScannerDialog';
-import type { BusinessSession } from '../BusinessSession';
 import { lastHash } from '../places';
 import { useBusinessTexts } from '../texts';
 import type { Trade } from '../trades';
@@ -34,7 +33,6 @@ import { useStockPage } from './useStockPage';
 import { useWakeLock } from '../useWakeLock';
 
 interface SellPageProps {
-  readonly session: BusinessSession;
   readonly business: Household;
   readonly trade: Trade;
   readonly counter: Counter;
@@ -42,7 +40,7 @@ interface SellPageProps {
 }
 
 /** Selling at the counter (PLAN.md D35): a tap on a tile for each piece, the order at the side, and "Sold". */
-export function SellPage({ session, business, trade, counter, outbox }: SellPageProps) {
+export function SellPage({ business, trade, counter, outbox }: SellPageProps) {
   const texts = useTexts();
   const { t } = useBusinessTexts();
   const { t: say } = texts;
@@ -70,7 +68,7 @@ export function SellPage({ session, business, trade, counter, outbox }: SellPage
     return (
       <Stack spacing={2} sx={{ p: 2 }}>
         <StockState counter={counter} state={state} />
-        {stock !== null && <NothingYet session={session} business={business} place="sell" trade={trade} />}
+        {stock !== null && <NothingYet business={business} place="sell" trade={trade} />}
       </Stack>
     );
   }

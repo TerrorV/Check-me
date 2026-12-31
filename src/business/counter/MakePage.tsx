@@ -109,7 +109,7 @@ export function MakePage({ session, business, trade, api, counter, outbox }: Mak
         />
       )}
       {problem !== null && <ProblemAlert problem={problem} />}
-      {stock !== null && products.length === 0 && <NothingYet session={session} business={business} place="make" trade={trade} />}
+      {stock !== null && products.length === 0 && <NothingYet business={business} place="make" trade={trade} />}
       {products.length > 0 && (
         <Tiles wide label={t('business.make.products')}>
           {products.map(({ item, recipe }) => (

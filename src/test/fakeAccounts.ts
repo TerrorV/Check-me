@@ -6,6 +6,7 @@ import type { FakeBasket } from './fakeBasket';
 import type { FakeInventoryApi } from './fakeInventory';
 import type { FakeRecognitionService } from './fakeRecognition';
 import { FakeCheckmeServer } from './fakeServer';
+import { answerStock } from './fakeStock';
 
 interface Account {
   readonly id: string;
@@ -675,6 +676,14 @@ async function answerCounter(api: FakeInventoryApi, request: Request, call: stri
     missing: missing.map(({ unit, ...line }) => ({ ...line, baseUnit: unit })),
   });
   const toBatch = ({ cost, ...batch }: Batch): unknown => ({ ...batch, ...(!isStaff && { cost }) });
+  const isOpenToStaff = request.method === 'GET' ? /^(?:Items|recipes|sales|batches|Locations)$|^Items\/(?:\d+|by-barcode\/.+)$|^recipes\/\d+$/ : /^(?:sales|batches)(?:\/\d+\/undo)?$|^Items\/\d+\/(?:movements|discard)$/;
+  if (isStaff && !isOpenToStaff.test(call)) {
+    return problem(403, 'owner_or_member_only');
+  }
+  const ofStock = await answerStock(api, request, call, toItem);
+  if (ofStock !== null) {
+    return ofStock;
+  }
   const key = request.headers.get('Idempotency-Key') ?? '';
   const [, id = '', rest] = /^[A-Za-z]+\/([^/]+)(?:\/(.+))?$/.exec(call) ?? [];
   if (request.method === 'POST') {

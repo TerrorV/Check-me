@@ -9,7 +9,7 @@ import type { AppUpdates } from '../pwa/appUpdates';
 import { UpdatePrompt } from '../pwa/UpdatePrompt';
 import type { BusinessSession } from './BusinessSession';
 import { portalName } from './names';
-import { isLastHash, placeFromHash, placeHash } from './places';
+import { isLastHash, placeFromHash, placeHash, stockDetail } from './places';
 import { Portal } from './Portal';
 import { StartPage } from './StartPage';
 import { businessLanguages } from './texts';
@@ -33,6 +33,7 @@ function Shell({ session }: { readonly session: BusinessSession }) {
       business={business}
       place={placeFromHash(hash, business.role)}
       isLast={isLastHash(hash)}
+      detail={stockDetail(hash)}
     />
   ) : (
     <StartPage session={session} />

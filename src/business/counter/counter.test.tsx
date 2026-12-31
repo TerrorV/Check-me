@@ -555,15 +555,15 @@ describe('Make', () => {
     expect(await label('Roll')).toBe('Roll, 8 left, Enough for 80 more');
   });
 
-  it('leads owners to the recipes when nothing is made ahead, and staff to an owner', async () => {
+  it('leads owners to the stock when nothing is made ahead, and staff to an owner', async () => {
     api.recipes = [];
     const page = await open('Ana', '#/make');
-    expect(await screen.findByRole('link', { name: 'Open the recipes' })).toHaveAttribute('href', '/#/inventory/recipes');
+    expect(await screen.findByRole('link', { name: 'Open the stock' })).toHaveAttribute('href', '#/stock');
     page.close();
     await open('Vera', '');
     await goTo('Make');
     expect(await screen.findByText(/^Nothing is made for stock yet\. An owner has to note first/)).toBeInTheDocument();
-    expect(within(screen.getByRole('main')).queryByRole('link', { name: 'Open the recipes' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: 'Open the stock' })).not.toBeInTheDocument();
   });
 });
 
@@ -586,7 +586,7 @@ it('shows an example and where to begin while there is nothing', async () => {
   api.recipes = [];
   await open('Ana', '#/sell');
   expect(await screen.findByText('For example: 3 pieces of one thing and 1 of another.')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Open the stock' })).toHaveAttribute('href', '/#/inventory/stock');
+  expect(screen.getByRole('link', { name: 'Open the stock' })).toHaveAttribute('href', '#/stock');
 });
 
 describe.each(languages)('in %s', (language) => {

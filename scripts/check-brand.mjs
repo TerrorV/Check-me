@@ -109,10 +109,11 @@ for (const language of languages) {
     }
   }
   // Some texts load with their page, and nothing that a start loads has them: those of "Insights" with that page of the
-  // inventory (CM-127), those of the household with its page (CM-135).
+  // inventory (CM-127), those of the household with its page (CM-135). Those of the portal's page "Stock" are in no file here.
   const atStart = textFiles.filter(({ file }) => html.includes(basename(file)) || /\/language-[^/]*\.js$/.test(file)).map(({ text }) => text);
-  for (const [folder, isWanted] of [['insights', brand.features.inventory], ['household', true]]) {
-    for (const text of (await catalogueTexts(folder, language)).filter((x) => plain(x) && x.includes(' ') && ![...used].some((other) => other.includes(x)))) {
+  const insights = await catalogueTexts('insights', language);
+  for (const [folder, isWanted, others] of [['insights', brand.features.inventory, []], ['household', true, []], ['stock', false, [...insights, ...household]]]) {
+    for (const text of (await catalogueTexts(folder, language)).filter((x) => plain(x) && x.includes(' ') && ![...used, ...others].some((other) => other.includes(x)))) {
       if (scripts.some((script) => script.includes(text)) !== isWanted) {
         problems.push(`there is ${isWanted ? 'no' : 'a'} text "${text}" of ${folder} (${language})`);
       } else if (atStart.some((script) => script.includes(text))) {
@@ -175,7 +176,7 @@ if (brand.business === undefined) {
     // the start. The page and every language are what a start loads.
     const portalPage = readFileSync(join(dist, businessFolder, 'index.html'), 'utf8');
     const portalStart = portalScripts.filter(({ file }) => portalPage.includes(basename(file)) || /\/language-[^/]*\.js$/.test(file));
-    const later = ['inventory', 'insights', ...(brand.features.scan ? ['scan'] : [])];
+    const later = ['inventory', 'insights', 'stock', ...(brand.features.scan ? ['scan'] : [])];
     const laterTexts = (await Promise.all(later.map((folder) => catalogueTexts(folder, language)))).flat();
     const isTheirs = (text) => theirs.some((other) => other.includes(text));
     for (const text of laterTexts.filter((x) => plain(x) && x.includes(' ') && !isTheirs(x))) {

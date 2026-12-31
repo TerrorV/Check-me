@@ -30,7 +30,7 @@ export function describeCost({ perPiece, currency, complete, lines, other, missi
 }
 
 /** What is left of the selling price: "0.88 EUR (58.7% of the price)". */
-export function describeLeft(sellingPrice: number, { perPiece, currency, complete }: RecipeCost, texts: Texts, t: TranslateInsights): { readonly text: string; readonly isLoss: boolean } {
+export function describeLeft(sellingPrice: number, { perPiece, currency, complete }: Pick<RecipeCost, 'perPiece' | 'currency' | 'complete'>, texts: Texts, t: TranslateInsights): { readonly text: string; readonly isLoss: boolean } {
   const left = sumOf([sellingPrice, -perPiece]);
   const amount = moneyText(left, currency, texts);
   const text = sellingPrice === 0 ? amount : t('insights.cost.leftOf', { amount, percent: shareText(left / sellingPrice, texts) });

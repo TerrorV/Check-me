@@ -11,10 +11,15 @@ const pricedIn = ({ baseUnit }: StockItem): string => (baseUnit === 'g' ? 'kg' :
 
 const money = (amount: number, texts: Texts): string => moneyText(amount, householdCurrency, texts);
 
+/** "12.00 EUR/kg": what goes without saying is that it is for one piece. */
+export function forOne(amount: string, item: StockItem, texts: Texts): string {
+  const unit = pricedIn(item);
+  return unit === 'pcs' ? amount : `${amount}/${unitText(unit, 1, texts)}`;
+}
+
 /** "2.50 EUR", "12.00 EUR/kg"; null for something without a price. */
 export function priceText(item: StockItem, texts: Texts): string | null {
-  const unit = pricedIn(item);
-  return item.sellingPrice === undefined ? null : `${money(item.sellingPrice, texts)}${unit === 'pcs' ? '' : `/${unitText(unit, 1, texts)}`}`;
+  return item.sellingPrice === undefined ? null : forOne(money(item.sellingPrice, texts), item, texts);
 }
 
 /** For so much of it, in cents; null when it has no price. */

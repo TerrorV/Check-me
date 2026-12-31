@@ -31,3 +31,15 @@ export function isLastHash(hash: string): boolean {
   const [id, page] = partsOf(hash);
   return (id === 'sell' || id === 'make') && page === 'last';
 }
+
+/** What is open in Stock besides the tables: an item at the side, or a spreadsheet that is brought in. */
+export type StockDetail = number | 'import' | null;
+
+export const importHash = '#/stock/import';
+
+export const itemHash = (itemId: number): string => `${placeHash('stock')}/${itemId}`;
+
+export function stockDetail(hash: string): StockDetail {
+  const [id, detail = ''] = partsOf(hash);
+  return id !== 'stock' ? null : detail === 'import' ? detail : /^[1-9]\d{0,8}$/.test(detail) ? Number(detail) : null;
+}
