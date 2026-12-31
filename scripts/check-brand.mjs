@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { brandManifest, brandNames, brandPublicDir, businessFolder, businessPublicDir, escapeHtml, loadBrand } from '../brand/brand.ts';
+import { colorsOf } from '../brand/colors.ts';
 
 const [dist, name] = process.argv.slice(2);
 if (dist === undefined || name === undefined) {
@@ -36,7 +37,7 @@ function checkPage(app, folder, title) {
     `<title>${escapeHtml(title)}</title>`,
     `<html lang="${escapeHtml(brand.language)}">`,
     ...(app === 'family' ? [`<meta name="description" content="${escapeHtml(brand.description)}" />`] : []),
-    `<meta name="theme-color" content="${brand.colors.statusBar}" />`,
+    `<meta name="theme-color" content="${colorsOf(brand, app).statusBar}" />`,
   ]) {
     if (!page.includes(part)) {
       problems.push(`${join(folder, 'index.html')} has no ${part}`);
@@ -55,8 +56,9 @@ const html = checkPage('family', '', brand.name);
 // The app's own scripts: product name and theme colours.
 const scripts = textFiles.filter(({ file }) => file.endsWith('.js')).map(({ text }) => text);
 const main = (color) => (typeof color === 'string' ? color : color.main);
-const palettes = [brand.colors.light, brand.colors.dark].filter((palette) => palette !== null);
-for (const value of [brand.name, ...palettes.flatMap((palette) => [main(palette.primary), main(palette.secondary)])]) {
+const themeColors = ({ light, dark }) =>
+  [light, dark].filter((palette) => palette !== null).flatMap((palette) => [main(palette.primary), main(palette.secondary)]);
+for (const value of [brand.name, ...themeColors(brand.colors)]) {
   if (!scripts.some((text) => text.includes(value))) {
     problems.push(`no script contains ${value}`);
   }
@@ -149,8 +151,10 @@ if (brand.business === undefined) {
 } else {
   checkPage('business', businessFolder, brand.business.name);
   const portalScripts = portalFiles.filter(({ file }) => file.endsWith('.js'));
-  if (!portalScripts.some(({ text }) => text.includes(brand.business.name))) {
-    problems.push(`no script of the portal contains ${brand.business.name}`);
+  for (const value of [brand.business.name, ...themeColors(colorsOf(brand, 'business'))]) {
+    if (!portalScripts.some(({ text }) => text.includes(value))) {
+      problems.push(`no script of the portal contains ${value}`);
+    }
   }
   for (const word of familyOnly) {
     if (portalScripts.some(({ text }) => text.includes(word))) {

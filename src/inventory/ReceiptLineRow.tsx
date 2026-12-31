@@ -56,7 +56,7 @@ export function ReceiptLineRow({ name, currency, line, items, problems = {}, pac
             ].join(' · ')}
           </Typography>
           {question !== null && !isOpen && (
-            <Typography component="span" variant="body2" color="primary">
+            <Typography component="span" variant="body2" sx={{ fontWeight: 'fontWeightMedium' }}>
               {t(`insights.pack.${question.asked}`)}
             </Typography>
           )}

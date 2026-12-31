@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -149,7 +150,7 @@ export function EngineCard({ engine, ofHousehold, onSave, onTest, onRemove, onCh
                 </Button>
               )}
               {key !== null && !key.isConfigured && (
-                <Button size="small" color="error" disabled={busy !== null} onClick={() => setAsking(true)}>
+                <Button size="small" color="error" startIcon={<DeleteOutlineRounded />} disabled={busy !== null} onClick={() => setAsking(true)}>
                   {t('recognition.settings.key.remove')}
                 </Button>
               )}

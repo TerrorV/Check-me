@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The app for the household: a shopping basket with a tick. Drawn for this project.
+       The background fills the square and the basket stays inside the circle of radius 204 around the
+       centre, the part every Android icon mask keeps. After a change: node scripts/make-icons.mjs home -->
+  <rect width="512" height="512" fill="#b3261e"/>
+  <path d="M164 222 C164 72 348 72 348 222" fill="none" stroke="#9bd49c" stroke-width="30" stroke-linecap="round"/>
+  <path d="M122 248 H390 L364 388 Q360 412 336 412 H176 Q152 412 148 388 Z" fill="#fff8f5"/>
+  <rect x="90" y="206" width="332" height="56" rx="28" fill="#fff8f5"/>
+  <path d="M192 324 L238 368 L322 284" fill="none" stroke="#2e7d32" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

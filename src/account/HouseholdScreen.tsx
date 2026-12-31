@@ -13,6 +13,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import PersonAddRounded from '@mui/icons-material/PersonAddRounded';
+import PersonRemoveRounded from '@mui/icons-material/PersonRemoveRounded';
 import { useSharedTexts } from '../i18n/context';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
 import type { AccountResult, Household, Invitation, Me, Member, NewInvitation, Party, Role } from './api';
@@ -234,7 +235,7 @@ export function HouseholdScreen({ account, me, household, onLeft, scanHint }: Ho
         </section>
       )}
       {isOwner && <TakeData account={account} partyId={id} />}
-      <Button color="error" disabled={busy} onClick={() => setDialog({ kind: 'leave' })} sx={{ alignSelf: 'flex-start', ml: -1 }}>
+      <Button color="error" startIcon={<PersonRemoveRounded />} disabled={busy} onClick={() => setDialog({ kind: 'leave' })} sx={{ alignSelf: 'flex-start', ml: -1 }}>
         {t(isBusiness ? 'household.leave.business' : 'household.leave')}
       </Button>
 

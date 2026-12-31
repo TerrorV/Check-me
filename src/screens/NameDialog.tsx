@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
@@ -85,7 +86,7 @@ export function NameDialog({
           />
           {children}
           {onRemove !== undefined && (
-            <Button color="error" onClick={onRemove}>
+            <Button color="error" startIcon={<DeleteOutlineRounded />} onClick={onRemove}>
               {removeLabel}
             </Button>
           )}

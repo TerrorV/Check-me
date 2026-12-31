@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
@@ -29,7 +30,7 @@ export function UnsavedDialog({ text, onBack, onDiscard, onSave }: UnsavedDialog
         <Button onClick={onBack} sx={{ mr: 'auto' }}>
           {t('edit.unsaved.back')}
         </Button>
-        <Button color="error" onClick={onDiscard}>
+        <Button color="error" startIcon={<DeleteOutlineRounded />} onClick={onDiscard}>
           {t('edit.unsaved.discard')}
         </Button>
         <Button autoFocus variant="contained" onClick={onSave}>

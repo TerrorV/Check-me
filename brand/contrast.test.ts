@@ -34,8 +34,10 @@ describe('contrast', () => {
     expect(contrast('#767676', '#ffffff')).toBeCloseTo(4.54, 2);
   });
 
-  it.each(['light', 'dark'] as const)('of text on and in the home brand colours is at least 4.5:1 (%s)', (mode) => {
-    const { colorSchemes } = createBrandTheme(loadBrand('domako')) as Theme & {
+  const apps = ['family', 'business'] as const;
+
+  it.each(apps.flatMap((app) => (['light', 'dark'] as const).map((mode) => [app, mode] as const)))('of text on and in the colours of the home brand is at least 4.5:1 (%s, %s)', (app, mode) => {
+    const { colorSchemes } = createBrandTheme(loadBrand('home'), {}, app) as Theme & {
       colorSchemes: Record<'light' | 'dark', { palette: Palette }>;
     };
     const { primary, secondary, background, text } = colorSchemes[mode].palette;
@@ -50,17 +52,20 @@ describe('contrast', () => {
     expect(contrast(text.secondary, background.paper)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('of the inventory tabs that are not open, and of error texts in a dark dialog, is at least 4.5:1', () => {
-    const theme = createBrandTheme(loadBrand('domako')) as Theme & {
+  it.each(apps)('of tabs on the bar that are not open, and of error texts in a dark dialog, is at least 4.5:1 (%s)', (app) => {
+    const theme = createBrandTheme(loadBrand('home'), {}, app) as Theme & {
       colorSchemes: Record<'light' | 'dark', { palette: Palette }>;
     };
-    const { MuiTab, MuiDialog } = theme.components as unknown as {
+    const { MuiAppBar, MuiTab, MuiDialog } = theme.components as unknown as {
+      MuiAppBar: { styleOverrides: { root: (props: { theme: Theme }) => { backgroundColor?: string; color?: string } } };
       MuiTab: { styleOverrides: { textColorInherit: { opacity: number } } };
       MuiDialog: { styleOverrides: { paper: (props: { theme: Theme }) => { backgroundColor?: string } } };
     };
     const { light, dark } = theme.colorSchemes;
-    const tabText = channels(light.palette.primary.contrastText).slice(0, 3).concat(MuiTab.styleOverrides.textColorInherit.opacity);
-    expect(contrast(`rgba(${tabText.join(', ')})`, light.palette.primary.main)).toBeGreaterThanOrEqual(4.5);
+    const tabText = (color: string) => `rgba(${[...channels(color).slice(0, 3), MuiTab.styleOverrides.textColorInherit.opacity].join(', ')})`;
+    expect(contrast(tabText(light.palette.primary.contrastText), light.palette.primary.main)).toBeGreaterThanOrEqual(4.5);
+    const darkBar = MuiAppBar.styleOverrides.root({ theme: { ...theme, palette: dark.palette } });
+    expect(contrast(tabText(darkBar.color ?? ''), darkBar.backgroundColor ?? '')).toBeGreaterThanOrEqual(4.5);
 
     const dialogIn = (mode: 'light' | 'dark') =>
       MuiDialog.styleOverrides.paper({ theme: { ...theme, palette: theme.colorSchemes[mode].palette } });

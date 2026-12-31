@@ -671,7 +671,7 @@ for (const [language, words] of Object.entries(languages)) {
         await expect(main.getByRole('slider')).toHaveCount(5);
         await fits(page, `insights-${name}`);
       }
-      // Dark only with a brand that has dark colours (BRAND=domako); the default one stays light.
+      // Dark only with a brand that has dark colours (BRAND=home); the default one stays light.
       await page.emulateMedia({ colorScheme: 'dark' });
       await button(page, words.year).click();
       await expect(main.getByRole('slider')).toHaveCount(5);

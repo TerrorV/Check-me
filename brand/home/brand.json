@@ -1,0 +1,26 @@
+{
+  "name": "Restock",
+  "shortName": "Restock",
+  "description": "Restock: shopping lists and stock for the home",
+  "language": "en",
+  "supportUrl": null,
+  "maskableIcons": true,
+  "colors": {
+    "statusBar": "#b3261e",
+    "splash": "#fff8f5",
+    "light": { "primary": "#b3261e", "secondary": "#2e7d32" },
+    "dark": { "primary": "#ffb4a9", "secondary": "#9bd49c" }
+  },
+  "features": { "inventory": true, "scan": true, "recognition": true, "stores": true },
+  "business": {
+    "name": "Restock Business",
+    "shortName": "Restock Biz",
+    "icon": "business",
+    "colors": {
+      "statusBar": "#3949ab",
+      "splash": "#f7f7ff",
+      "light": { "primary": "#3949ab", "secondary": "#d64213" },
+      "dark": { "primary": "#b6c4ff", "secondary": "#ffb59d" }
+    }
+  }
+}

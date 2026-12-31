@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The app for businesses: a market stall with a tick. Drawn for this project.
+       The background fills the square and the stall stays inside the circle of radius 204 around the
+       centre, the part every Android icon mask keeps. After a change: node scripts/make-icons.mjs home -->
+  <rect width="512" height="512" fill="#3949ab"/>
+  <path d="M140 230 H372 V368 Q372 392 348 392 H164 Q140 392 140 368 Z" fill="#f7f7ff"/>
+  <path d="M138 122 H185.2 L162.4 222 A31.2 31.2 0 0 1 100 222 Z" fill="#f7f7ff"/>
+  <path d="M185.2 122 H232.4 L224.8 222 A31.2 31.2 0 0 1 162.4 222 Z" fill="#ffb59d"/>
+  <path d="M232.4 122 H279.6 L287.2 222 A31.2 31.2 0 0 1 224.8 222 Z" fill="#f7f7ff"/>
+  <path d="M279.6 122 H326.8 L349.6 222 A31.2 31.2 0 0 1 287.2 222 Z" fill="#ffb59d"/>
+  <path d="M326.8 122 H374 L412 222 A31.2 31.2 0 0 1 349.6 222 Z" fill="#f7f7ff"/>
+  <path d="M202 322 L240 358 L312 286" fill="none" stroke="#d64213" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -59,7 +59,7 @@ export function BusinessApp({ session, updates }: BusinessAppProps) {
   };
   return (
     <LanguagesOf loader={businessLanguages}>
-      <BrandTheme forTouch>
+      <BrandTheme app="business">
         <Shell session={session} />
         <JoinDialog account={session} kind="business" onJoined={joined} />
         {updates !== undefined && <UpdatePrompt updates={updates} name={portalName} />}

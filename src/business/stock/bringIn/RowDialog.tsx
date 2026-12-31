@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
@@ -56,7 +57,7 @@ export function RowDialog({ row: { draft, problems: found }, decimal, onSaved, o
       unsaved={isChanged ? t('stock.in.rowUnsaved') : null}
       onSave={save}
       action={(close) => (
-        <Button color="error" onClick={() => close(onLeaveOut)}>
+        <Button color="error" startIcon={<DeleteOutlineRounded />} onClick={() => close(onLeaveOut)}>
           {t('stock.in.leaveOut')}
         </Button>
       )}

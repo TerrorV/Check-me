@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
@@ -117,8 +118,8 @@ export function EditItemDialog({ list, item, onRename, onSetQuantity, pictures, 
             />
             <PictureField list={list} item={item} pictures={pictures} />
           </DialogContent>
-          <DialogActions>
-            <Button color="error" onClick={() => close(onRemove)} sx={{ mr: 'auto' }}>
+          <DialogActions sx={{ flexWrap: 'wrap', rowGap: 1 }}>
+            <Button color="error" startIcon={<DeleteOutlineRounded />} onClick={() => close(onRemove)} sx={{ mr: 'auto' }}>
               {t('edit.remove')}
             </Button>
             <Button onClick={() => close(closeUnsaved)}>{t('common.cancel')}</Button>

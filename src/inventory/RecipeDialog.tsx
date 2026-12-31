@@ -16,6 +16,7 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AddRounded from '@mui/icons-material/AddRounded';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import DeleteRounded from '@mui/icons-material/DeleteRounded';
 import { useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -391,9 +392,9 @@ export function RecipeDialog({ api, recipe, product, items, onItems, onSaved, on
           </DialogContent>
           {/* Above the buttons and not among the fields, where it could be scrolled out of sight. */}
           {failure !== null && <ProblemAlert problem={failure} sx={{ mx: 2, flexShrink: 0 }} />}
-          <DialogActions>
+          <DialogActions sx={{ flexWrap: 'wrap', rowGap: 1 }}>
             {recipe !== null && replaces !== null && (
-              <Button color="error" disabled={busy} onClick={() => setDeleting(true)} sx={{ mr: 'auto' }}>
+              <Button color="error" startIcon={<DeleteOutlineRounded />} disabled={busy} onClick={() => setDeleting(true)} sx={{ mr: 'auto' }}>
                 {t('inventory.recipes.delete')}
               </Button>
             )}

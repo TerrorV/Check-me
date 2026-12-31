@@ -1,6 +1,7 @@
 import { ESLint } from 'eslint';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { brandManifest, brandNameFromEnv, brandNames, brandPlugin, brandProblems, businessPublicDir, loadBrand } from './brand.ts';
+import type { Brand, BrandApp } from './types.ts';
 
 describe('brand folders', () => {
   it.each(brandNames())('brand/%s is complete', (name) => {
@@ -11,7 +12,7 @@ describe('brand folders', () => {
     expect(brandNameFromEnv({})).toBe('default');
     expect(brandNameFromEnv({ BRAND: '' })).toBe('default');
     expect(brandNameFromEnv({ BRAND: 'sample' })).toBe('sample');
-    expect(() => loadBrand('nope')).toThrow('there is no folder brand/nope (brands: default, domako, sample)');
+    expect(() => loadBrand('nope')).toThrow('there is no folder brand/nope (brands: default, home, sample)');
     expect(() => loadBrand('../brand/sample')).toThrow('there is no folder');
   });
 
@@ -44,7 +45,7 @@ describe('brand folders', () => {
 
   it('lets Android crop the icons only of a brand that says they are made for it', () => {
     const purposes = (name: string) => brandManifest(loadBrand(name)).icons.map((icon) => icon.purpose);
-    expect(purposes('domako')).toEqual(['any maskable', 'any maskable']);
+    expect(purposes('home')).toEqual(['any maskable', 'any maskable']);
     expect(purposes('default')).toEqual([undefined, undefined]);
   });
 
@@ -58,6 +59,52 @@ describe('brand folders', () => {
     ]);
     expect(brandProblems({ ...brand, business: { name: 'Biz', shortName: 'Biz', icon: 'public' } })).toHaveLength(1);
     expect(brandProblems({ ...brand, features: { ...brand.features, inventory: false, recognition: false } })).toEqual(['business needs features.inventory']);
+  });
+
+  it('takes colours of its own for the portal, all of them or none, and names every problem in them', () => {
+    const brand = loadBrand('home');
+    const withColors = (colors: unknown) => brandProblems({ ...brand, business: { ...brand.business, colors } });
+    const own = brand.business?.colors;
+    expect(own).toBeDefined();
+    expect(withColors(own)).toEqual([]);
+    expect(withColors(undefined)).toEqual([]);
+    expect(withColors({ ...own, dark: null })).toEqual([]);
+    expect(withColors(null)).toContain('business.colors must be an object');
+    expect(withColors({ light: own?.light })).toEqual([
+      'business.colors.statusBar must be a colour like #1976d2',
+      'business.colors.splash must be a colour like #1976d2',
+      'business.colors.dark must be an object',
+      'business.colors.dark.primary must be a colour like #1976d2',
+      'business.colors.dark.secondary must be a colour like #1976d2',
+    ]);
+    expect(
+      withColors({ statusBar: 'indigo', splash: '#fff', light: { primary: '#3949ab', tertiary: '#000000' }, dark: { primary: { main: '#ffffff' }, secondary: 7 }, bar: '#000000' }),
+    ).toEqual([
+      'business.colors has an unknown key bar',
+      'business.colors.statusBar must be a colour like #1976d2',
+      'business.colors.splash must be a colour like #1976d2',
+      'business.colors.light has an unknown key tertiary',
+      'business.colors.light.secondary must be a colour like #1976d2',
+      'business.colors.dark.primary.light must be a colour like #1976d2',
+      'business.colors.dark.primary.dark must be a colour like #1976d2',
+      'business.colors.dark.secondary must be a colour like #1976d2',
+    ]);
+  });
+
+  it('gives the portal the bar and the start screen of its own colours, or else of the brand', () => {
+    const home = loadBrand('home');
+    const without: Brand = { ...home, business: { name: 'Biz', shortName: 'Biz', icon: 'business' } };
+    const bar = (brand: Brand, app: BrandApp) => {
+      const hook = brandPlugin('home', brand, app).transformIndexHtml as unknown as { handler: (html: string) => string };
+      const { theme_color, background_color } = brandManifest(brand, app);
+      expect(hook.handler('%BRAND_STATUS_BAR%')).toBe(theme_color);
+      return [theme_color, background_color];
+    };
+    expect(bar(home, 'family')).toEqual(['#b3261e', '#fff8f5']);
+    expect(bar(home, 'business')).toEqual(['#3949ab', '#f7f7ff']);
+    expect(bar(without, 'business')).toEqual(bar(home, 'family'));
+    const plain = loadBrand('default');
+    expect(bar(plain, 'business')).toEqual(bar(plain, 'family'));
   });
 
   it('gives the portal a manifest, a title and icons of its own', () => {
@@ -97,7 +144,7 @@ describe('lint rule against hard-coded product names', () => {
     'export const title = (n: number) => `Check-me: ${n}`;',
     'export const Title = () => <h1 title="Samplo Lists" />;',
     "export const title = 'Checkme lists';",
-    'export const Title = () => <h1>Domako</h1>;',
+    'export const Title = () => <h1>Restock</h1>;',
   ])('fails on %s', async (code) => {
     expect(await lint(code)).toContain('no-restricted-syntax');
   });

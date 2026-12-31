@@ -37,7 +37,7 @@ echo "==> brands"
 node scripts/check-brand.mjs dist "${BRAND:-default}"
 brand_dist="$(mktemp -d "${TMPDIR:-/tmp}/checkme-brand.XXXXXX")"
 trap 'rm -rf "$brand_dist"' EXIT
-for brand in domako sample; do
+for brand in home sample; do
   BRAND="$brand" npm run build -- --outDir "$brand_dist" --emptyOutDir --logLevel error
   node scripts/check-pwa.mjs "$brand_dist"
   node scripts/check-brand.mjs "$brand_dist" "$brand"

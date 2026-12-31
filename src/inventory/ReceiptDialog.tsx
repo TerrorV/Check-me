@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -148,7 +149,7 @@ export function ReceiptDialog({ api, receiptId, items, onSaved, onDeleted, onClo
         loaded === null
           ? undefined
           : (close) => (
-              <Button color="error" disabled={busy} onClick={() => void remove(loaded.receipt, close)}>
+              <Button color="error" startIcon={<DeleteOutlineRounded />} disabled={busy} onClick={() => void remove(loaded.receipt, close)}>
                 {t('insights.receipt.delete')}
               </Button>
             )

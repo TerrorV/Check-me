@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
@@ -21,7 +22,7 @@ interface ConfirmDialogProps {
   readonly onClose: () => void;
 }
 
-/** Asks before something is lost. */
+/** Asks before something is lost. The sign on the button is there for brands whose ordinary buttons are red too (CM-144). */
 export function ConfirmDialog({ title, lines, confirmLabel, problem = null, disabled = false, onConfirm, onClose }: ConfirmDialogProps) {
   const { t } = useSharedTexts();
   const id = useId();
@@ -38,11 +39,11 @@ export function ConfirmDialog({ title, lines, confirmLabel, problem = null, disa
         ))}
         {problem !== null && <Alert severity="error">{problem}</Alert>}
       </DialogContent>
-      <DialogActions>
+      <DialogActions sx={{ flexWrap: 'wrap', rowGap: 1 }}>
         <Button autoFocus onClick={onClose}>
           {t('common.cancel')}
         </Button>
-        <Button color="error" variant="contained" disabled={disabled} onClick={onConfirm}>
+        <Button color="error" variant="contained" startIcon={<WarningAmberRounded />} disabled={disabled} onClick={onConfirm}>
           {confirmLabel}
         </Button>
       </DialogActions>

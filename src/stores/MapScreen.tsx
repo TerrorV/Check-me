@@ -10,6 +10,7 @@ import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import AddRounded from '@mui/icons-material/AddRounded';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import MeetingRoomRounded from '@mui/icons-material/MeetingRoomRounded';
 import { useTexts } from '../i18n/context';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
@@ -218,7 +219,7 @@ function MapEditor({ stores, store, map }: MapEditorProps) {
           </Button>
         )}
         <Button onClick={() => setDialog('size')}>{t('stores.map.resize')}</Button>
-        <Button color="error" onClick={() => setDialog('remove')}>
+        <Button color="error" startIcon={<DeleteOutlineRounded />} onClick={() => setDialog('remove')}>
           {t('stores.map.remove')}
         </Button>
       </Box>

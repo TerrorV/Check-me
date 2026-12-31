@@ -9,6 +9,19 @@ export interface BrandPalette {
   readonly secondary: BrandColor;
 }
 
+export interface BrandColors {
+  /** Browser and status bar around the installed app (`theme_color`), and in dark mode the app bar. */
+  readonly statusBar: string;
+  /** Background of the start screen of the installed app (`background_color`). */
+  readonly splash: string;
+  readonly light: BrandPalette;
+  /** Used when the device asks for dark mode; null keeps the app light everywhere. */
+  readonly dark: BrandPalette | null;
+}
+
+/** The two apps of a build: the one for everybody, and the portal for businesses. */
+export type BrandApp = 'family' | 'business';
+
 export interface BrandFeatures {
   /** The inventory section (`#/inventory`). */
   readonly inventory: boolean;
@@ -28,6 +41,8 @@ export interface BrandBusiness {
   readonly shortName: string;
   /** Folder beside `public/` with its icons, `logo192.png`, `logo512.png` and `favicon.ico`; drawn from `<icon>.svg`. */
   readonly icon: string;
+  /** Its own colours, all of them (CM-144); without them it has the brand's. Ask `colorsOf` (brand/colors.ts). */
+  readonly colors?: BrandColors;
 }
 
 export interface Brand {
@@ -45,15 +60,7 @@ export interface Brand {
    * so Android may crop them to its icon shape. Without it Android puts the logo on a white plate.
    */
   readonly maskableIcons?: boolean;
-  readonly colors: {
-    /** Browser and status bar around the installed app (`theme_color`). */
-    readonly statusBar: string;
-    /** Background of the start screen of the installed app (`background_color`). */
-    readonly splash: string;
-    readonly light: BrandPalette;
-    /** Used when the device asks for dark mode; null keeps the app light everywhere. */
-    readonly dark: BrandPalette | null;
-  };
+  readonly colors: BrandColors;
   readonly features: BrandFeatures;
   /** Without it the build has no portal for businesses. Needs `features.inventory`: a business has its stock there. */
   readonly business?: BrandBusiness;

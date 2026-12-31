@@ -4,7 +4,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
-import type { Brand, BrandBusiness } from './types.ts';
+import { colorsOf } from './colors.ts';
+import type { Brand, BrandApp, BrandBusiness } from './types.ts';
 
 const brandsDir = import.meta.dirname;
 export const defaultBrandName = 'default';
@@ -78,6 +79,15 @@ export function brandProblems(value: unknown): string[] {
       }
     }
   };
+  const appColors = (x: unknown, path: string): void => {
+    const colors = object(x, path, ['statusBar', 'splash', 'light', 'dark']);
+    hex(colors.statusBar, `${path}.statusBar`);
+    hex(colors.splash, `${path}.splash`);
+    palette(colors.light, `${path}.light`);
+    if (colors.dark !== null) {
+      palette(colors.dark, `${path}.dark`);
+    }
+  };
 
   const brand = object(value, 'brand', ['name', 'shortName', 'description', 'language', 'supportUrl', 'maskableIcons', 'colors', 'features', 'business']);
   text(brand.name, 'name');
@@ -98,13 +108,7 @@ export function brandProblems(value: unknown): string[] {
     problems.push('maskableIcons must be true or false');
   }
 
-  const colors = object(brand.colors, 'colors', ['statusBar', 'splash', 'light', 'dark']);
-  hex(colors.statusBar, 'colors.statusBar');
-  hex(colors.splash, 'colors.splash');
-  palette(colors.light, 'colors.light');
-  if (colors.dark !== null) {
-    palette(colors.dark, 'colors.dark');
-  }
+  appColors(brand.colors, 'colors');
 
   const features = object(brand.features, 'features', ['inventory', 'scan', 'recognition', 'stores']);
   for (const key of ['inventory', 'scan', 'recognition', 'stores']) {
@@ -118,11 +122,14 @@ export function brandProblems(value: unknown): string[] {
   }
 
   if (brand.business !== undefined) {
-    const business = object(brand.business, 'business', ['name', 'shortName', 'icon']);
+    const business = object(brand.business, 'business', ['name', 'shortName', 'icon', 'colors']);
     text(business.name, 'business.name');
     text(business.shortName, 'business.shortName');
     if (typeof business.icon !== 'string' || !/^[a-z][a-z0-9-]*$/.test(business.icon) || business.icon === 'public') {
       problems.push('business.icon must be the name of a folder in the brand, other than public');
+    }
+    if (business.colors !== undefined) {
+      appColors(business.colors, 'business.colors');
     }
     if (features.inventory === false) {
       problems.push('business needs features.inventory');
@@ -175,9 +182,6 @@ export function brandNameFromEnv(env: NodeJS.ProcessEnv = process.env): string {
   return env.BRAND === undefined || env.BRAND === '' ? defaultBrandName : env.BRAND;
 }
 
-/** The two apps of a build: the one for everybody, and the portal for businesses. */
-export type BrandApp = 'family' | 'business';
-
 /** The business part of a brand that is known to have one: only then is the portal built. */
 export function businessOf(brand: Brand): BrandBusiness {
   if (brand.business === undefined) {
@@ -189,6 +193,7 @@ export function businessOf(brand: Brand): BrandBusiness {
 /** The web manifest (vite-plugin-pwa). The icon files are those of the app. */
 export function brandManifest(brand: Brand, app: BrandApp = 'family') {
   const { name, shortName } = app === 'business' ? businessOf(brand) : brand;
+  const { statusBar, splash } = colorsOf(brand, app);
   return {
     name,
     short_name: shortName,
@@ -197,8 +202,8 @@ export function brandManifest(brand: Brand, app: BrandApp = 'family') {
     start_url: '.',
     scope: '.',
     display: 'standalone' as const,
-    theme_color: brand.colors.statusBar,
-    background_color: brand.colors.splash,
+    theme_color: statusBar,
+    background_color: splash,
     icons: icons.map(({ file, size }) => ({
       src: file,
       sizes: `${size}x${size}`,
@@ -218,7 +223,7 @@ export function brandPlugin(name: string, brand: Brand, app: BrandApp = 'family'
     NAME: app === 'business' ? businessOf(brand).name : brand.name,
     DESCRIPTION: brand.description,
     LANGUAGE: brand.language,
-    STATUS_BAR: brand.colors.statusBar,
+    STATUS_BAR: colorsOf(brand, app).statusBar,
   };
   return {
     name: 'brand',
