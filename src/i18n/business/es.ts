@@ -55,12 +55,6 @@ export const texts = {
   'business.stock.workshop': 'filamento, tornillos, cajas, lámparas terminadas.',
   'business.stock.other': 'materiales, envases, productos terminados.',
 
-  // Until a place has its page.
-  'business.soon': 'Esta página todavía no está lista.',
-  'business.soon.family': 'Mientras tanto, lo tienes en {family}.',
-  'business.soon.sales': 'Ver las últimas ventas',
-  'business.soon.spending': 'Abrir los gastos',
-
   'business.load.failed': 'No se ha podido cargar esta página. Comprueba la conexión e inténtalo de nuevo.',
   'business.problem.server': 'El servidor tiene un problema en este momento. Inténtalo más tarde.',
   'business.problem.other': 'No ha funcionado (error {status}). Inténtalo más tarde.',

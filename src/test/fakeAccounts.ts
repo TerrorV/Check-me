@@ -6,6 +6,7 @@ import type { FakeBasket } from './fakeBasket';
 import type { FakeInventoryApi } from './fakeInventory';
 import type { FakeRecognitionService } from './fakeRecognition';
 import { FakeCheckmeServer } from './fakeServer';
+import { answerDay } from './fakeDay';
 import { answerStock } from './fakeStock';
 
 interface Account {
@@ -98,6 +99,8 @@ export class FakeGateway {
   readonly receipts = new Map<string, FakeInventoryApi>();
   /** The stock with best-before dates and the estimates of each household; without one its service is from before INV-113. */
   readonly dated = new Map<string, FakeInventoryApi>();
+  /** A server with a mistake: it sends staff the prices of what they may read. */
+  forgetsToHidePrices = false;
   /** What a business has in stock, makes and sells: its members see all of it, staff no prices (INV-116). */
   readonly counters = new Map<string, FakeInventoryApi>();
   /** API keys and admin keys that came from the browser; there must be none. */
@@ -270,7 +273,7 @@ export class FakeGateway {
     }
     const counter = this.counters.get(partyId);
     if (counter !== undefined) {
-      return answerCounter(counter, request, call, role === 'staff');
+      return answerCounter(counter, request, call, role === 'staff', by, this.forgetsToHidePrices);
     }
     if (role === 'staff') {
       return problem(403, 'owner_or_member_only');
@@ -662,27 +665,28 @@ export class FakeGateway {
 }
 
 /** What the portal for businesses asks for, as InventoryService sends it: to staff without prices and costs. */
-async function answerCounter(api: FakeInventoryApi, request: Request, call: string, isStaff: boolean): Promise<Response> {
+async function answerCounter(api: FakeInventoryApi, request: Request, call: string, isStaff: boolean, by: string, isLeaking: boolean): Promise<Response> {
   const send = <T>(result: InventoryResult<T>, toJson: (value: T) => unknown = (value) => value): Response =>
     result.ok ? json(200, toJson(result.value)) : result.status === 0 ? Response.error() : json(result.status, { ...result, ok: undefined });
+  const hidesPrices = isStaff && !isLeaking;
   const toItem = ({ barcodes = [], sellingPrice, ...item }: StockItem): unknown => ({
     ...item,
     barcodes: barcodes.map((code) => ({ code })),
-    ...(!isStaff && { sellingPrice }),
+    ...(!hidesPrices && { sellingPrice }),
   });
   const toSale = ({ items, missing, ...sale }: Sale): unknown => ({
     ...sale,
     items: items.map(({ name, ...item }) => ({ ...item, itemName: name })),
     missing: missing.map(({ unit, ...line }) => ({ ...line, baseUnit: unit })),
   });
-  const toBatch = ({ cost, ...batch }: Batch): unknown => ({ ...batch, ...(!isStaff && { cost }) });
+  const toBatch = ({ cost, ...batch }: Batch): unknown => ({ ...batch, ...(!hidesPrices && { cost }) });
   const isOpenToStaff = request.method === 'GET' ? /^(?:Items|recipes|sales|batches|Locations)$|^Items\/(?:\d+|by-barcode\/.+)$|^recipes\/\d+$/ : /^(?:sales|batches)(?:\/\d+\/undo)?$|^Items\/\d+\/(?:movements|discard)$/;
   if (isStaff && !isOpenToStaff.test(call)) {
     return problem(403, 'owner_or_member_only');
   }
-  const ofStock = await answerStock(api, request, call, toItem);
-  if (ofStock !== null) {
-    return ofStock;
+  const ofPage = (await answerDay(api, request, call)) ?? (await answerStock(api, request, call, toItem));
+  if (ofPage !== null) {
+    return ofPage;
   }
   const key = request.headers.get('Idempotency-Key') ?? '';
   const [, id = '', rest] = /^[A-Za-z]+\/([^/]+)(?:\/(.+))?$/.exec(call) ?? [];
@@ -691,17 +695,21 @@ async function answerCounter(api: FakeInventoryApi, request: Request, call: stri
       return call.startsWith('sales/') ? send(await api.undoSale(Number(id)), toSale) : send(await api.undoBatch(Number(id)), toBatch);
     }
     const body: unknown = await request.json();
-    return call === 'sales'
-      ? send(await api.createSale(body as SaleRequest, key), toSale)
-      : call === 'batches'
-        ? send(await api.createBatch(body as BatchRequest, key), toBatch)
-        : send(await api.recordMovement(Number(id), body as MovementRequest, key));
+    const before = new Set<unknown>([...api.sales, ...api.batches]);
+    if (call !== 'sales' && call !== 'batches') {
+      return send(await api.recordMovement(Number(id), body as MovementRequest, key));
+    }
+    const answer = call === 'sales' ? send(await api.createSale(body as SaleRequest, key), toSale) : send(await api.createBatch(body as BatchRequest, key), toBatch);
+    // As the gateway says it: whoever is signed in.
+    api.sales = api.sales.map((x) => (x.memberId === null && !before.has(x) ? { ...x, memberId: by } : x));
+    api.batches = api.batches.map((x) => (x.memberId === null && !before.has(x) ? { ...x, memberId: by } : x));
+    return answer;
   }
   switch (call) {
     case 'Items':
       return send(await api.getItems(), (items) => items.map(toItem));
     case 'recipes':
-      return send(await api.getRecipes(), (recipes) => recipes.map(({ otherCost, ...recipe }) => ({ ...recipe, ...(!isStaff && { otherCost }) })));
+      return send(await api.getRecipes(), (recipes) => recipes.map(({ otherCost, ...recipe }) => ({ ...recipe, ...(!hidesPrices && { otherCost }) })));
     case 'sales':
       return send(await api.getSales(), (sales) => sales.map(toSale));
     case 'batches':

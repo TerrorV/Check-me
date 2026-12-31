@@ -73,6 +73,10 @@ export interface BusinessSessionOptions {
   readonly sales?: Partial<Pick<SalesOutboxOptions, 'patienceMs' | 'retry'>>;
 }
 
+/** Reading a photo can take a minute; the server gives up by itself before this. */
+const photoPath = '/api/recognition';
+const photoWithinMs = 180_000;
+
 /** In the names of what is kept for signing in, which each app does for itself. */
 const app = '.business';
 
@@ -169,10 +173,15 @@ export class BusinessSession implements PeopleSession, JoinSession {
     if (known !== undefined) {
       return known;
     }
-    const owner = this.state.me?.id ?? null;
-    const api = createInventoryApi({ householdId: businessId, send: (request) => this.sendAs(owner, request) });
+    const api = createInventoryApi({ householdId: businessId, send: this.sender() });
     this.inventories.set(businessId, api);
     return api;
+  }
+
+  /** Sends calls in the name of the account that is signed in now, and of nobody after it. */
+  sender(): FetchImpl {
+    const owner = this.state.me?.id ?? null;
+    return (request) => this.sendAs(owner, request);
   }
 
   signIn(provider: string): void {
@@ -447,7 +456,7 @@ export class BusinessSession implements PeopleSession, JoinSession {
     return result.value.id;
   }
 
-  /** Sends a call about the stock in the name of this account: nothing is changed in the name of anybody else. */
+  /** Sends a call about the stock or the lists in the name of this account: nothing is changed in the name of anybody else. */
   private async sendAs(owner: string | null, request: Request): Promise<Response> {
     if (request.method !== 'GET' && (await this.askWho()) !== owner) {
       if (this.state.status === 'ended' && this.state.me?.id === owner) {
@@ -458,7 +467,7 @@ export class BusinessSession implements PeopleSession, JoinSession {
     if (owner === null || this.state.me?.id !== owner) {
       throw new Error('Someone else is signed in by now');
     }
-    const response = await this.withinTime((this.options.fetchImpl ?? ((x) => fetch(x)))(request));
+    const response = await this.withinTime((this.options.fetchImpl ?? ((x) => fetch(x)))(request), new URL(request.url).pathname.endsWith(photoPath) ? photoWithinMs : undefined);
     const code = response.status === 403 || response.status === 404 ? await codeOf(response.clone()) : null;
     if (response.status === 401 || code === 'not_found' || code === 'owner_or_member_only') {
       void this.check(); // the session is over, or they are not in the business any more, or not as what they were
@@ -467,10 +476,10 @@ export class BusinessSession implements PeopleSession, JoinSession {
   }
 
   /** A call that hangs would keep everything after it from being sent. Sent again it still counts once. */
-  private async withinTime(answer: Promise<Response>): Promise<Response> {
+  private async withinTime(answer: Promise<Response>, ms = this.options.callWithinMs ?? 20_000): Promise<Response> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('No answer in time')), this.options.callWithinMs ?? 20_000);
+      timer = setTimeout(() => reject(new Error('No answer in time')), ms);
     });
     try {
       return await Promise.race([answer, late]);

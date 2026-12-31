@@ -109,10 +109,10 @@ for (const language of languages) {
     }
   }
   // Some texts load with their page, and nothing that a start loads has them: those of "Insights" with that page of the
-  // inventory (CM-127), those of the household with its page (CM-135). Those of the portal's page "Stock" are in no file here.
+  // inventory (CM-127), those of the household with its page (CM-135). Those of the portal's pages are in no file here.
   const atStart = textFiles.filter(({ file }) => html.includes(basename(file)) || /\/language-[^/]*\.js$/.test(file)).map(({ text }) => text);
   const insights = await catalogueTexts('insights', language);
-  for (const [folder, isWanted, others] of [['insights', brand.features.inventory, []], ['household', true, []], ['stock', false, [...insights, ...household]]]) {
+  for (const [folder, isWanted, others] of [['insights', brand.features.inventory, []], ['household', true, []], ...['stock', 'day', 'money'].map((page) => [page, false, [...insights, ...household]])]) {
     for (const text of (await catalogueTexts(folder, language)).filter((x) => plain(x) && x.includes(' ') && ![...used, ...others].some((other) => other.includes(x)))) {
       if (scripts.some((script) => script.includes(text)) !== isWanted) {
         problems.push(`there is ${isWanted ? 'no' : 'a'} text "${text}" of ${folder} (${language})`);
@@ -138,8 +138,9 @@ for (const [feature, { chunks, texts }] of Object.entries(featureParts)) {
 }
 
 // What only the first app may have: its calls, its pages and what it keeps for lists, stores and the inventory. The client of
-// the inventory and the scanner are the portal's too (CM-136).
-const familyOnly = ['/api/v2/', 'feedsInventory', 'checkme.inventory.settings', '#/stores', 'checkme.lastListId', 'checkme.knownBarcodes'];
+// the inventory and the scanner are the portal's too (CM-136), and so are photos of receipts and the calls by which what is to
+// be bought gets onto a list (CM-138).
+const familyOnly = ['/api/v2/stores', 'checkme.inventory.settings', '#/stores', 'checkme.lastListId', 'checkme.knownBarcodes'];
 const portalFiles = allTextFiles.filter(({ file }) => inPortal(file));
 if (brand.business === undefined) {
   if (portalFiles.length > 0) {
@@ -158,6 +159,9 @@ if (brand.business === undefined) {
       problems.push(`${word} is not in the first app either: this list is out of date`);
     }
   }
+  if (!brand.features.recognition && portalScripts.some(({ file }) => /ScanReceipt-/.test(file))) {
+    problems.push('recognition is off, but the portal has a file ScanReceipt-*.js');
+  }
   for (const language of languages) {
     const chunk = portalScripts.find(({ file }) => new RegExp(`/language-${language}-[^/]*\\.js$`).test(file))?.text ?? '';
     const own = await catalogueTexts('business', language);
@@ -173,10 +177,10 @@ if (brand.business === undefined) {
       }
     }
     // Selling and making have the texts of the inventory, and of the scanner where there is one: with their pages, not with
-    // the start. The page and every language are what a start loads.
+    // the start; so do the day, money, and photos where they can be read. The page and every language are what a start loads.
     const portalPage = readFileSync(join(dist, businessFolder, 'index.html'), 'utf8');
     const portalStart = portalScripts.filter(({ file }) => portalPage.includes(basename(file)) || /\/language-[^/]*\.js$/.test(file));
-    const later = ['inventory', 'insights', 'stock', ...(brand.features.scan ? ['scan'] : [])];
+    const later = ['inventory', 'insights', 'stock', 'day', 'money', ...['scan', 'recognition'].filter((x) => brand.features[x])];
     const laterTexts = (await Promise.all(later.map((folder) => catalogueTexts(folder, language)))).flat();
     const isTheirs = (text) => theirs.some((other) => other.includes(text));
     for (const text of laterTexts.filter((x) => plain(x) && x.includes(' ') && !isTheirs(x))) {

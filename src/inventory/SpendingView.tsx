@@ -73,8 +73,16 @@ type Notice =
   /** `key`: with the same one it is saved once, however often it is tried. */
   | { readonly kind: 'deleted'; readonly receipt: Receipt; readonly key: string; readonly problem: string | null };
 
+interface SpendingViewProps {
+  readonly api: InventoryApi;
+  /** What is left of the sales stands on a page of its own. */
+  readonly withoutSales?: boolean;
+  /** Another one: a receipt was saved beside this page, and it is read again. */
+  readonly version?: number;
+}
+
 /** "Spending" (PLAN.md D32): what the scanned receipts say was paid, and the receipts themselves. */
-export function SpendingView({ api }: { readonly api: InventoryApi }) {
+export function SpendingView({ api, withoutSales = false, version = 0 }: SpendingViewProps) {
   const texts = useTexts();
   const t = useInsightsTexts();
   const insights = useMemo(() => api.insights(createInsightsApi), [api]);
@@ -98,7 +106,7 @@ export function SpendingView({ api }: { readonly api: InventoryApi }) {
     return () => {
       live = false;
     };
-  }, [api, insights, periods, pages, attempt]);
+  }, [api, insights, periods, pages, attempt, version]);
 
   const refresh = (): void => setAttempt((n) => n + 1);
   const reload = (): void => {
@@ -165,12 +173,12 @@ export function SpendingView({ api }: { readonly api: InventoryApi }) {
           (data.receiptCount === 0 ? (
             <>
               <Typography>{t('insights.spending.empty')}</Typography>
-              <SalesResult spending={data.spending} by={periods.by} />
+              {!withoutSales && <SalesResult spending={data.spending} by={periods.by} />}
             </>
           ) : (
             <>
               <Totals data={data} by={periods.by} />
-              <SalesResult spending={data.spending} by={periods.by} />
+              {!withoutSales && <SalesResult spending={data.spending} by={periods.by} />}
               <PriceChanges spending={data.spending} onOpen={setReceiptId} />
               <ReceiptList receipts={data.receipts} hasMore={data.receipts.length < data.receiptCount} onMore={() => setPages(pages + 1)} onOpen={setReceiptId} />
             </>

@@ -47,15 +47,14 @@ describe('the places', () => {
 });
 
 describe('an owner', () => {
-  it('has every place, each with what it is for and the way to the other app until it is ready', async () => {
+  it('has every place, and begins with the day', async () => {
     const { page, bakery } = await openBakery('Ana');
     expect(await places()).toEqual(['Today', 'Sell', 'Make', 'Stock', 'Money', 'Team']);
     expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'See the last sales' })).toHaveAttribute('href', '/#/inventory/sales');
     await goTo('Money');
-    expect(await screen.findByRole('link', { name: 'Open the spending' })).toHaveAttribute('href', '/#/inventory/insights/spending');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Money' })).toBeInTheDocument();
 
-    // The other app then opens with this person and this business, also on its first start here.
+    // After a link into the other app that one opens with this person and this business, also on its first start here.
     expect(readAccount()).toBeNull();
     page.session.prepareFamily(page.session.getState().business);
     expect(readAccount()?.displayName).toBe('Ana');
@@ -173,7 +172,7 @@ describe('staff', () => {
     expect(await row('Ana')).toHaveTextContent('Owner');
     expect(screen.queryByRole('button', { name: /^(Options for|Invite)/ })).not.toBeInTheDocument();
     expect(await button('Leave business')).toBeEnabled();
-    expect(gateway.calls.filter(({ path }) => /invitations|documents|inventory/.test(path))).toEqual([]);
+    expect(gateway.calls.filter(({ path }) => /invitations|documents|business|insights|receipts/.test(path))).toEqual([]);
   });
 });
 

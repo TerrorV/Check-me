@@ -18,8 +18,7 @@ import { Counter } from './counter/Counter';
 import type { SalesOutbox } from './counter/SalesOutbox';
 import { WaitingSales } from './counter/WaitingSales';
 import { PageBoundary } from './PageBoundary';
-import { PlacePage } from './PlacePage';
-import { placeHash, placesFor, type PlaceId, type StockDetail } from './places';
+import { placeHash, placesFor, type MoneyPart, type PlaceId, type StockDetail } from './places';
 import { useBusinessTexts } from './texts';
 import { TopBar } from './TopBar';
 
@@ -30,6 +29,8 @@ const StockTexts = lazy(() => import('./StockTexts').then((module) => ({ default
 const SellPage = lazy(() => import('./counter/SellPage').then((module) => ({ default: module.SellPage })));
 const MakePage = lazy(() => import('./counter/MakePage').then((module) => ({ default: module.MakePage })));
 const StockPage = lazy(() => import('./stock/StockPage').then((module) => ({ default: module.StockPage })));
+const TodayPage = lazy(() => import('./day/TodayPage').then((module) => ({ default: module.TodayPage })));
+const MoneyPage = lazy(() => import('./money/MoneyPage').then((module) => ({ default: module.MoneyPage })));
 const LastPage = lazy(() => import('./counter/LastPage').then((module) => ({ default: module.LastPage })));
 
 const icons: Readonly<Record<PlaceId, ReactElement>> = {
@@ -52,10 +53,16 @@ interface PortalProps {
   readonly isLast: boolean;
   /** In Stock: what is open besides the tables. */
   readonly detail: StockDetail;
+  /** In Money. */
+  readonly part: MoneyPart;
 }
 
+/** The pages with tables and tiles take what a computer has. */
+const wideOf = (place: PlaceId, isLast: boolean, detail: StockDetail): 'xl' | 'lg' | 'md' =>
+  (place === 'sell' && !isLast) || (place === 'stock' && detail !== 'import') ? 'xl' : place === 'today' ? 'lg' : 'md';
+
 /** A business: its places (PLAN.md D35), and the one that is open. */
-export function Portal({ session, outbox, me, business, place, isLast, detail }: PortalProps) {
+export function Portal({ session, outbox, me, business, place, isLast, detail, part }: PortalProps) {
   const { t } = useBusinessTexts();
   const { trade, gone } = useAccount(session);
   const label = t(`business.place.${place}`);
@@ -74,20 +81,22 @@ export function Portal({ session, outbox, me, business, place, isLast, detail }:
 
   const page = (): ReactElement => {
     if (place === 'team') {
-      return <TeamPage session={session} me={me} business={business} trade={trade} />;
-    }
-    if (place === 'today' || place === 'money') {
-      return <PlacePage session={session} place={place} business={business} />;
+      return <TeamPage session={session} me={me} business={business} trade={trade} api={api} />;
     }
     const about = { session, business, api, counter, outbox, trade: trade ?? 'other' };
-    if (place === 'stock') {
-      return (
-        <StockTexts>
-          <StockPage {...about} me={me} detail={detail} />
-        </StockTexts>
-      );
-    }
-    return <StockTexts>{isLast ? <LastPage {...about} me={me} place={place} /> : place === 'sell' ? <SellPage {...about} /> : <MakePage {...about} />}</StockTexts>;
+    const aboutStock = (): ReactElement => {
+      switch (place) {
+        case 'today':
+          return <TodayPage {...about} />;
+        case 'stock':
+          return <StockPage {...about} me={me} detail={detail} />;
+        case 'money':
+          return <MoneyPage {...about} part={part} />;
+        default:
+          return isLast ? <LastPage {...about} me={me} place={place} /> : place === 'sell' ? <SellPage {...about} /> : <MakePage {...about} />;
+      }
+    };
+    return <StockTexts>{aboutStock()}</StockTexts>;
   };
 
   return (
@@ -99,7 +108,7 @@ export function Portal({ session, outbox, me, business, place, isLast, detail }:
       <TopBar title={label}>
         <BusinessMenu session={session} me={me} business={business} />
       </TopBar>
-      <Container maxWidth={(place === 'sell' && !isLast) || (place === 'stock' && detail !== 'import') ? 'xl' : 'md'} disableGutters component="main">
+      <Container maxWidth={wideOf(place, isLast, detail)} disableGutters component="main">
         {gone !== null && (
           <Alert severity="info" sx={{ borderRadius: 0, overflowWrap: 'anywhere' }} onClose={() => session.dismissGone()}>
             {t('business.gone', { name: gone })}

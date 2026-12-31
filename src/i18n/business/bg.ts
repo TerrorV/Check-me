@@ -55,12 +55,6 @@ export const texts = {
   'business.stock.workshop': 'филамент, винтове, кутии, готови лампи.',
   'business.stock.other': 'материали, опаковки, готови продукти.',
 
-  // Until a place has its page.
-  'business.soon': 'Тази страница още не е готова.',
-  'business.soon.family': 'Дотогава го има в {family}.',
-  'business.soon.sales': 'Виж последните продажби',
-  'business.soon.spending': 'Отвори разходите',
-
   'business.load.failed': 'Страницата не се зареди. Провери връзката и опитай пак.',
   'business.problem.server': 'В момента има проблем в сървъра. Опитай по-късно.',
   'business.problem.other': 'Не се получи (грешка {status}). Опитай по-късно.',

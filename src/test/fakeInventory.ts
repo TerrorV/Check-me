@@ -189,7 +189,8 @@ function moved(item: StockItem, delta: number, expiresAt: string | null = null, 
 
 const recipeNotFound: InventoryFailure = { ok: false, status: 404, title: 'Recipe not found.' };
 
-type Method = keyof InventoryApi | keyof InsightsApi;
+/** `getToday` and `getFile`: the calls of the pages Today and Money of the portal, which fakeDay.ts answers. */
+type Method = keyof InventoryApi | keyof InsightsApi | 'getToday' | 'getFile';
 
 export class FakeInventoryApi implements InventoryApi, InsightsApi {
   entries: IntakeEntry[];
@@ -223,6 +224,10 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
   readonly hasDates: boolean;
   /** What runs out when (INV-114), as the test says; null: a service without it. */
   forecast: Forecast | null = null;
+  /** For Today of a business: the day on which an item runs out, by its ID. */
+  runsOut: Readonly<Record<number, string>> = {};
+  /** Every file to take away that was asked for. */
+  readonly files: { readonly kind: string; readonly query: Readonly<Record<string, string>> }[] = [];
   /** Every answer to the question of the day that counted. */
   readonly answered: { itemId: number; answer: StockAnswer }[] = [];
   private readonly byKey = new Map<string, { itemId: number; body: string; movement: StockMovement }>();
@@ -1272,6 +1277,16 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     this.receipts = this.receipts.filter((x) => x.id !== receiptId);
     [...this.receiptKeys].filter(([, { id }]) => id === receiptId).forEach(([key]) => this.receiptKeys.delete(key));
     return this.answer('deleteReceipt', undefined);
+  }
+
+  /** Refuses what the test wants refused; else fakeDay.ts makes the answer. */
+  async getToday(): Promise<InventoryResult<null>> {
+    return this.injected('getToday') ?? { ok: true, value: null };
+  }
+
+  async getFile(kind: string, query: Readonly<Record<string, string>>): Promise<InventoryResult<string>> {
+    this.files.push({ kind, query });
+    return this.injected('getFile') ?? { ok: true, value: `\uFEFF${kind}\r\n` };
   }
 
   /** All of its calls are here. */

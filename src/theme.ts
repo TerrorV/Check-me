@@ -25,7 +25,8 @@ const touch: ThemeOptions = {
   components: {
     MuiButton: { styleOverrides: { root: target } },
     MuiIconButton: { styleOverrides: { root: target } },
-    MuiToggleButton: { styleOverrides: { root: target } },
+    // The chosen one is told by its background; its text in the primary colour on that would be too faint.
+    MuiToggleButton: { styleOverrides: { root: ({ theme }) => ({ ...target, '&.Mui-selected': { color: (theme.vars ?? theme).palette.text.primary } }) } },
     MuiMenuItem: { styleOverrides: { root: target } },
     MuiRadio: { styleOverrides: { root: target } },
     MuiCheckbox: { styleOverrides: { root: target } },

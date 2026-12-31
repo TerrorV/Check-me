@@ -53,12 +53,6 @@ export const texts = {
   'business.stock.workshop': 'filament, screws, boxes, finished lamps.',
   'business.stock.other': 'materials, packaging, finished products.',
 
-  // Until a place has its page.
-  'business.soon': 'This page is not ready yet.',
-  'business.soon.family': 'Until it is, {family} has this for you.',
-  'business.soon.sales': 'See the last sales',
-  'business.soon.spending': 'Open the spending',
-
   // A page that did not load, and what the server says when something does not work, for people who run no server.
   'business.load.failed': 'This page could not be loaded. Check the connection and try again.',
   'business.problem.server': 'Something is wrong at the server at the moment. Try again later.',

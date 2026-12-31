@@ -2,22 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
-import List from '@mui/material/List';
-import Stack from '@mui/material/Stack';
-import TextField from '@mui/material/TextField';
-import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
-import { moneyText } from '../receipts/money';
-import { maxNameLength } from '../store/types';
 import type { InventoryApi, StockItem } from './client';
 import { describeFailure, isGone, type Problem } from './failures';
 import { FormDialog } from './FormDialog';
 import { createInsightsApi, type Receipt } from './insightsClient';
 import { useInsightsTexts } from './insightsTexts';
-import { checkReceipt, contentOf, differentSum, draftOf, packOf, packQuestion, type LineDraft, type ReceiptDraft, type ReceiptProblems } from './receiptDraft';
-import { ReceiptLineRow } from './ReceiptLineRow';
-
-const nothingWrong: ReceiptProblems = { lines: new Map() };
+import { checkReceipt, contentOf, draftOf, nothingWrong, type ReceiptDraft, type ReceiptProblems } from './receiptDraft';
+import { ReceiptForm } from './ReceiptForm';
 
 interface Loaded {
   readonly receipt: Receipt;
@@ -39,11 +31,10 @@ export function ReceiptDialog({ api, receiptId, items, onSaved, onDeleted, onClo
   const texts = useTexts();
   const t = useInsightsTexts();
   const insights = useMemo(() => api.insights(createInsightsApi), [api]);
-  const byName = useMemo(() => [...items].sort((a, b) => a.name.localeCompare(b.name)), [items]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [draft, setDraft] = useState<ReceiptDraft | null>(null);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
-  const [problems, setProblems] = useState(nothingWrong);
+  const [problems, setProblems] = useState<ReceiptProblems>(nothingWrong);
   const [refusals, setRefusals] = useState(0);
   const [failure, setFailure] = useState<Problem | null>(null);
   const [canRetry, setCanRetry] = useState(false);
@@ -146,15 +137,6 @@ export function ReceiptDialog({ api, receiptId, items, onSaved, onDeleted, onClo
     setDraft((current) => current && { ...current, ...change });
     setProblems((current) => ({ ...current, ...settled }));
   };
-  const withoutProblems = (lineId: number): Partial<ReceiptProblems> => ({ lines: new Map([...problems.lines].filter(([id]) => id !== lineId)) });
-  const editLine = (line: LineDraft): void => {
-    if (draft !== null) {
-      edit({ lines: draft.lines.map((x) => (x.id === line.id ? line : x)) }, withoutProblems(line.id));
-    }
-  };
-  const toggle = (lineId: number): void => setOpen(new Set(open.has(lineId) ? [...open].filter((x) => x !== lineId) : [...open, lineId]));
-
-  const different = draft === null ? null : differentSum(draft);
 
   return (
     <FormDialog
@@ -192,70 +174,13 @@ export function ReceiptDialog({ api, receiptId, items, onSaved, onDeleted, onClo
           )
         )
       ) : (
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          <TextField
-            size="small"
-            label={t('insights.receipt.shop')}
-            autoComplete="off"
-            value={draft.shop}
-            onChange={(e) => edit({ shop: e.target.value }, {})}
-            slotProps={{ htmlInput: { maxLength: maxNameLength } }}
-          />
-          <TextField
-            size="small"
-            type="date"
-            label={t('insights.receipt.day')}
-            value={draft.day}
-            onChange={(e) => edit({ day: e.target.value }, { day: undefined })}
-            error={problems.day}
-            helperText={problems.day ? t('insights.receipt.dayWrong') : undefined}
-            slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: '9999-12-31' } }}
-          />
-          <TextField
-            size="small"
-            label={t('insights.receipt.total', { currency: loaded.receipt.currency })}
-            autoComplete="off"
-            value={draft.total}
-            onChange={(e) => edit({ total: e.target.value }, { total: undefined })}
-            error={problems.total}
-            helperText={problems.total ? t('insights.receipt.amountWrong') : undefined}
-            slotProps={{ htmlInput: { inputMode: 'decimal', maxLength: 10 } }}
-          />
-          <section aria-labelledby="insights-receipt-lines">
-            <Typography id="insights-receipt-lines" variant="subtitle1" component="h3">
-              {t('insights.receipt.lines')}
-            </Typography>
-            {draft.lines.length === 0 ? (
-              <Typography color="text.secondary">{t('insights.receipt.noLines')}</Typography>
-            ) : (
-              <List disablePadding aria-labelledby="insights-receipt-lines">
-                {draft.lines.map((line) => {
-                  const question = packQuestion(line, items);
-                  return (
-                    <ReceiptLineRow
-                      key={line.id}
-                      name={loaded.receipt.lines.find((x) => x.id === line.id)?.name ?? ''}
-                      currency={loaded.receipt.currency}
-                      line={line}
-                      items={byName}
-                      problems={problems.lines.get(line.id)}
-                      pack={question === null ? null : packOf(draft, question)}
-                      isOpen={open.has(line.id)}
-                      onToggle={() => toggle(line.id)}
-                      onChange={editLine}
-                      onPack={(pack) => question !== null && edit({ packs: { ...draft.packs, [question.key]: pack } }, withoutProblems(line.id))}
-                    />
-                  );
-                })}
-              </List>
-            )}
-            {different !== null && draft.lines.length > 0 && (
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                {t('insights.receipt.sum', { sum: moneyText(different.sum, loaded.receipt.currency, texts), total: moneyText(different.total, loaded.receipt.currency, texts) })}
-              </Typography>
-            )}
-          </section>
-        </Stack>
+        <ReceiptForm
+          {...{ draft, problems, items, open }}
+          currency={loaded.receipt.currency}
+          nameOf={(lineId) => loaded.receipt.lines.find((x) => x.id === lineId)?.name ?? ''}
+          onOpen={setOpen}
+          onEdit={edit}
+        />
       )}
     </FormDialog>
   );

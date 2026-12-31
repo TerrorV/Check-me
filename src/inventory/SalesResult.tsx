@@ -11,6 +11,7 @@ import { periodNames } from './insightsFormat';
 import { InsightsSection, ShowAll } from './InsightsSection';
 import { useInsightsTexts } from './insightsTexts';
 import { shareText } from './priceFormat';
+import { describeResult, isKnown } from './resultText';
 import { round3 } from './shortage';
 import type { ProductResult, Spending } from './spending';
 import { formatQuantity } from './stockFormat';
@@ -29,23 +30,13 @@ export function SalesResult({ spending: { starts, products }, by }: { readonly s
     return null;
   }
   const id = 'insights-sales';
-  const isKnown = ({ quantity }: ProductResult): boolean => sum(quantity) > 0;
   const shown = isAll ? products : products.slice(0, shownAtFirst);
-  const known = shown.filter(isKnown);
-  // Never across currencies; today InventoryService has one for all sales.
-  const currencies = [...new Set(products.filter(isKnown).map(({ currency }) => currency))];
-  const sentence = (currency: string): string => {
-    const all = products.filter((product) => product.currency === currency);
-    const total = (part: 'turnover' | 'cost' | 'left'): number => sumOf(all.flatMap((product) => product[part]));
-    const money = (amount: number): string => moneyText(amount, currency, texts);
-    const [said, left] = [{ turnover: money(total('turnover')), cost: money(total('cost')) }, total('left')];
-    return left < 0 ? t('insights.sales.loss', { ...said, loss: money(-left) }) : t('insights.sales.sum', { ...said, left: money(left) });
-  };
+  const sentence = describeResult(products, texts, t);
   return (
     <InsightsSection
       id={id}
       title={t('insights.sales')}
-      sentence={currencies.length === 0 ? t('insights.sales.none', { madeOf: texts.t('inventory.recipes.madeOf') }) : currencies.map(sentence).join(' ')}
+      sentence={sentence}
       how={t('insights.sales.since', { date: texts.formatDate(toDate(starts[0])) })}
     >
       <Typography variant="body2">{t('insights.sales.overview')}</Typography>
@@ -55,48 +46,66 @@ export function SalesResult({ spending: { starts, products }, by }: { readonly s
         ))}
       </List>
       {shown.length < products.length && <ShowAll count={products.length} onClick={() => setIsAll(true)} />}
-      {starts.length >= minPeriods && known.length > 0 && (
-        <>
-          <Typography variant="body2" color="text.secondary">
-            {t(`insights.read.${by}`)}
-          </Typography>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2 }}>
-            {(['insights.sales.left', 'insights.cost.cost'] as const).map((key, i) => (
-              <Typography key={key} variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                <ChartKey kind={i === 0 ? 'first' : 'second'} />
-                {t(key)}
-              </Typography>
-            ))}
-          </Box>
-          <TrendChart
-            titleId={id}
-            {...{ starts, by }}
-            periodText={periodNames(starts, by, t(`insights.current.${by}`), texts)}
-            periodLabel={t(`insights.period.${by}`)}
-            first={starts.length - 2}
-            isLastOpen
-            rows={known.map(({ key, name, currency, turnover, cost, left }): ChartRow => {
-              const columns = [
-                { label: t('insights.sales.turnover'), text: (i: number) => moneyText(turnover[i], currency, texts) },
-                { label: t('insights.cost.cost'), text: (i: number) => moneyText(cost[i], currency, texts) },
-                { label: t('insights.sales.left'), text: (i: number) => moneyText(left[i], currency, texts) },
-              ];
-              return {
-                ...{ key, label: name },
-                // Together they are the turnover, or the cost where that was more.
-                bars: [left.map((amount) => Math.max(0, amount)), cost],
-                text: (i) => columns.map(({ label, text }) => `${label} ${text(i)}`).join(' · '),
-                columns: columns.map(({ label, text }) => ({ label: `${name}: ${label}`, text })),
-              };
-            })}
-          />
-        </>
-      )}
+      <SalesOverTime spending={{ starts, products: shown }} by={by} titleId={id} />
     </InsightsSection>
   );
 }
 
-function Product({ product }: { readonly product: ProductResult }) {
+interface SalesOverTimeProps {
+  readonly spending: Pick<Spending, 'starts' | 'products'>;
+  readonly by: PeriodLength;
+  readonly titleId: string;
+}
+
+/** A chart for each product: its cost and what is left of the turnover. Nothing before there are enough periods to compare. */
+export function SalesOverTime({ spending: { starts, products }, by, titleId }: SalesOverTimeProps) {
+  const texts = useTexts();
+  const t = useInsightsTexts();
+  const known = products.filter(isKnown);
+  if (starts.length < minPeriods || known.length === 0) {
+    return null;
+  }
+  return (
+    <>
+      <Typography variant="body2" color="text.secondary">
+        {t(`insights.read.${by}`)}
+      </Typography>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2 }}>
+        {(['insights.sales.left', 'insights.cost.cost'] as const).map((key, i) => (
+          <Typography key={key} variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <ChartKey kind={i === 0 ? 'first' : 'second'} />
+            {t(key)}
+          </Typography>
+        ))}
+      </Box>
+      <TrendChart
+        titleId={titleId}
+        {...{ starts, by }}
+        periodText={periodNames(starts, by, t(`insights.current.${by}`), texts)}
+        periodLabel={t(`insights.period.${by}`)}
+        first={starts.length - 2}
+        isLastOpen
+        rows={known.map(({ key, name, currency, turnover, cost, left }): ChartRow => {
+          const columns = [
+            { label: t('insights.sales.turnover'), text: (i: number) => moneyText(turnover[i], currency, texts) },
+            { label: t('insights.cost.cost'), text: (i: number) => moneyText(cost[i], currency, texts) },
+            { label: t('insights.sales.left'), text: (i: number) => moneyText(left[i], currency, texts) },
+          ];
+          return {
+            ...{ key, label: name },
+            // Together they are the turnover, or the cost where that was more.
+            bars: [left.map((amount) => Math.max(0, amount)), cost],
+            text: (i) => columns.map(({ label, text }) => `${label} ${text(i)}`).join(' · '),
+            columns: columns.map(({ label, text }) => ({ label: `${name}: ${label}`, text })),
+          };
+        })}
+      />
+    </>
+  );
+}
+
+/** What was sold of one product, all periods together. */
+export function Product({ product }: { readonly product: ProductResult }) {
   const texts = useTexts();
   const t = useInsightsTexts();
   const { name, unit, currency } = product;

@@ -90,9 +90,16 @@ test('a business is made, and a second browser joins as staff', async ({ browser
   await button(first, 'Close').click();
   await first.reload();
   await expect(member(first, vera)).toContainText('Staff');
-  await goTo(first, 'Today');
-  await first.getByRole('link', { name: 'See the last sales' }).click();
-  await expect(first).toHaveURL(`${origin}/#/inventory/sales`);
+  if (process.env.CHECKME_E2E_INVENTORY) {
+    await call(first.context(), 'POST', `/parties/${me.parties[0].id}/inventory/api/Items`, { name: 'Flour', amount: 1, reorderThreshold: 2, reorderMode: 'suggest' });
+    await goTo(first, 'Today');
+    await button(first, 'Put on the list: Flour').click();
+    await first.getByRole('link', { name: 'Open the list' }).click();
+    await expect(first).toHaveURL(new RegExp(`^${origin}/#/l/[-0-9a-f]{36}$`));
+    await expect(first.getByRole('checkbox', { name: 'Flour' })).toBeVisible();
+  } else {
+    await first.goto('/');
+  }
   await openHousehold(first);
   await expect(first.getByRole('heading', { name: 'Rye and Co' })).toBeVisible();
   await first.getByRole('link', { name: `Open ${portalName}` }).click();
@@ -197,7 +204,8 @@ for (const code of ['en', 'bg', 'es']) {
       for (const [i, place] of ['today', 'sell', 'make', 'stock', 'money', 'team'].entries()) {
         await links.nth(i).click();
         await expect(links.nth(i)).toHaveAttribute('aria-current', 'page');
-        await expect(place === 'team' ? page.getByRole('listitem').first() : page.getByRole('main').getByRole('link').first()).toBeVisible();
+        const own = page.getByRole('main');
+        await expect(place === 'team' ? own.getByRole('listitem').first() : own.getByRole(place === 'money' ? 'tab' : 'link').first()).toBeVisible();
         await fits(place);
       }
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

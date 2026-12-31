@@ -39,6 +39,8 @@ export interface ReceiptProblems {
   readonly lines: ReadonlyMap<number, LineProblems>;
 }
 
+export const nothingWrong: ReceiptProblems = { lines: new Map() };
+
 /** What is to be sent. */
 export interface ReceiptEdit {
   /** Null: the receipt itself stays as it is. */
@@ -117,7 +119,7 @@ function lineChange(line: LineDraft, before: ReceiptLine, isPackKnown: boolean):
 /** What has to be sent to put the receipt right, or what is wrong with it. */
 export function checkReceipt(draft: ReceiptDraft, receipt: Receipt, items: readonly StockItem[], texts: Texts): { readonly edit: ReceiptEdit } | { readonly problems: ReceiptProblems } {
   const total = parseMoney(draft.total);
-  const isDay = draft.day === receipt.day || isReceiptDay(draft.day);
+  const isDay = (draft.day !== '' && draft.day === receipt.day) || isReceiptDay(draft.day);
   const sizes = new Map<string, ReceiptEdit['sizes'][number]>();
   const lines = new Map<number, LineProblems>();
   for (const line of draft.lines) {
@@ -170,5 +172,18 @@ export function toRequest({ shop, day, currency, total, fiscalId, lines }: Recei
       ...(itemId !== null && { itemId }),
       ...(listId !== null && sourceItemId !== null && { listId, sourceItemId }),
     })),
+  };
+}
+
+/** The receipt with this change, as InventoryService makes it. */
+export function withChange(receipt: Receipt, { lines = [], shop, ...change }: ReceiptChange): Receipt {
+  return {
+    ...receipt,
+    ...change,
+    ...(shop !== undefined && { shop: shop === '' ? null : shop }),
+    lines: receipt.lines.map((line) => {
+      const { id, clear = [], ...set } = lines.find((x) => x.id === line.id) ?? { id: line.id };
+      return { ...line, ...set, id, ...Object.fromEntries(clear.map((field) => [field, null])) };
+    }),
   };
 }
