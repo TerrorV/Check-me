@@ -4,6 +4,7 @@ export const texts = {
   'stock.kind.material': 'Materials',
   'stock.search': 'Search by name or place',
   'stock.sort': 'Sort by',
+  'stock.sort.down': 'Last ones first',
   'stock.filter': 'Show only',
   'stock.filter.low': 'Low',
   'stock.filter.soon': 'Use soon',

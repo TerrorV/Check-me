@@ -82,6 +82,7 @@ const status = (text: string | RegExp) => screen.findByText(text);
 describe('the tables', () => {
   it('show products with cost, price and what is left of it, and materials with when they are low', async () => {
     await open('Ana');
+    await rowOf('Roll'); // the page loads first, and the costs come after it
     await waitFor(async () => expect(await cells('Roll')).toEqual(['8 pcs', 'Shelf', '0.02 EUR', '0.50 EUR', '0.48 EUR (96% of the price)']));
     expect(await cells('Jam')).toEqual(['3 pcs', '–', '2.00 EUR', '3.00 EUR', '1.00 EUR (33.3% of the price)']);
     await tab(/^Materials \(4\)/);
@@ -175,6 +176,10 @@ describe('the tables', () => {
     await user.click(screen.getByRole('combobox', { name: 'Sort by' }));
     await user.click(await screen.findByRole('option', { name: 'Selling price' }));
     expect(cards()[0]).toMatch(/^Roll/);
+    const isDown = screen.getByRole('button', { name: 'Last ones first', pressed: false });
+    await user.click(isDown);
+    expect(isDown).toHaveAttribute('aria-pressed', 'true');
+    expect(cards()[0]).toMatch(/^Jam/);
     await user.click(within(list).getByRole('link', { name: /^Roll/ }));
     expect(await panel('Roll')).toBeInTheDocument();
   });
@@ -416,6 +421,72 @@ describe('a spreadsheet', () => {
     await user.click(apply);
     await screen.findByText('Brought in: 2 items are new or changed.');
     expect([itemOf('Jam')?.amount, itemOf('Screw')?.amount]).toEqual([1, 300]);
+  });
+
+  const yes = (label: string) => screen.findByRole('checkbox', { name: label });
+  const amounts = () => [itemOf('Jam')?.amount, itemOf('Screw')?.amount];
+  const setAmount = (name: string, amount: number) => {
+    api.items = api.items.map((x) => (x.name === name ? { ...x, amount } : x));
+  };
+
+  it('lowers nothing that the yes was not given for when the stock changed meanwhile', async () => {
+    await bringIn('Name,Amount\nJam,1\nScrew,300');
+    await look();
+    await user.click(await yes('1 item will have less than now. That is right.'));
+    setAmount('Screw', 500); // on another device
+    await user.click(await button('Bring in 2 rows'));
+    expect(await screen.findByText(/^The stock has changed in the meantime, and nothing was written\./)).toBeInTheDocument();
+    expect(amounts()).toEqual([3, 500]);
+    expect(await rows()).toEqual(['2JamLess than nowAmount now: 1 pcs (was 3 pcs)Change', '3ScrewLess than nowAmount now: 300 pcs (was 500 pcs)Change']);
+    const both = await yes('2 items will have less than now. That is right.');
+    expect(both).not.toBeChecked();
+    expect(await button('Bring in 2 rows')).toBeDisabled();
+
+    await user.click(both);
+    setAmount('Jam', 2); // one was sold: less is taken away than was agreed to
+    await user.click(await button('Bring in 2 rows'));
+    await screen.findByText('Brought in: 2 items are new or changed.');
+    expect(amounts()).toEqual([1, 300]);
+  });
+
+  it('takes the yes back when a row that is changed here lowers an amount too', async () => {
+    await bringIn('Name,Amount\nJam,1\nScrew,300');
+    await look();
+    await user.click(await yes('1 item will have less than now. That is right.'));
+    const change = async (row: string, amount: string) => {
+      await user.click(await button(row));
+      const field = within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'Amount now' });
+      await user.clear(field);
+      await user.type(field, amount);
+      await user.click(await button('Save'));
+      await noDialog();
+    };
+    await change('Change: Screw, row 3', '30');
+    expect(await yes('2 items will have less than now. That is right.')).not.toBeChecked();
+    expect(await button('Bring in 2 rows')).toBeDisabled();
+    await user.click(await yes('2 items will have less than now. That is right.'));
+    await change('Change: Jam, row 2', '0'); // another amount than the one agreed to
+    await waitFor(async () => expect(await yes('2 items will have less than now. That is right.')).not.toBeChecked());
+    await user.click(await yes('2 items will have less than now. That is right.'));
+    await user.click(await button('Bring in 2 rows'));
+    await screen.findByText('Brought in: 2 items are new or changed.');
+    expect(amounts()).toEqual([0, 30]);
+  });
+
+  it('writes nothing, and says no more than that, when the look before a lower amount has no answer', async () => {
+    await bringIn('Name,Amount\nJam,1');
+    await look();
+    await user.click(await yes('1 item will have less than now. That is right.'));
+    gateway.checkme.online = false;
+    await user.click(await button('Bring in 1 row'));
+    await waitFor(() => expect(screen.getAllByRole('alert').at(-1)).toHaveTextContent('The server cannot be reached.'));
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+    expect(screen.queryByText(/It is not known whether/)).not.toBeInTheDocument();
+    expect(itemOf('Jam')?.amount).toBe(3);
+    gateway.checkme.online = true;
+    await user.click(await button('Bring in 1 row'));
+    await screen.findByText('Brought in: 1 item is new or changed.');
+    expect(itemOf('Jam')?.amount).toBe(1);
   });
 
   it('writes nothing when the stock changed meanwhile, and shows the rows anew', async () => {

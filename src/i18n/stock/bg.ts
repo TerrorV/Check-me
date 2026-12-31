@@ -6,6 +6,7 @@ export const texts = {
   'stock.kind.material': 'Материали',
   'stock.search': 'Търси по име или място',
   'stock.sort': 'Подреди по',
+  'stock.sort.down': 'Последните първо',
   'stock.filter': 'Покажи само',
   'stock.filter.low': 'На привършване',
   'stock.filter.soon': 'Използвай скоро',

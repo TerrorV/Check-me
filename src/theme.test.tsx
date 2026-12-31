@@ -53,7 +53,7 @@ describe('app bar', () => {
   it('shows the brand name and its support link', async () => {
     await renderBranded(sampleBrand);
     expect(await screen.findByRole('heading', { name: sampleBrand.name })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Help' })).toHaveAttribute('href', sampleBrand.supportUrl);
+    expect(await screen.findByRole('link', { name: 'Help' })).toHaveAttribute('href', sampleBrand.supportUrl);
   });
 
   it('has no Help button without a support link', async () => {

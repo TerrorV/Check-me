@@ -39,7 +39,10 @@ interface CheckStepProps {
   readonly isEdited: boolean;
   readonly onRows: (rows: readonly DraftRow[]) => void;
   readonly onCheck: () => void;
-  readonly onApply: (allowLowerAmounts: boolean) => void;
+  /** Yes was said to every amount that these rows lower. */
+  readonly mayLower: boolean;
+  readonly onMayLower: (mayLower: boolean) => void;
+  readonly onApply: () => void;
   readonly onBack: () => void;
 }
 
@@ -84,13 +87,12 @@ function changesOf({ answer }: CheckedRow, texts: Texts, t: TranslateStock): str
 }
 
 /** What every row would do, those that need a look first; nothing is written until "Bring in". */
-export function CheckStep({ rows, decimal, busy, problem, isOld, isEdited, onRows, onCheck, onApply, onBack }: CheckStepProps) {
+export function CheckStep({ rows, decimal, busy, problem, isOld, isEdited, mayLower, onRows, onCheck, onMayLower, onApply, onBack }: CheckStepProps) {
   const texts = useTexts();
   const t = useStockTexts();
   const [filter, setFilter] = useState<RowFilter | null>(null);
   const [limit, setLimit] = useState(pageSize);
   const [open, setOpen] = useState<CheckedRow | null>(null);
-  const [mayLower, setMayLower] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
 
   const count = (one: RowFilter): number => rows.filter((row) => isIn(row, one)).length;
@@ -185,7 +187,7 @@ export function CheckStep({ rows, decimal, busy, problem, isOld, isEdited, onRow
       )}
       {lowers > 0 && (
         <Alert severity="warning">
-          <FormControlLabel control={<Checkbox checked={mayLower} onChange={(_, checked) => setMayLower(checked)} />} label={t('stock.in.mayLower', { count: lowers })} />
+          <FormControlLabel control={<Checkbox checked={mayLower} onChange={(_, checked) => onMayLower(checked)} />} label={t('stock.in.mayLower', { count: lowers })} />
         </Alert>
       )}
       {problem !== null && <ProblemAlert problem={problem} />}
@@ -195,7 +197,7 @@ export function CheckStep({ rows, decimal, busy, problem, isOld, isEdited, onRow
             {t('stock.in.checkAgain')}
           </Button>
         ) : (
-          <Button variant="contained" disabled={!isReady} onClick={() => onApply(mayLower)}>
+          <Button variant="contained" disabled={!isReady} onClick={onApply}>
             {t('stock.in.apply', { count: written })}
           </Button>
         )}

@@ -254,7 +254,7 @@ describe.each(['en', 'bg', 'es'] as const)('in %s', (language) => {
     detect.mockRejectedValue(new Error('broken'));
     const { user } = await openScan([milk()], seeing(recognized('milk')), language);
     await shutter(w.take);
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(w.unreadable), { timeout: 5000 });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(w.unreadable));
     expect(await button(w.type)).toBeEnabled();
     await user.click(await shutter(w.take));
     expect(await screen.findByRole('dialog', { name: w.check })).toBeInTheDocument();

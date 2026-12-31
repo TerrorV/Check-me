@@ -10,7 +10,7 @@ import { placeHash } from '../../places';
 import { useBusinessTexts } from '../../texts';
 import { createStockApi, type ImportResult } from '../stockClient';
 import { useStockTexts } from '../stockTexts';
-import { checkRows, type CheckedRow } from './checked';
+import { agreeTo, checkRows, isAgreed, isIn, type Agreed, type CheckedRow } from './checked';
 import { CheckStep } from './CheckStep';
 import { decimalOf, readRow, rowsOf, type DraftRow } from './columns';
 import { ColumnsStep } from './ColumnsStep';
@@ -27,11 +27,13 @@ interface BringInProps {
 /** The rows, and what the server said about them. */
 interface Check {
   readonly drafts: readonly DraftRow[];
-
   readonly result: ImportResult;
   readonly isOld: boolean;
   readonly isEdited: boolean;
+  readonly agreed: Agreed;
 }
+
+const toNothing: Agreed = new Map();
 
 /** "Bring in a spreadsheet": a file or pasted cells, then which column is what, then what every row would do, and then it is done (PLAN.md D35). */
 export function BringIn({ api, onDone }: BringInProps) {
@@ -71,7 +73,7 @@ export function BringIn({ api, onDone }: BringInProps) {
     const answer = await api.insights(createStockApi).importItems(toRows(next));
     setBusy(null);
     if (answer.ok) {
-      setCheck({ drafts: next, result: answer.value, isOld: false, isEdited });
+      setCheck((current) => ({ drafts: next, result: answer.value, isOld: false, isEdited, agreed: current?.agreed ?? toNothing }));
       return;
     }
     setProblem(describeFailure(answer, texts));
@@ -79,16 +81,37 @@ export function BringIn({ api, onDone }: BringInProps) {
     setCheck((current) =>
       current === null
         ? null
-        : { drafts: next, isOld: true, isEdited, result: { applied: false, rows: next.map(({ line }) => current.result.rows[current.drafts.findIndex((draft) => draft.line === line)]) } },
+        : { ...current, drafts: next, isOld: true, isEdited, result: { applied: false, rows: next.map(({ line }) => current.result.rows[current.drafts.findIndex((draft) => draft.line === line)]) } },
     );
   };
-  const apply = async (allowLowerAmounts: boolean): Promise<void> => {
+  const apply = async (): Promise<void> => {
     if (check === null) {
       return;
     }
     setProblem(null);
     setBusy('applying');
-    const answer = await api.insights(createStockApi).importItems(toRows(check.drafts), { apply: true, allowLowerAmounts });
+    const { importItems } = api.insights(createStockApi);
+    const lowers = (result: ImportResult): boolean => checkRows(check.drafts, decimal, result).some((row) => isIn(row, 'lowers'));
+    const showMoved = (result: ImportResult): void => {
+      setProblem({ text: t('stock.in.moved') });
+      setCheck({ ...check, result });
+    };
+    let allowLowerAmounts = lowers(check.result);
+    if (allowLowerAmounts) {
+      // The server takes a yes for all rows. It was given for some, so whether others lower an amount by now is looked at first.
+      const now = await importItems(toRows(check.drafts));
+      if (!now.ok || !isAgreed(checkRows(check.drafts, decimal, now.value), check.agreed)) {
+        setBusy(null);
+        if (now.ok) {
+          showMoved(now.value);
+        } else {
+          setProblem(describeFailure(now, texts)); // nothing was sent to be written
+        }
+        return;
+      }
+      allowLowerAmounts = lowers(now.value);
+    }
+    const answer = await importItems(toRows(check.drafts), { apply: true, allowLowerAmounts });
     setBusy(null);
     if (!answer.ok) {
       const failure = describeFailure(answer, texts);
@@ -98,8 +121,7 @@ export function BringIn({ api, onDone }: BringInProps) {
     } else if (answer.value.applied) {
       onDone(answer.value.rows.filter(({ status }) => status === 'new' || status === 'changed').length);
     } else {
-      setProblem({ text: t('stock.in.moved') });
-      setCheck({ ...check, result: answer.value });
+      showMoved(answer.value);
     }
   };
 
@@ -142,7 +164,9 @@ export function BringIn({ api, onDone }: BringInProps) {
           isEdited={check.isEdited}
           onRows={(next) => void ask(next, true)}
           onCheck={() => void ask(check.drafts, check.isEdited)}
-          onApply={(allowLowerAmounts) => void apply(allowLowerAmounts)}
+          mayLower={isAgreed(rows, check.agreed)}
+          onMayLower={(mayLower) => setCheck({ ...check, agreed: mayLower ? agreeTo(rows) : toNothing })}
+          onApply={() => void apply()}
           onBack={() => {
             setCheck(null);
             setProblem(null);

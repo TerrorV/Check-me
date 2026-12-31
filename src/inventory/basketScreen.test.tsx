@@ -232,7 +232,7 @@ describe.each(languages)('“Our basket” in %s', (language) => {
     open(new FakeInventoryApi({ basket, capabilities: cart }));
     expect(await screen.findByText(w.sorting)).toBeInTheDocument();
     expect(await products(w.unsorted)).toEqual(['Pears', 'Tofu', 'X1']);
-    await waitFor(async () => expect(await products(w.unsorted)).toEqual(['X1']), { timeout: 5_000 });
+    await waitFor(async () => expect(await products(w.unsorted)).toEqual(['X1']));
     expect(await products(w.fruit)).toEqual(['Pears']);
     expect(basket.sent).toEqual(['Pears', 'Tofu', 'X1']);
   });

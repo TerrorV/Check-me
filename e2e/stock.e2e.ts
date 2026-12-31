@@ -120,6 +120,32 @@ test('fifty materials are brought in from a file, one row put right before and o
   await expect(button(page, 'Changed (1)')).toBeVisible();
 });
 
+test('a yes to one lower amount lowers no other that changed meanwhile', async ({ browser }) => {
+  const page = await openCounter(browser, person('Ana'), atDesk);
+  const { inventory } = await openBusiness(page);
+  await call(page.context(), 'POST', `${inventory}/Items`, { name: 'Jam', amount: 3 });
+  await call(page.context(), 'POST', `${inventory}/Items`, { name: 'Screw', amount: 200 });
+  const amounts = async (): Promise<number[]> => (await itemsOf(page, inventory)).sort((a, b) => a.id - b.id).map(({ amount }) => amount);
+  await page.reload();
+  await goTo(page, 'Stock');
+  await page.getByRole('link', { name: 'Bring in a spreadsheet' }).click();
+  await page.getByRole('textbox', { name: 'Or paste the cells here' }).fill('Name\tAmount\nJam\t1\nScrew\t300');
+  await button(page, 'Use these cells').click();
+  await button(page, 'Look at the rows').click();
+  await page.getByRole('checkbox', { name: '1 item will have less than now. That is right.' }).check();
+  await call(page.context(), 'POST', `${inventory}/Items/import`, { rows: [{ name: 'Screw', amount: 500 }], apply: true }); // on another device
+  await button(page, 'Bring in 2 rows').click();
+  await expect(page.getByText('The stock has changed in the meantime, and nothing was written.')).toBeVisible();
+  expect(await amounts()).toEqual([3, 500]);
+  const both = page.getByRole('checkbox', { name: '2 items will have less than now. That is right.' });
+  await expect(both).not.toBeChecked();
+  await expect(button(page, 'Bring in 2 rows')).toBeDisabled();
+  await both.check();
+  await button(page, 'Bring in 2 rows').click();
+  await expect(page.getByText('Brought in: 2 items are new or changed.')).toBeVisible();
+  expect(await amounts()).toEqual([1, 300]);
+});
+
 test('staff see what there is and correct it, and no price reaches them', async ({ browser }) => {
   const owner = await openCounter(browser, person('Ana'));
   const { id, inventory } = await openBusiness(owner);

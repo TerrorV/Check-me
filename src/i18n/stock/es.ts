@@ -6,6 +6,7 @@ export const texts = {
   'stock.kind.material': 'Materiales',
   'stock.search': 'Buscar por nombre o lugar',
   'stock.sort': 'Ordenar por',
+  'stock.sort.down': 'Los últimos primero',
   'stock.filter': 'Mostrar solo',
   'stock.filter.low': 'Queda poco',
   'stock.filter.soon': 'Usar pronto',

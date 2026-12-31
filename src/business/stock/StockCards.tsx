@@ -4,7 +4,10 @@ import CardActionArea from '@mui/material/CardActionArea';
 import Checkbox from '@mui/material/Checkbox';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
+import ToggleButton from '@mui/material/ToggleButton';
 import Typography from '@mui/material/Typography';
+import ArrowDownwardRounded from '@mui/icons-material/ArrowDownwardRounded';
+import ArrowUpwardRounded from '@mui/icons-material/ArrowUpwardRounded';
 import { itemHash } from '../places';
 import { Marks } from './Marks';
 import { cellText, nothing } from './rowText';
@@ -19,13 +22,19 @@ export function StockCards({ label, rows, columns, sorting, onSort, picked, onPi
   const others = columns.filter((column) => column !== 'name' && column !== 'amount');
   return (
     <>
-      <TextField select size="small" label={t('stock.sort')} value={sorting.by} onChange={(e) => onSort(e.target.value as Column)} sx={{ minWidth: 200, mb: 1.5 }}>
-        {columns.map((column) => (
-          <MenuItem key={column} value={column}>
-            {t(`stock.column.${column}`)}
-          </MenuItem>
-        ))}
-      </TextField>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+        <TextField select size="small" label={t('stock.sort')} value={sorting.by} onChange={(e) => onSort(e.target.value as Column)} sx={{ minWidth: 200 }}>
+          {columns.map((column) => (
+            <MenuItem key={column} value={column}>
+              {t(`stock.column.${column}`)}
+            </MenuItem>
+          ))}
+        </TextField>
+        {/* The same column once more turns the order round, as in the table. */}
+        <ToggleButton value="down" size="small" selected={sorting.isDown} aria-label={t('stock.sort.down')} onChange={() => onSort(sorting.by)} sx={{ minWidth: 48, minHeight: 48 }}>
+          {sorting.isDown ? <ArrowDownwardRounded /> : <ArrowUpwardRounded />}
+        </ToggleButton>
+      </Box>
       <Box component="ul" aria-label={label} sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' } }}>
         {rows.map((row) => {
           const { id, name } = row.item;

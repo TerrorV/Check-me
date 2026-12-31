@@ -119,7 +119,7 @@ describe('Sell', () => {
     await user.click(within(order()).getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('The sale was undone: Roll 2 pcs.')).toBeInTheDocument();
     expect(amountOf(1)).toBe(8);
-    await waitFor(async () => expect(await label('Roll')).toBe('Roll, 8 left, 0.50 EUR'), { timeout: 3_000 });
+    await waitFor(async () => expect(await label('Roll')).toBe('Roll, 8 left, 0.50 EUR'));
   });
 
   it('takes a typed amount and says what is wrong with one', async () => {
