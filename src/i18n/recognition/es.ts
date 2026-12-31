@@ -280,6 +280,8 @@ export const texts = {
     other: 'Quedan {count} de las {photos} fotos incluidas este mes.',
   },
   'recognition.included.usedUp': 'Se han agotado las fotos incluidas de este mes. El mes que viene habrá nuevas.',
+  'recognition.included.elsewhere': 'Aquí no hay fotos gratuitas. Están en tu primer hogar o negocio.',
+  'recognition.included.elsewhere.member': 'Aquí no hay fotos gratuitas. Están en el primer hogar o negocio del propietario.',
   'recognition.included.paid': 'Un plan de pago tiene más fotos.',
   'recognition.included.unavailable': 'El reconocimiento de fotos no se puede usar en este momento. Inténtalo más tarde.',
   'recognition.included.ownKey': 'Con una clave propia puedes seguir enseguida.',

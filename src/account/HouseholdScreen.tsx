@@ -21,6 +21,7 @@ import { InviteDialog } from './InviteDialog';
 import { InviteRoleDialog } from './InviteRoleDialog';
 import { LeaveHouseholdDialog } from './LeaveHouseholdDialog';
 import type { PeopleSession } from './people';
+import { TakeData } from './TakeData';
 
 interface HouseholdScreenProps {
   readonly account: PeopleSession;
@@ -42,7 +43,7 @@ const roleKeys = { owner: 'household.owner', member: 'household.member', staff: 
 const isOwnerIn = (party: Party, accountId: string): boolean =>
   party.members.some((member) => member.accountId === accountId && member.role === 'owner');
 
-/** A household or a business (PLAN.md D35), in both apps: members with their roles, and for owners the invitations. Nothing of it is kept on the device: it needs a connection. */
+/** A household or a business (PLAN.md D35), in both apps: members with their roles, and for owners the invitations and the file with everything. Nothing of it is kept on the device: it needs a connection. */
 export function HouseholdScreen({ account, me, household, onLeft, scanHint }: HouseholdScreenProps) {
   const { t: shared, formatDateTime } = useSharedTexts();
   const t = useHouseholdTexts();
@@ -232,6 +233,7 @@ export function HouseholdScreen({ account, me, household, onLeft, scanHint }: Ho
           </List>
         </section>
       )}
+      {isOwner && <TakeData account={account} partyId={id} />}
       <Button color="error" disabled={busy} onClick={() => setDialog({ kind: 'leave' })} sx={{ alignSelf: 'flex-start', ml: -1 }}>
         {t(isBusiness ? 'household.leave.business' : 'household.leave')}
       </Button>

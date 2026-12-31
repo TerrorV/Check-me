@@ -39,6 +39,24 @@ export const texts = {
   'household.invitation.uses': { one: 'For {count} more person', other: 'For {count} more people' },
   'household.withdraw': 'Withdraw',
   'household.withdraw.until': 'Withdraw: until {date}',
+  'household.tooManyOwned': 'This person already owns as many households and businesses as one person can.',
+
+  // The file with everything, for owners (PLAN.md D36).
+  'household.data': 'Take your data with you',
+  'household.data.text': 'Everything here in one ZIP file: lists, stores, pictures, stock, receipts and sales. A spreadsheet can open the tables in it. Only owners can get the file.',
+  'household.data.make': 'Make the file',
+  'household.data.again': 'Make a new file',
+  'household.data.measuring': 'Working out how large the file gets',
+  'household.data.size': 'The file gets about {size} large. Lists: {lists}, stores: {stores}, pictures: {pictures}.',
+  'household.data.later': 'It is made in the background, so you can leave this page. Once it is ready, you can download it here for 24 hours.',
+  'household.data.replaces': 'The file that is ready now is deleted.',
+  'household.data.careful': 'Whoever has the file can read everything in it.',
+  'household.data.notNow': 'How large the file gets cannot be worked out at the moment. Try again in a moment.',
+  'household.data.start': 'Start',
+  'household.data.running': 'The file is being made. That can take a while. You can leave this page and come back.',
+  'household.data.ready': 'The file is ready: {size}. You can download it until {date}.',
+  'household.data.download': 'Download',
+  'household.data.failed': 'The file could not be made. Try again later.',
 
   // In a business (PLAN.md D35).
   'household.opening.business': 'Opening the business',

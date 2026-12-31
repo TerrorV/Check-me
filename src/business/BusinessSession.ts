@@ -30,6 +30,7 @@ import {
   withParty,
   type AccountFailure,
   type AccountResult,
+  type ExportSize,
   type FetchImpl,
   type Household,
   type Invitation,
@@ -37,6 +38,7 @@ import {
   type Me,
   type NewInvitation,
   type Party,
+  type PartyExport,
   type PeopleApi,
   type Role,
 } from '../account/api';
@@ -292,6 +294,18 @@ export class BusinessSession implements PeopleSession, JoinSession {
 
   withdraw(id: string, invitationId: string): Promise<AccountResult<null>> {
     return this.ask(this.api.withdraw(id, invitationId));
+  }
+
+  exportSize(id: string): Promise<AccountResult<ExportSize>> {
+    return this.ask(this.api.exportSize(id));
+  }
+
+  startExport(id: string): Promise<AccountResult<PartyExport>> {
+    return this.ask(this.api.startExport(id));
+  }
+
+  findExport(id: string): Promise<AccountResult<PartyExport | null>> {
+    return this.ask(this.api.findExport(id));
   }
 
   dismissInvitation(): void {

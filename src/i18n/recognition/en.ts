@@ -284,6 +284,8 @@ export const texts = {
     other: '{count} of {photos} included photos are left this month.',
   },
   'recognition.included.usedUp': 'The included photos of this month are used up. There are new ones next month.',
+  'recognition.included.elsewhere': 'There are no free photos here. They belong to your first household or business.',
+  'recognition.included.elsewhere.member': 'There are no free photos here. They belong to the first household or business of its owner.',
   'recognition.included.paid': 'A paid plan has more photos.',
   'recognition.included.unavailable': 'Photo recognition cannot be used at the moment. Try again later.',
   'recognition.included.ownKey': 'With a key of your own you can go on right away.',

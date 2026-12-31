@@ -17,6 +17,7 @@ import {
   type AccountFailure,
   type AccountResult,
   type AccountsApi,
+  type ExportSize,
   type FetchImpl,
   type Household,
   type HouseholdDocument,
@@ -25,6 +26,7 @@ import {
   type Me,
   type NewInvitation,
   type Party,
+  type PartyExport,
   type Provider,
   type Role,
 } from './api';
@@ -375,6 +377,18 @@ export class AccountSession {
 
   withdraw(id: string, invitationId: string): Promise<AccountResult<null>> {
     return this.ask(this.options.api.withdraw(id, invitationId));
+  }
+
+  exportSize(id: string): Promise<AccountResult<ExportSize>> {
+    return this.ask(this.options.api.exportSize(id));
+  }
+
+  startExport(id: string): Promise<AccountResult<PartyExport>> {
+    return this.ask(this.options.api.startExport(id));
+  }
+
+  findExport(id: string): Promise<AccountResult<PartyExport | null>> {
+    return this.ask(this.options.api.findExport(id));
   }
 
   /** The lists and stores of a household, as the server has them now. */

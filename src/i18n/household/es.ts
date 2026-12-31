@@ -40,6 +40,24 @@ export const texts = {
   'household.invitation.uses': { one: 'Para {count} persona más', other: 'Para {count} personas más' },
   'household.withdraw': 'Retirar',
   'household.withdraw.until': 'Retirar: hasta el {date}',
+  'household.tooManyOwned': 'Esta persona ya es propietaria de tantos hogares y negocios como puede tener una persona.',
+
+  // The file with everything, for owners (PLAN.md D36).
+  'household.data': 'Llévate tus datos',
+  'household.data.text': 'Todo lo que hay aquí en un archivo ZIP: listas, tiendas, imágenes, existencias, tickets y ventas. Sus tablas se abren con una hoja de cálculo. Solo los propietarios pueden obtener el archivo.',
+  'household.data.make': 'Crear el archivo',
+  'household.data.again': 'Crear un archivo nuevo',
+  'household.data.measuring': 'Calculando cuánto ocupará el archivo',
+  'household.data.size': 'El archivo ocupará unos {size}. Listas: {lists}, tiendas: {stores}, imágenes: {pictures}.',
+  'household.data.later': 'Se crea en segundo plano, así que puedes salir de esta página. Cuando esté listo, podrás descargarlo aquí durante 24 horas.',
+  'household.data.replaces': 'El archivo que está listo ahora se eliminará.',
+  'household.data.careful': 'Quien tenga el archivo puede leer todo lo que contiene.',
+  'household.data.notNow': 'Ahora no se puede calcular cuánto ocupará el archivo. Inténtalo de nuevo en un momento.',
+  'household.data.start': 'Empezar',
+  'household.data.running': 'El archivo se está creando. Puede tardar un rato. Puedes salir de esta página y volver.',
+  'household.data.ready': 'El archivo está listo: {size}. Puedes descargarlo hasta el {date}.',
+  'household.data.download': 'Descargar',
+  'household.data.failed': 'No se ha podido crear el archivo. Inténtalo más tarde.',
 
   // In a business (PLAN.md D35).
   'household.opening.business': 'Abriendo el negocio',

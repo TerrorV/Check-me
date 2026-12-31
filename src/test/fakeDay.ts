@@ -67,7 +67,10 @@ export async function answerDay(api: FakeInventoryApi, request: Request, call: s
     case 'GET insights/spending':
       return send<SentSpending>(await api.getSpending(query.get('by') as 'week' | 'month', query.get('from') ?? ''));
     case 'GET capabilities':
-      return send(await api.getCapabilities(), ({ productLookup, recognition, modes, pictures }) => ({ productLookup, recognition, recognitionModes: modes, recognitionPictures: pictures }));
+      return send(await api.getCapabilities(), ({ productLookup, recognition, modes, pictures, allowance }) => ({
+        ...{ productLookup, recognition, recognitionModes: modes, recognitionPictures: pictures },
+        ...(allowance !== null && { recognitionAllowance: { plan: allowance.plan, unlimited: allowance.limit === null, ...allowance.limit } }),
+      }));
     case 'POST recognition': {
       const form = await request.formData();
       const candidates = form.getAll('candidates').map(String);

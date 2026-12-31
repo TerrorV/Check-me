@@ -1,5 +1,5 @@
 // What the parts that both apps show need of the session behind them: AccountSession here, BusinessSession in the portal.
-import type { AccountFailure, AccountResult, Invitation, InvitationPreview, Me, NewInvitation, Party, Provider, Role } from './api';
+import type { AccountFailure, AccountResult, ExportSize, Invitation, InvitationPreview, Me, NewInvitation, Party, PartyExport, Provider, Role } from './api';
 import type { Watched } from './useAccount';
 
 /** The ways to sign in; null until the server named them. */
@@ -23,6 +23,10 @@ export interface PeopleSession extends CountsUnsent {
   invite(id: string, role?: Role): Promise<AccountResult<NewInvitation>>;
   invitations(id: string): Promise<AccountResult<readonly Invitation[]>>;
   withdraw(id: string, invitationId: string): Promise<AccountResult<null>>;
+  /** The file with everything it has, for owners: about how large it would be, begin it, and how far it is. */
+  exportSize(id: string): Promise<AccountResult<ExportSize>>;
+  startExport(id: string): Promise<AccountResult<PartyExport>>;
+  findExport(id: string): Promise<AccountResult<PartyExport | null>>;
 }
 
 export interface JoinState {

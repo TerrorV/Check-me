@@ -9,11 +9,20 @@ export function describeLeft({ allowance }: Capabilities, { t }: Texts): string 
   return limit === null ? null : t('recognition.included.left', { count: limit.left, photos: limit.photos });
 }
 
+/** The household has no free photos: they are for a person, and its owner has them in another household (accounts-v1.md). */
+export const hasThemElsewhere = (allowance: RecognitionAllowance | null): boolean => allowance?.plan.toLowerCase() === 'none';
+
+export function describeElsewhere(isOwner: boolean, { t }: Texts): string {
+  return t(isOwner ? 'recognition.included.elsewhere' : 'recognition.included.elsewhere.member');
+}
+
 /** Why no included photo can be read now, and what helps. A photo that was refused knows better than an allowance read before. */
-export function describeNoneLeft({ plan, limit }: RecognitionAllowance, isOwner: boolean, { t }: Texts, isUsedUp = limit?.left === 0): string[] {
+export function describeNoneLeft(allowance: RecognitionAllowance, isOwner: boolean, texts: Texts, isUsedUp = allowance.limit?.left === 0): string[] {
+  const { t } = texts;
+  const isElsewhere = hasThemElsewhere(allowance);
   return [
-    t(isUsedUp ? 'recognition.included.usedUp' : 'recognition.included.unavailable'),
-    ...(isUsedUp && plan.toLowerCase() === 'free' ? [t('recognition.included.paid')] : []),
+    isElsewhere ? describeElsewhere(isOwner, texts) : t(isUsedUp ? 'recognition.included.usedUp' : 'recognition.included.unavailable'),
+    ...(isElsewhere || (isUsedUp && allowance.plan.toLowerCase() === 'free') ? [t('recognition.included.paid')] : []),
     t(isOwner ? 'recognition.included.ownKey' : 'recognition.included.askOwner'),
   ];
 }

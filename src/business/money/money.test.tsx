@@ -325,6 +325,19 @@ describe('Spending', () => {
     expect(await screen.findByText(what)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Take a photo' })).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['Ana', 'en', 'There are no free photos here. They belong to your first household or business.'],
+    ['Boris', 'en', 'There are no free photos here. They belong to the first household or business of its owner.'],
+    ['Ana', 'bg', 'Тук няма безплатни снимки. Те са в първото ти домакинство или първата ти фирма.'],
+    ['Ana', 'es', 'Aquí no hay fotos gratuitas. Están en tu primer hogar o negocio.'],
+  ] as const)('tells %s in %s that the free photos are elsewhere', async (as, language, text) => {
+    localStorage.setItem(languageKey, language);
+    api.capabilities = { ...api.capabilities, recognition: false, allowance: { plan: 'none', limit: { photos: 0, left: 0 } } };
+    await open(as, '#/money/spending');
+    await user.click(await button(/^(Scan a receipt|Сканирай касов бон|Escanear un ticket)$/));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
 });
 
 it.each([

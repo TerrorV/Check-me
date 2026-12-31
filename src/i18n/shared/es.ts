@@ -37,6 +37,13 @@ export const texts = {
   'account.problem.lastOwner': 'Un hogar necesita un propietario. Haz propietario a otro miembro primero.',
   'account.problem.ownerOnly': 'Solo un propietario puede hacer eso.',
   'account.problem.notStaff': 'El personal no puede hacer eso.',
+  'account.problem.tooManyTries': 'Demasiados intentos.',
+  'account.problem.tooManyParties': 'Ya eres propietario de tantos hogares y negocios como puede tener una persona. Para crear otro, primero haz propietario de uno de ellos a otra persona y sal de él.',
+  'account.problem.tooManyNew': 'En un día has creado tantos hogares y negocios como puede crear una persona.',
+  'account.problem.tooManyDocuments': 'No cabe otra lista ni otra tienda: ya hay tantas como puede haber. Las cerradas también cuentan. Usa una de las que tienes.',
+  'account.again.minutes': { one: 'Inténtalo de nuevo dentro de {count} minuto.', other: 'Inténtalo de nuevo dentro de {count} minutos.' },
+  'account.again.hours': { one: 'Inténtalo de nuevo dentro de {count} hora.', other: 'Inténtalo de nuevo dentro de {count} horas.' },
+  'account.again.tomorrow': 'Inténtalo de nuevo mañana.',
 
   'join.title': 'Invitación a un hogar',
   'join.checking': 'Comprobando la invitación…',

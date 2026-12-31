@@ -21,7 +21,13 @@ export function useDescribeFailure(isBusiness: boolean): (failure: AccountFailur
   const texts = useSharedTexts();
   const t = useHouseholdTexts();
   return useCallback(
-    (failure) => (failure.code === 'last_owner' && isBusiness ? t('household.lastOwner.business') : describePartyFailure(failure, texts)),
+    (failure) => {
+      if (failure.code === 'last_owner' && isBusiness) {
+        return t('household.lastOwner.business');
+      }
+      // Here it is about someone who was to become an owner, not about whoever is signed in.
+      return failure.code === 'too_many_parties' ? t('household.tooManyOwned') : describePartyFailure(failure, texts);
+    },
     [isBusiness, t, texts],
   );
 }

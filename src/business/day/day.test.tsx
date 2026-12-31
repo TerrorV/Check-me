@@ -133,6 +133,18 @@ describe('Today, for an owner', () => {
     expect(onList(lists[0].id)).toEqual([['Yeast', 'outstanding'], ['Flour', 'outstanding']]);
   });
 
+  it.each([
+    ['en', /^Put all/, 'There is no room for another list or store: there are as many as there can be. Those that have ended count too. Use one of those you have.'],
+    ['bg', /^Добави всичките/, 'Няма място за още един списък или магазин: вече са толкова, колкото може да има. Броят се и закритите. Използвай някой от тези, които имаш.'],
+    ['es', /^Poner los/, 'No cabe otra lista ni otra tienda: ya hay tantas como puede haber. Las cerradas también cuentan. Usa una de las que tienes.'],
+  ] as const)('says in %s that there is no room for a first list', async (language, put, text) => {
+    localStorage.setItem(languageKey, language);
+    await open('Ana');
+    gateway.refusing = { call: /^PUT .+\/documents\//, status: 409, code: 'too_many_documents' };
+    await user.click(await button(put));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it('does not lead to the list before everything is on it: leaving the page would end that call', async () => {
     const answer = gateway.fetch;
     let go = (): void => undefined;

@@ -40,6 +40,24 @@ export const texts = {
   'household.invitation.uses': { one: 'За още {count} човек', other: 'За още {count} души' },
   'household.withdraw': 'Оттегли',
   'household.withdraw.until': 'Оттегли: до {date}',
+  'household.tooManyOwned': 'Този човек вече притежава толкова домакинства и фирми, колкото може един човек.',
+
+  // The file with everything, for owners (PLAN.md D36).
+  'household.data': 'Вземи данните си',
+  'household.data.text': 'Всичко оттук в един ZIP файл: списъци, магазини, снимки, наличности, касови бонове и продажби. Таблиците в него се отварят с Excel и подобни програми. Само собствениците могат да вземат файла.',
+  'household.data.make': 'Създай файла',
+  'household.data.again': 'Създай нов файл',
+  'household.data.measuring': 'Изчислява се колко голям ще е файлът',
+  'household.data.size': 'Файлът ще е около {size}. Списъци: {lists}, магазини: {stores}, снимки: {pictures}.',
+  'household.data.later': 'Създава се във фонов режим, така че можеш да напуснеш страницата. Щом е готов, можеш да го изтеглиш оттук в рамките на 24 часа.',
+  'household.data.replaces': 'Готовият сега файл ще се изтрие.',
+  'household.data.careful': 'Който има файла, може да прочете всичко в него.',
+  'household.data.notNow': 'В момента не може да се изчисли колко голям ще е файлът. Опитай пак след малко.',
+  'household.data.start': 'Започни',
+  'household.data.running': 'Файлът се създава. Това може да отнеме време. Можеш да напуснеш страницата и да се върнеш.',
+  'household.data.ready': 'Файлът е готов: {size}. Можеш да го изтеглиш до {date}.',
+  'household.data.download': 'Изтегли',
+  'household.data.failed': 'Файлът не можа да се създаде. Опитай пак по-късно.',
 
   // In a business (PLAN.md D35).
   'household.opening.business': 'Фирмата се отваря',

@@ -1,6 +1,6 @@
 // In-memory gateway with accounts (docs/accounts-v1.md in Checkme.API) in front of FakeCheckmeServer: test sign-in,
 // sessions, households with their lists, stores and stock, and who may open those.
-import type { Household, HouseholdDocument, Me, Party, PartyKind, Role } from '../account/api';
+import type { ExportSize, Household, HouseholdDocument, Me, Party, PartyExport, PartyKind, Role } from '../account/api';
 import type { Batch, BatchRequest, DiscardRequest, FoodGroup, InventoryResult, MovementRequest, ReceiptRequest, RecognitionChoices, Sale, SaleRequest, StockAnswer, StockItem, StockMovement } from '../inventory/client';
 import type { FakeBasket } from './fakeBasket';
 import type { FakeInventoryApi } from './fakeInventory';
@@ -42,6 +42,13 @@ interface FakeSale {
   undoneByMemberId: string | null;
 }
 
+interface Refusal {
+  readonly status: number;
+  readonly code: string;
+  /** In seconds. */
+  readonly retryAfter?: number;
+}
+
 interface FakeStock {
   readonly item: { readonly id: number; readonly name: string; amount: number };
   readonly movements: StockMovement[];
@@ -51,8 +58,9 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-function problem(status: number, code: string): Response {
-  return new Response(JSON.stringify({ status, code }), { status, headers: { 'Content-Type': 'application/problem+json' } });
+function problem(status: number, code: string, retryAfter?: number): Response {
+  const headers = { 'Content-Type': 'application/problem+json', ...(retryAfter !== undefined && { 'Retry-After': String(retryAfter) }) };
+  return new Response(JSON.stringify({ status, code }), { status, headers });
 }
 
 let ids = 0;
@@ -69,7 +77,7 @@ export class FakeGateway {
   cookie: string | null = null;
   readonly calls: { readonly method: string; readonly path: string; readonly by: string | null }[] = [];
   /** Refusals for the next calls, such as `{ 'DELETE /me': 409 }` with a code. */
-  readonly refusals = new Map<string, { readonly status: number; readonly code: string }>();
+  readonly refusals = new Map<string, Refusal>();
   /** No call about accounts gets an answer. */
   silent = false;
   /** Answers to `GET /me` wait for this on their way. */
@@ -77,7 +85,7 @@ export class FakeGateway {
   /** This call is carried out once more, but its answer gets lost. */
   loseAnswerTo: string | RegExp | null = null;
   /** Refuses every call like this, where the path has an ID the test does not know yet. */
-  refusing: { readonly call: RegExp; readonly status: number; readonly code: string } | null = null;
+  refusing: (Refusal & { readonly call: RegExp }) | null = null;
   private readonly people = new Map<string, Account>();
   private readonly parties = new Map<string, FakeParty>();
   private readonly documents = new Map<string, FakeDocument>();
@@ -105,6 +113,9 @@ export class FakeGateway {
   readonly counters = new Map<string, FakeInventoryApi>();
   /** API keys and admin keys that came from the browser; there must be none. */
   readonly keysSent: string[] = [];
+  /** The file with everything a household has, by household; `finishExport` ends the making of one. */
+  readonly exports = new Map<string, PartyExport>();
+  exportSize: ExportSize = { lists: 3, stores: 2, pictures: 40, bytes: 12_400_000 };
   /** Open invitations by token. */
   private readonly invitations = new Map<string, FakeInvitation>();
 
@@ -154,6 +165,11 @@ export class FakeGateway {
     } else {
       members.set(id, role);
     }
+  }
+
+  /** The file is ready, or could not be made for null. */
+  finishExport(partyId: string, bytes: number | null, expiresAt = new Date(Date.now() + 86_400_000).toISOString()): void {
+    this.exports.set(partyId, bytes === null ? { status: 'failed' } : { status: 'ready', bytes, expiresAt });
   }
 
   openInvitations(): readonly string[] {
@@ -483,7 +499,7 @@ export class FakeGateway {
     const call = `${method} ${path}`;
     const refusal = this.refusing?.call.test(call) ? this.refusing : this.refusals.get(call);
     if (refusal !== undefined) {
-      return problem(refusal.status, refusal.code);
+      return problem(refusal.status, refusal.code, refusal.retryAfter);
     }
     if (call === 'GET /providers') {
       return json(200, [{ name: 'test', displayName: 'Test sign-in' }]);
@@ -513,13 +529,16 @@ export class FakeGateway {
     if (method === 'POST' && path.startsWith('/invitations/')) {
       return this.answerInvitation(path, account.id, body.token);
     }
-    const [, id, part, target] = /^\/parties\/([^/]+)(?:\/(members|invitations|documents)(?:\/([^/]+))?)?$/.exec(path) ?? [];
+    const [, id, part, target] = /^\/parties\/([^/]+)(?:\/(members|invitations|documents|export)(?:\/([^/]+))?)?$/.exec(path) ?? [];
     const role = this.parties.get(id ?? '')?.members.get(account.id);
     if (id === undefined || role === undefined) {
       return problem(404, 'not_found');
     }
     if (part === undefined) {
       return method === 'GET' ? json(200, this.party(id)) : problem(404, 'not_found');
+    }
+    if (part === 'export') {
+      return role === 'owner' ? this.answerExport(method, id, target) : problem(403, 'owner_only');
     }
     if (role === 'staff' && part !== 'members') {
       return problem(403, 'owner_or_member_only');
@@ -531,6 +550,17 @@ export class FakeGateway {
       return problem(403, 'owner_only');
     }
     return part === 'members' ? this.changeMember(method, id, target, account.id, body.role as Role) : this.ownInvitations(method, id, target, account.id, body.role as Role | undefined);
+  }
+
+  private answerExport(method: string, partyId: string, target: string | undefined): Response {
+    if (target === 'size') {
+      return json(200, this.exportSize);
+    }
+    if (method === 'POST' && this.exports.get(partyId)?.status !== 'running') {
+      this.exports.set(partyId, { status: 'running' });
+    }
+    const found = this.exports.get(partyId);
+    return found === undefined ? problem(404, 'not_found') : json(method === 'POST' ? 202 : 200, found);
   }
 
   private answerDocument(method: string, partyId: string, id: string | undefined, body: Omit<HouseholdDocument, 'id' | 'ended'>): Response {

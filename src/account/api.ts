@@ -74,6 +74,22 @@ export interface HouseholdDocument {
   readonly ended: boolean;
 }
 
+/** Everything a household or a business has, as a file to take away: the server makes one at a time and keeps it for a day. */
+export interface PartyExport {
+  readonly status: 'running' | 'ready' | 'failed';
+  /** Once it is ready. */
+  readonly bytes?: number;
+  readonly expiresAt?: string;
+}
+
+/** About how large that file would be. */
+export interface ExportSize {
+  readonly lists: number;
+  readonly stores: number;
+  readonly pictures: number;
+  readonly bytes: number;
+}
+
 export interface AccountFailure {
   readonly ok: false;
   /** 0: no answer, or one that is not from the gateway. */
@@ -105,6 +121,11 @@ export interface PeopleApi {
   invite(partyId: string, role?: Role): Promise<AccountResult<NewInvitation>>;
   invitations(partyId: string): Promise<AccountResult<readonly Invitation[]>>;
   withdraw(partyId: string, invitationId: string): Promise<AccountResult<null>>;
+  exportSize(partyId: string): Promise<AccountResult<ExportSize>>;
+  /** Begins a new one, in place of one that is finished. While one is being made it goes on. */
+  startExport(partyId: string): Promise<AccountResult<PartyExport>>;
+  /** Null when there is none, or none any more. */
+  findExport(partyId: string): Promise<AccountResult<PartyExport | null>>;
   /** What an invitation is for. */
   look(token: string): Promise<AccountResult<InvitationPreview>>;
   accept(token: string): Promise<AccountResult<Party>>;
@@ -123,6 +144,11 @@ export interface AccountsApi extends PeopleApi {
 /** Where the browser goes to sign in; it comes back to `returnUrl`. That ends up in logs: no IDs in it. */
 export function signInUrl(provider: string, returnUrl: string): string {
   return `${base}/signin/${encodeURIComponent(provider)}?returnUrl=${encodeURIComponent(returnUrl)}`;
+}
+
+/** Where the browser gets the file that is ready; it names it by itself. */
+export function exportFileUrl(partyId: string): string {
+  return `${base}${partyPath(partyId, '/export/file')}`;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -196,6 +222,18 @@ function isNewInvitation(value: unknown): value is NewInvitation {
 
 function isPreview(value: unknown): value is InvitationPreview {
   return isRecord(value) && typeof value.partyName === 'string' && typeof value.invitedBy === 'string';
+}
+
+function isExportSize(value: unknown): value is ExportSize {
+  return isRecord(value) && [value.lists, value.stores, value.pictures, value.bytes].every((x) => typeof x === 'number');
+}
+
+function isExport(value: unknown): value is PartyExport {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { status, bytes, expiresAt } = value;
+  return status === 'running' || status === 'failed' || (status === 'ready' && typeof bytes === 'number' && typeof expiresAt === 'string' && !Number.isNaN(Date.parse(expiresAt)));
 }
 
 function isDocument(value: unknown): value is HouseholdDocument {
@@ -323,6 +361,12 @@ export function createPeopleApi(origin: string = window.location.origin, fetchIm
     invite: (id, role) => call('POST', partyPath(id, '/invitations'), isNewInvitation, role === undefined ? undefined : { role }),
     invitations: (id) => call('GET', partyPath(id, '/invitations'), isInvitations),
     withdraw: (id, invitationId) => run('DELETE', partyPath(id, `/invitations/${encodeURIComponent(invitationId)}`)),
+    exportSize: (id) => call('GET', partyPath(id, '/export/size'), isExportSize),
+    startExport: (id) => call('POST', partyPath(id, '/export'), isExport),
+    findExport: async (id) => {
+      const result = await call('GET', partyPath(id, '/export'), isExport);
+      return !result.ok && result.status === 404 ? { ok: true, value: null } : result;
+    },
     look: (token) => call('POST', '/invitations/look', isPreview, { token }),
     accept: (token) => call('POST', '/invitations/accept', isParty, { token }),
     signOut: () => run('POST', '/signout', {}),

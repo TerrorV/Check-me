@@ -35,6 +35,13 @@ export const texts = {
   'account.problem.lastOwner': 'A household needs an owner. Make another member an owner first.',
   'account.problem.ownerOnly': 'Only an owner can do that.',
   'account.problem.notStaff': 'Staff cannot do that.',
+  'account.problem.tooManyTries': 'Too many tries.',
+  'account.problem.tooManyParties': 'You own as many households and businesses as one person can. To make another one, first give one of them another owner and leave it.',
+  'account.problem.tooManyNew': 'You have made as many households and businesses in one day as one person can.',
+  'account.problem.tooManyDocuments': 'There is no room for another list or store: there are as many as there can be. Those that have ended count too. Use one of those you have.',
+  'account.again.minutes': { one: 'Try again in {count} minute.', other: 'Try again in {count} minutes.' },
+  'account.again.hours': { one: 'Try again in {count} hour.', other: 'Try again in {count} hours.' },
+  'account.again.tomorrow': 'Try again tomorrow.',
 
   'join.title': 'Invitation to a household',
   'join.checking': 'Checking the invitation…',

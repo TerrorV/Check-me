@@ -42,9 +42,13 @@ function including(allowance: Partial<RecognitionAllowance> = {}, settings: Part
   return service;
 }
 const usedUp = { limit: { photos: 10, left: 0 } };
+/** A further free household of the same owner. */
+const none = { plan: 'none', limit: { photos: 0, left: 0 } };
 const words = {
   usedUp: 'The included photos of this month are used up. There are new ones next month.',
   paid: 'A paid plan has more photos.',
+  yoursElsewhere: 'There are no free photos here. They belong to your first household or business.',
+  elsewhere: 'There are no free photos here. They belong to the first household or business of its owner.',
   ownKey: 'With a key of your own you can go on right away.',
   askOwner: 'An owner of the household can enter a key of their own, and it goes on right away.',
   unavailable: 'Photo recognition cannot be used at the moment. Try again later.',
@@ -216,6 +220,12 @@ describe('an owner, where the installation includes photos', () => {
     expect(screen.queryByRole('button', { name: /buy|upgrade/i })).not.toBeInTheDocument();
   });
 
+  it('is told that the free photos are in their first household, not that there are new ones next month', async () => {
+    await open('Ana', including(none));
+    expect((await screen.findAllByRole('alert'))[0].textContent).toBe([words.yoursElsewhere, words.paid, words.ownKey].join(''));
+    expect(document.body).not.toHaveTextContent(/next month|used up/);
+  });
+
   it('is not told that photos are used up when the installation has reached its total', async () => {
     const service = including();
     service.isTotalReached = true;
@@ -339,6 +349,7 @@ describe('a member', () => {
     ['no count on a plan without a limit', { plan: 'unlimited', limit: null }, [works]],
     ['that the free ones are used up, and what helps', usedUp, [words.usedUp, words.paid, words.askOwner]],
     ['that the paid ones are used up, and what helps', { ...usedUp, plan: 'paid' }, [words.usedUp, words.askOwner]],
+    ['that the free ones are in another household', none, [words.elsewhere, words.paid, words.askOwner]],
   ])('sees %s', async (_, allowance, lines) => {
     const { home } = await open('Boris', including(allowance));
     expect((await screen.findByRole('alert')).textContent).toBe(lines.join(''));
@@ -416,7 +427,7 @@ it('still asks for the admin key where the server has no accounts', async () => 
   expect(sent).not.toHaveBeenCalled();
 });
 
-describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | 'off' | 'owners' | 'none' | 'left' | 'usedUp' | 'paid' | 'own' | 'notYet' | 'from' | 'more', string>>]>([
+describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | 'off' | 'owners' | 'none' | 'left' | 'usedUp' | 'paid' | 'yoursElsewhere' | 'elsewhere' | 'own' | 'notYet' | 'from' | 'more', string>>]>([
   [
     'bg',
     {
@@ -430,6 +441,8 @@ describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | '
       left: 'Остават 7 от 10 снимки, включени в плана за този месец.',
       usedUp: 'Снимките, включени в плана за този месец, свършиха. От следващия месец ще има нови.',
       paid: 'В платения план има повече снимки.',
+      yoursElsewhere: 'Тук няма безплатни снимки. Те са в първото ти домакинство или първата ти фирма.',
+      elsewhere: 'Тук няма безплатни снимки. Те са в първото домакинство или първата фирма на собственика.',
       own: 'Мой ключ',
       notYet: 'Засега снимките се разпознават с включеното в плана.',
       from: 'Откъде се взима ключ?',
@@ -449,6 +462,8 @@ describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | '
       left: 'Quedan 7 de las 10 fotos incluidas este mes.',
       usedUp: 'Se han agotado las fotos incluidas de este mes. El mes que viene habrá nuevas.',
       paid: 'Un plan de pago tiene más fotos.',
+      yoursElsewhere: 'Aquí no hay fotos gratuitas. Están en tu primer hogar o negocio.',
+      elsewhere: 'Aquí no hay fotos gratuitas. Están en el primer hogar o negocio del propietario.',
       own: 'Mi propia clave',
       notYet: 'Por ahora las fotos se reconocen con lo incluido.',
       from: '¿De dónde sale una clave?',
@@ -469,6 +484,16 @@ describe.each<[Language, Readonly<Record<'open' | 'look' | 'about' | 'works' | '
     await user.click(await link(words.open));
     expect(await screen.findByText(words.usedUp)).toBeInTheDocument();
     expect(screen.getByText(words.paid)).toBeInTheDocument();
+  });
+
+  it('words where the free photos are', async () => {
+    localStorage.setItem(languageKey, language);
+    const { app } = await open('Ana', including(none));
+    expect(await screen.findByText(words.yoursElsewhere)).toBeInTheDocument();
+    app.close();
+    await signInAs('Boris');
+    go(page);
+    expect(await screen.findByText(words.elsewhere)).toBeInTheDocument();
   });
 
   it('words what an owner and what a member sees', async () => {

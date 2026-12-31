@@ -7,7 +7,7 @@
 # fake engine: that looks at no photo and calls nobody (CM-111). A second engine of it asks e2e/fakeProvider.ts, which says
 # what the first cannot: that a product is an item of the list with another name (CM-110), and what a receipt cost (CM-128).
 # The first engine has a key of the installation, which it includes for households: two photos a month on the plan `free`,
-# which every household here has (CM-113).
+# which every household here has (CM-113), and none in a further household of the same owner (`none`, CM-142).
 # forecast.e2e.ts puts weeks of use and purchases into the database of its household, in CHECKME_E2E_PARTIES (CM-132).
 # Everything runs on 127.0.0.1 and in a temporary directory; nothing talks to production.
 #
@@ -179,7 +179,7 @@ if [[ -n "$recognition_dir" ]]; then
     Recognition__Included__Modes__Receipt__Engine=fake Recognition__Included__Modes__Receipt__Model=fake \
     Recognition__Included__Modes__Cart__Engine=fake Recognition__Included__Modes__Cart__Model=fake \
     Recognition__Included__Modes__Shelf__Engine=fake Recognition__Included__Modes__Shelf__Model=fake \
-    Recognition__Included__Plans__free=2 Recognition__Included__Plans__unlimited=unlimited \
+    Recognition__Included__Plans__none=0 Recognition__Included__Plans__free=2 Recognition__Included__Plans__unlimited=unlimited \
     Recognition__Included__DefaultPlan=free \
     Recognition__Included__Total__Photos=unlimited Recognition__Included__Total__Cost=unlimited \
     Recognition__Engines__provider__Kind=openai-compatible \

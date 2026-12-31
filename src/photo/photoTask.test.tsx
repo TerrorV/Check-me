@@ -364,6 +364,17 @@ describe('a photo that is refused', () => {
     expect(await screen.findByText(/^No products were found in this photo\./)).toBeInTheDocument();
   });
 
+  it('says that the free ones are in another household', async () => {
+    const service = including(1);
+    await openList('Ana', service);
+    await tapPhoto();
+    await photoDialog();
+    service.allowance = { plan: 'none', limit: { photos: 0, left: 0 } };
+    await takePhoto();
+    expect(await screen.findByRole('alert')).toHaveTextContent(`There are no free photos here. They belong to your first household or business. ${paid} With a key of your own you can go on right away.`);
+    expect(await button('Use my own key')).toBeInTheDocument();
+  });
+
   it('tells a member who can help when it was used up meanwhile', async () => {
     const service = including(1);
     await openList('Boris', service);

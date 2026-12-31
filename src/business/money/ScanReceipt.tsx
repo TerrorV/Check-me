@@ -21,6 +21,7 @@ import { inventoryHash } from '../../inventory/route';
 import { useTexts } from '../../i18n/context';
 import { describePhotoFailure } from '../../photo/failures';
 import { preparePhoto } from '../../photo/preparePhoto';
+import { describeElsewhere, hasThemElsewhere } from '../../photo/status';
 import { FileInput } from '../../pictures/FileInput';
 import { findFiscalCode } from '../../receipts/fiscalCode';
 import { readQrCodes } from '../../scan/readQrCodes';
@@ -40,8 +41,8 @@ interface Ready {
 type Step =
   | { readonly kind: 'opening' }
   | { readonly kind: 'notOpened'; readonly problem: Problem }
-  /** Nobody has set up what reads the photos. */
-  | { readonly kind: 'off' }
+  /** Nobody has set up what reads the photos, or its owner has the free ones elsewhere. */
+  | { readonly kind: 'off'; readonly isElsewhere: boolean }
   | { readonly kind: 'choose' }
   | { readonly kind: 'reading'; readonly doing: 'shrinking' | 'looking' }
   /** `again`: the same photo can be sent once more. */
@@ -103,9 +104,9 @@ export function ScanReceipt({ session, business, api, onSaved, onClose }: ScanRe
         setStep({ kind: 'notOpened', problem: describeFailure((capabilities.ok ? items : capabilities) as InventoryFailure, latestTexts.current) });
         return;
       }
-      const { recognition, modes } = capabilities.value;
+      const { recognition, modes, allowance } = capabilities.value;
       setReady({ mode: modes.length === 0 || modes.includes('receipt') ? 'receipt' : 'auto', items: items.value });
-      setStep({ kind: recognition ? 'choose' : 'off' });
+      setStep(recognition ? { kind: 'choose' } : { kind: 'off', isElsewhere: hasThemElsewhere(allowance) });
     });
     return () => {
       live = false;
@@ -267,7 +268,7 @@ export function ScanReceipt({ session, business, api, onSaved, onClose }: ScanRe
         )}
         {step.kind === 'off' && (
           <>
-            <Alert severity="info">{t('money.scan.off')}</Alert>
+            <Alert severity="info">{step.isElsewhere ? describeElsewhere(business.role === 'owner', texts) : t('money.scan.off')}</Alert>
             <Box>{settings}</Box>
           </>
         )}
