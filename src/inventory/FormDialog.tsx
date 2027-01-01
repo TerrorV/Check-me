@@ -23,6 +23,8 @@ interface FormDialogProps {
   readonly refusals: number;
   /** Null while there is nothing to save. The dialog calls `close` of `saved` when it is out of the browser's history. */
   readonly onSave: ((close: (saved: () => void) => void) => void) | null;
+  /** What the button that saves says; "Save" when left out. */
+  readonly saveLabel?: string;
   /** Another button, at the start of the row. */
   readonly action?: (close: (closed: () => void) => void) => ReactNode;
   /** Without saving. */
@@ -31,7 +33,7 @@ interface FormDialogProps {
 }
 
 /** A form over the page, all of the screen on a phone. Closing it with something typed asks first. */
-export function FormDialog({ title, unsaved, busy, failure, refusals, onSave, action, onClose, children }: FormDialogProps) {
+export function FormDialog({ title, unsaved, busy, failure, refusals, onSave, saveLabel, action, onClose, children }: FormDialogProps) {
   const { t } = useTexts();
   const id = useId();
   const isPhone = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -88,7 +90,7 @@ export function FormDialog({ title, unsaved, busy, failure, refusals, onSave, ac
             </Button>
             {onSave !== null && (
               <Button type="submit" variant="contained" disabled={busy}>
-                {t('edit.save')}
+                {saveLabel ?? t('edit.save')}
               </Button>
             )}
           </DialogActions>

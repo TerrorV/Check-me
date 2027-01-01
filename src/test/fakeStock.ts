@@ -122,16 +122,35 @@ export async function answerStock(api: FakeInventoryApi, request: Request, call:
   const [, of, number, rest = ''] = /^(Items|recipes)\/(\d+)(?:\/(.+))?$/.exec(call) ?? [];
   const id = Number(number);
   const body = async <T>(): Promise<T> => (await request.json()) as T;
+  const [, barcode] = /^barcodes\/(\d+)$/.exec(rest) ?? [];
+  if (request.method === 'PUT' && barcode !== undefined) {
+    return send(await api.linkBarcode(id, barcode), toItem);
+  }
+  const [, entryId = '', doing] = /^intake\/(\d+)\/(assign|dismiss)$/.exec(call) ?? [];
+  if (doing !== undefined) {
+    const done = doing === 'assign' ? await api.assignIntake(Number(entryId), await body()) : await api.dismissIntake(Number(entryId));
+    return send<unknown>(done);
+  }
+  const [, product] = /^products\/(\d+)$/.exec(call) ?? [];
+  if (product !== undefined) {
+    return send(await api.getProduct(product));
+  }
   switch (`${request.method} ${of === undefined ? call : `${of}/# ${rest}`.trim()}`) {
     case 'GET business/files/stock': {
       const known = await api.getPrices(api.items[0]?.id ?? 0); // refuses what the test wants refused
       return known.ok || known.status === 404 ? new Response(fileOf(api), { headers: { 'Content-Type': 'text/csv' } }) : send(known);
     }
+    case 'GET intake':
+      return send(await api.getPendingIntake());
+    case 'GET expiring':
+      return send(await api.getExpiring());
+    case 'GET capabilities':
+      return send(await api.getCapabilities(), ({ modes, ...capabilities }) => ({ ...capabilities, recognitionModes: modes, recognitionPictures: false, allowance: undefined }));
     case 'POST Items/import':
       return importItems(api, await body());
     case 'POST Items': {
-      const { name, baseUnit } = await body<{ name: string; baseUnit: Unit }>();
-      return send(await api.createItem(name, baseUnit), toItem);
+      const { name, baseUnit, ...stock } = await body<{ name: string; baseUnit: Unit; amount: number; expiresAt?: string }>();
+      return send(await api.createItem(name, baseUnit, stock), toItem);
     }
     case 'GET Items/#': {
       const item = (await api.getItems()) as InventoryResult<StockItem[]>;
@@ -143,16 +162,8 @@ export async function answerStock(api: FakeInventoryApi, request: Request, call:
       const saved = await api.updateReorderSettings(id, { threshold: reorderThreshold, mode: reorderMode });
       return saved.ok ? send(await api.setSellingPrice(id, sellingPrice ?? null), toItem) : send(saved);
     }
-    case 'PUT Items/# locations': {
-      const ids = await body<readonly number[]>();
-      const item = api.items.find((x) => x.id === id);
-      if (item === undefined) {
-        return json(404, { title: 'Not Found' });
-      }
-      const next = { ...item, locations: api.locations.filter((x) => ids.includes(x.id)) };
-      api.items = api.items.map((x) => (x === item ? next : x));
-      return json(200, toItem(next));
-    }
+    case 'PUT Items/# locations':
+      return send(await api.setPlaces(id, await body<readonly number[]>()), toItem);
     case 'GET Items/# prices':
       return send(await api.getPrices(id), (prices) => ({ prices: prices.map(toPrice) }));
     case 'PUT Items/# price': {
@@ -161,11 +172,8 @@ export async function answerStock(api: FakeInventoryApi, request: Request, call:
     }
     case 'GET Locations':
       return send(await api.getLocations());
-    case 'POST Locations': {
-      const made = { id: Math.max(0, ...api.locations.map((x) => x.id)) + 1, name: (await body<{ name: string }>()).name };
-      api.locations = [...api.locations, made];
-      return json(201, made);
-    }
+    case 'POST Locations':
+      return send(await api.createPlace((await body<{ name: string }>()).name));
     case 'POST recipes':
       return send(await api.createRecipe(toRequest(await body())));
     case 'GET recipes/#':

@@ -18,10 +18,12 @@ import ShoppingBasketRounded from '@mui/icons-material/ShoppingBasketRounded';
 import { useTexts } from '../i18n/context';
 import type { AccountSession } from '../account/AccountSession';
 import type { Role } from '../account/api';
-import { documentsHash, householdHash } from '../account/route';
+import { describeAccountFailure } from '../account/failures';
+import { householdHash } from '../account/route';
 import { BarButton } from '../navigation/BarButton';
 import { BasketScreen } from './BasketScreen';
 import type { InventoryApi } from './client';
+import type { ListConnection } from './ConnectLists';
 import { DeductionsScreen } from './DeductionsScreen';
 import { NoInventory } from './NoInventory';
 import { PutAwayScreen } from './PutAwayScreen';
@@ -68,6 +70,8 @@ export interface InventoryHousehold {
 interface InventorySectionProps {
   readonly page: InventoryPage;
   readonly apiFor: (settings: InventorySettings) => InventoryApi;
+  /** Opens a list with the camera for what was bought; undefined without photo recognition. */
+  readonly onPhoto?: (listId: string) => void;
   /** With accounts: then there is no address and no key to set. */
   readonly accounts?: { readonly account: AccountSession; readonly household: InventoryHousehold | null };
 }
@@ -76,9 +80,10 @@ interface InventorySectionProps {
  * Inventory screens (PLAN.md D11): "Put away", stock, deductions, reorder, recipes, sales, "Our basket", "Insights", what is running out and photo recognition. Without accounts also the
  * settings; with accounts (D21) it is the household's inventory.
  */
-export function InventorySection({ page: asked, apiFor, accounts }: InventorySectionProps) {
+export function InventorySection({ page: asked, apiFor, onPhoto, accounts }: InventorySectionProps) {
   const household = accounts?.household ?? null;
-  const { t } = useTexts();
+  const texts = useTexts();
+  const { t } = texts;
   const [settings, setSettings] = useState<InventorySettings | null>(readInventorySettings);
   const ownApi = useMemo(() => (accounts !== undefined || settings === null ? null : apiFor(settings)), [accounts, settings, apiFor]);
   const api = accounts === undefined ? ownApi : (household?.api ?? null);
@@ -104,8 +109,23 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
     setSettings(null);
   };
 
+  const feeding = household?.lists?.find((list) => list.feedsInventory);
   /** Nothing that is ticked off comes here. */
-  const hasNoList = household !== null && household.lists !== null && !household.lists.some((list) => list.feedsInventory);
+  const hasNoList = household !== null && household.lists !== null && feeding === undefined;
+  const connection: ListConnection | undefined =
+    accounts === undefined || household === null
+      ? undefined
+      : {
+          lists: household.lists,
+          connect: async ({ id }) => {
+            const failure = await accounts.account.changeDocument(household.id, id, { feedsInventory: true });
+            return failure === null ? null : describeAccountFailure(failure, texts);
+          },
+          make: async (id, name) => {
+            const failure = await accounts.account.createDocument(household.id, { id, kind: 'list', name, access: 'members', feedsInventory: true });
+            return failure === null ? null : describeAccountFailure(failure, texts);
+          },
+        };
   const showSettings = page === 'settings' || api === null;
   /** The pages above the tabs: their title, and where the arrow goes. */
   const above =
@@ -180,17 +200,17 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
         )}
       </AppBar>
       <Container maxWidth="sm" disableGutters component="main">
-        {hasNoList && (page === 'putAway' || page === 'reorder' || page === 'basket' || page === 'insights') && (
+        {hasNoList && (page === 'reorder' || page === 'basket' || page === 'insights') && (
           <Alert
             severity="info"
             sx={{ m: 2, mb: 0, flexWrap: 'wrap' }}
             action={
-              <Button color="inherit" size="small" component="a" href={documentsHash}>
-                {t('account.documents')}
+              <Button color="inherit" size="small" component="a" href={inventoryHash('putAway')}>
+                {t('inventory.tab.putAway')}
               </Button>
             }
           >
-            {t('inventory.noLists')}
+            {t('inventory.noLists', { putAway: t('inventory.tab.putAway') })}
           </Alert>
         )}
         {accounts === undefined && page !== 'settings' && api === null && (
@@ -229,7 +249,11 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
             </Suspense>
           )
         ) : page === 'stock' ? (
-          <StockScreen api={api} loadPeople={household?.loadPeople} />
+          <StockScreen
+            api={api}
+            loadPeople={household?.loadPeople}
+            photo={feeding === undefined || onPhoto === undefined ? null : { list: feeding.name, onOpen: () => onPhoto(feeding.id) }}
+          />
         ) : page === 'deductions' ? (
           <DeductionsScreen api={api} />
         ) : page === 'recipes' ? (
@@ -255,7 +279,7 @@ export function InventorySection({ page: asked, apiFor, accounts }: InventorySec
         ) : page === 'reorder' ? (
           <ReorderScreen api={api} />
         ) : (
-          <PutAwayScreen api={api} />
+          <PutAwayScreen api={api} stockPage={t('inventory.tab.stock')} connection={connection} />
         )}
       </Container>
     </>

@@ -29,6 +29,7 @@ import type {
   ItemForecast,
   MatchAnswer,
   MovementRequest,
+  OpeningStock,
   PeriodLength,
   Product,
   ProposalLine,
@@ -66,6 +67,7 @@ import {
   type SentSpending,
   type SentTrends,
 } from '../inventory/insightsClient';
+import type { PlacesApi } from '../inventory/placesClient';
 import { daysSince } from '../receipts/day';
 import type { Unit } from '../store/types';
 import type { FakeBasket } from './fakeBasket';
@@ -190,9 +192,9 @@ function moved(item: StockItem, delta: number, expiresAt: string | null = null, 
 const recipeNotFound: InventoryFailure = { ok: false, status: 404, title: 'Recipe not found.' };
 
 /** `getToday` and `getFile`: the calls of the pages Today and Money of the portal, which fakeDay.ts answers. */
-type Method = keyof InventoryApi | keyof InsightsApi | 'getToday' | 'getFile';
+type Method = keyof InventoryApi | keyof InsightsApi | keyof PlacesApi | 'getToday' | 'getFile';
 
-export class FakeInventoryApi implements InventoryApi, InsightsApi {
+export class FakeInventoryApi implements InventoryApi, InsightsApi, PlacesApi {
   entries: IntakeEntry[];
   items: StockItem[];
   /** Item id per linked barcode (INV-070). */
@@ -401,14 +403,50 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
     return stockItem(this.nextItemId++, name.trim(), { baseUnit, ...(this.hasDates && { portions: [] }) });
   }
 
-  async createItem(name: string, baseUnit: Unit): Promise<InventoryResult<StockItem>> {
+  async createItem(name: string, baseUnit: Unit, { amount, expiresAt }: OpeningStock = { amount: 0 }): Promise<InventoryResult<StockItem>> {
     const failure = this.injected('createItem');
     if (failure !== undefined) {
       return failure;
     }
-    const created = this.newItem(name, baseUnit);
+    const created = moved(this.newItem(name, baseUnit), amount, expiresAt);
     this.items = [...this.items, created];
-    return { ok: true, value: created };
+    if (amount > 0) {
+      this.keep(created, amount, { reason: 'correction', sourceRef: 'item:create', ...(expiresAt !== undefined && { expiresAt }) });
+    }
+    return this.answer('createItem', created);
+  }
+
+  async createPlace(name: string): Promise<InventoryResult<StockLocation>> {
+    const failure = this.injected('createPlace');
+    if (failure !== undefined) {
+      return failure;
+    }
+    const made = { id: Math.max(0, ...this.locations.map(({ id }) => id)) + 1, name };
+    this.locations = [...this.locations, made];
+    return { ok: true, value: made };
+  }
+
+  async setPlaces(itemId: number, placeIds: readonly number[]): Promise<InventoryResult<StockItem>> {
+    return this.injected('setPlaces') ?? this.changed(itemId, { locations: this.locations.filter(({ id }) => placeIds.includes(id)) });
+  }
+
+  async linkBarcode(itemId: number, barcode: string): Promise<InventoryResult<StockItem>> {
+    const failure = this.injected('linkBarcode');
+    const owner = this.items.find(({ id }) => id === this.barcodes[barcode]);
+    if (failure !== undefined) {
+      return failure;
+    }
+    if (owner !== undefined && owner.id !== itemId) {
+      return { ok: false, status: 409, title: 'Barcode belongs to another item.', code: 'barcode-taken', barcode, itemName: owner.name };
+    }
+    this.barcodes = { ...this.barcodes, [barcode]: itemId };
+    return this.changed(itemId, { barcodes: Object.keys(this.barcodes).filter((code) => this.barcodes[code] === itemId) });
+  }
+
+  private changed(itemId: number, change: Partial<StockItem>): InventoryResult<StockItem> {
+    this.items = this.items.map((item) => (item.id === itemId ? { ...item, ...change } : item));
+    const item = this.items.find(({ id }) => id === itemId);
+    return item === undefined ? { ok: false, status: 404, title: 'Item not found.' } : { ok: true, value: item };
   }
 
   async getItemByBarcode(barcode: string): Promise<InventoryResult<StockItem>> {
@@ -680,8 +718,9 @@ export class FakeInventoryApi implements InventoryApi, InsightsApi {
       note: request.note ?? null,
       createdAt: new Date().toISOString(),
       amountAfter,
+      ...(request.expiresAt !== undefined && { expiresAt: request.expiresAt }),
     };
-    this.items = this.items.map((x) => (x.id === itemId ? moved(x, delta) : x));
+    this.items = this.items.map((x) => (x.id === itemId ? moved(x, delta, request.expiresAt) : x));
     this.movements = [...this.movements, movement];
     this.byKey.set(idempotencyKey, { itemId, body, movement });
     return this.answer('recordMovement', movement);

@@ -59,7 +59,7 @@ interface PortalProps {
 
 /** The pages with tables and tiles take what a computer has. */
 const wideOf = (place: PlaceId, isLast: boolean, detail: StockDetail): 'xl' | 'lg' | 'md' =>
-  (place === 'sell' && !isLast) || (place === 'stock' && detail !== 'import') ? 'xl' : place === 'today' ? 'lg' : 'md';
+  (place === 'sell' && !isLast) || (place === 'stock' && detail !== 'import' && detail !== 'putaway') ? 'xl' : place === 'today' ? 'lg' : 'md';
 
 /** A business: its places (PLAN.md D35), and the one that is open. */
 export function Portal({ session, outbox, me, business, place, isLast, detail, part }: PortalProps) {

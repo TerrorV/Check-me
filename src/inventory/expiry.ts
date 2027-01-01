@@ -5,6 +5,14 @@ import type { Texts } from '../i18n/messages';
 import { dayOf, daysSince, toDate } from '../receipts/day';
 import type { InventoryApi, StockItem, StockMovement } from './client';
 
+/**
+ * Whether InventoryService keeps a best-before date for each purchase; one from before INV-113 would drop it without a word.
+ * The items tell; while there are none, the call for what expires does.
+ */
+export async function keepsDates(api: InventoryApi, items: readonly StockItem[]): Promise<boolean> {
+  return items.length > 0 ? items.some(({ portions }) => portions !== undefined) : (await api.getExpiring()).ok;
+}
+
 /** How long something keeps: this many days, or until the same day of the next month. */
 export type Span = number | 'month';
 

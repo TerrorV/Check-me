@@ -1,6 +1,6 @@
 // Where things are kept, by the names a user types.
-import type { InventoryApi, InventoryResult, StockLocation } from '../../inventory/client';
-import { createStockApi } from './stockClient';
+import type { InventoryApi, InventoryResult, StockLocation } from './client';
+import { createPlacesApi } from './placesClient';
 
 /** As InventoryService takes it. */
 export const maxPlaceName = 200;
@@ -23,7 +23,7 @@ export async function findOrMakePlaces(api: InventoryApi, names: readonly string
       places.push(found);
       continue;
     }
-    const made = await api.insights(createStockApi).createPlace(name);
+    const made = await api.insights(createPlacesApi).createPlace(name);
     if (!made.ok) {
       return made;
     }

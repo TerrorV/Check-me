@@ -40,6 +40,8 @@ interface IntakeCardProps {
   readonly api: InventoryApi;
   /** How long an item kept the last time; null when InventoryService does not keep a date for each purchase. */
   readonly readLastSpan: ReadLastSpan | null;
+  /** Staff of a business make no item and give none another place, and dismiss nothing: the server refuses it. */
+  readonly isStaff?: boolean;
   /** The entry is done (assigned or dismissed); `message` says what happened. */
   readonly onDone: (entry: IntakeEntry, message: string) => void;
   /** A 422 named the units the item accepts. */
@@ -72,7 +74,7 @@ function initialChoice(entry: IntakeEntry, items: readonly StockItem[]): Choice 
 }
 
 /** One purchase to put away: item (the suggestion preselected), quantity, unit, best-before date and locations; or dismiss it. */
-export function IntakeCard({ entry, items, locations, api, readLastSpan, onDone, onAllowedUnits, onItemFound }: IntakeCardProps) {
+export function IntakeCard({ entry, items, locations, api, readLastSpan, isStaff = false, onDone, onAllowedUnits, onItemFound }: IntakeCardProps) {
   const texts = useTexts();
   const { t } = texts;
   const [choice, setChoice] = useState<Choice>(() => initialChoice(entry, items));
@@ -82,6 +84,7 @@ export function IntakeCard({ entry, items, locations, api, readLastSpan, onDone,
   const [locationIds, setLocationIds] = useState<number[]>([]);
   const [quantityError, setQuantityError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [isItemMissing, setIsItemMissing] = useState(false);
   const [unitError, setUnitError] = useState<string | null>(null);
   const [expiry, setExpiry] = useState(noExpiry);
   const [isDateWrong, setIsDateWrong] = useState(false);
@@ -102,7 +105,12 @@ export function IntakeCard({ entry, items, locations, api, readLastSpan, onDone,
   // Scanning is for an entry whose package or item is still unknown.
   const canScan = entry.barcode === null || initialChoice(entry, items) === 'new';
 
+  /** Nothing is picked: for staff there is no new item. */
+  const isUnpicked = isStaff && choice === 'new';
   const itemHint = (): string => {
+    if (isUnpicked) {
+      return t('inventory.intake.pickItem');
+    }
     if (chosenItem === undefined) {
       return ' ';
     }
@@ -124,6 +132,7 @@ export function IntakeCard({ entry, items, locations, api, readLastSpan, onDone,
     setUnit(defaultUnit(entry, next, list));
     setUnitError(null);
     setNameError(null);
+    setIsItemMissing(false);
   };
 
   /** A 409 or 404 means someone else already dealt with the entry. */
@@ -149,9 +158,10 @@ export function IntakeCard({ entry, items, locations, api, readLastSpan, onDone,
     const nameProblem = choice === 'new' && newName.trim() === '' ? t('common.nameMissing') : null;
     setQuantityError(quantityProblem);
     setNameError(nameProblem);
+    setIsItemMissing(isUnpicked);
     const hasWrongDate = isExpiryWrong(expiry);
     setIsDateWrong(hasWrongDate);
-    if (!parsed.ok || parsed.amount === null || nameProblem !== null || hasWrongDate) {
+    if (!parsed.ok || parsed.amount === null || nameProblem !== null || isUnpicked || hasWrongDate) {
       return;
     }
     const expiresAt = expiryDay(expiry);
@@ -205,7 +215,7 @@ export function IntakeCard({ entry, items, locations, api, readLastSpan, onDone,
     }
   };
 
-  const options: Choice[] = ['new', ...[...items].sort((a, b) => a.name.localeCompare(b.name)).map((item) => item.id)];
+  const options: Choice[] = [...(isStaff ? [] : (['new'] as const)), ...[...items].sort((a, b) => a.name.localeCompare(b.name)).map((item) => item.id)];
   const label = (option: Choice): string =>
     option === 'new'
       ? t('inventory.intake.newItem')
@@ -228,17 +238,18 @@ export function IntakeCard({ entry, items, locations, api, readLastSpan, onDone,
             </Typography>
           )}
           <Stack spacing={2}>
-            <Autocomplete<Choice, false, true>
+            <Autocomplete<Choice, false, boolean>
               disableClearable
               options={options}
-              value={choice}
-              onChange={(_, value) => choose(value)}
+              value={isUnpicked ? null : choice}
+              onChange={(_, value) => value !== null && choose(value)}
               getOptionLabel={label}
               renderInput={(params) => (
                 <TextField
                   {...params}
                   label={t('inventory.item')}
                   helperText={itemHint()}
+                  error={isItemMissing}
                 />
               )}
             />
@@ -253,7 +264,7 @@ export function IntakeCard({ entry, items, locations, api, readLastSpan, onDone,
                 {t('inventory.intake.scan')}
               </Button>
             )}
-            {choice === 'new' && (
+            {choice === 'new' && !isStaff && (
               <TextField
                 label={t('inventory.intake.newName')}
                 autoComplete="off"
@@ -317,7 +328,7 @@ export function IntakeCard({ entry, items, locations, api, readLastSpan, onDone,
                 }}
               />
             )}
-            {locations.length === 0 ? (
+            {isStaff ? null : locations.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
                 {t('inventory.intake.noLocations')}
               </Typography>
@@ -345,9 +356,11 @@ export function IntakeCard({ entry, items, locations, api, readLastSpan, onDone,
           </Stack>
         </CardContent>
         <CardActions sx={{ justifyContent: 'flex-end' }}>
-          <Button disabled={busy} onClick={() => void dismiss()}>
-            {t('inventory.dismiss')}
-          </Button>
+          {!isStaff && (
+            <Button disabled={busy} onClick={() => void dismiss()}>
+              {t('inventory.dismiss')}
+            </Button>
+          )}
           <Button type="submit" variant="contained" disabled={busy}>
             {t('inventory.intake.submit')}
           </Button>

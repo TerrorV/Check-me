@@ -408,11 +408,11 @@ export class AccountSession {
   /** Makes a list or a store of the household. `id` stays the same when the caller tries again, as for a household. */
   async createDocument(
     householdId: string,
-    { id, kind, name, access }: Pick<HouseholdDocument, 'id' | 'kind' | 'name' | 'access'>,
+    { id, kind, name, access, feedsInventory = false }: Pick<HouseholdDocument, 'id' | 'kind' | 'name' | 'access'> & Partial<Pick<HouseholdDocument, 'feedsInventory'>>,
   ): Promise<AccountFailure | null> {
     const { data } = this.state;
     // The server takes a new list only when the household has its ID already.
-    const failure = await this.putDocument(householdId, { id, kind, name, access, feedsInventory: false });
+    const failure = await this.putDocument(householdId, { id, kind, name, access, feedsInventory });
     if (failure !== null || data === null || data !== this.state.data) {
       return failure;
     }

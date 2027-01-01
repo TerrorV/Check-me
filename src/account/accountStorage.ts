@@ -3,6 +3,7 @@
 // localStorage. What belongs to lists and stores is in deviceStorage.ts, which the portal for businesses does not have.
 import { brand } from '../brand';
 import { ownedName } from '../deviceOwner';
+import type { PhotoPurpose } from '../photo/modes';
 import { isMe, type Me } from './api';
 
 /** Who is signed in on this device, as last heard, so that the app also starts offline. Other tabs watch it. */
@@ -232,4 +233,24 @@ export async function finishRemovals(): Promise<void> {
       console.warn(`${brand.name}: data of an account could not be removed; trying again at the next start`, error);
     }
   }
+}
+
+/** The photo that is wanted while something is missing for it, or from the portal; for this tab only, to go on there. */
+const wantedPhotoKey = 'checkme.wantedPhoto';
+
+/** A photo for a list, and what it is for. */
+export interface WantedPhoto {
+  readonly listId: string;
+  readonly purpose: PhotoPurpose;
+}
+
+export function readWantedPhoto(): WantedPhoto | null {
+  const value = readJson(session, wantedPhotoKey);
+  return typeof value === 'object' && value !== null && 'listId' in value && typeof value.listId === 'string'
+    ? { listId: value.listId, purpose: 'purpose' in value && value.purpose === 'shelf' ? 'shelf' : 'bought' }
+    : null;
+}
+
+export function writeWantedPhoto(wanted: WantedPhoto | null): void {
+  write(session, wantedPhotoKey, wanted);
 }

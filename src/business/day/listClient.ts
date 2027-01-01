@@ -1,7 +1,8 @@
-// The lists of a business (accounts-v1.md, api-v2.md), for the one thing the portal does with them: putting on what to buy.
+// The lists of a business (accounts-v1.md, api-v2.md), for what the portal does with them: putting on what to buy, and
+// connecting one to the stock.
 // The app for the household has the rest, with its store on the device; here an answer of the server is what counts.
 import createClient from 'openapi-fetch';
-import { createAccountsApi, maxDocumentNameLength, type AccountResult, type FetchImpl, type HouseholdDocument } from '../../account/api';
+import { createAccountsApi, documentEnded, maxDocumentNameLength, type AccountResult, type FetchImpl, type HouseholdDocument } from '../../account/api';
 import { call, type ApiFailure, type ApiResult } from '../../api/client';
 import type { components, paths } from '../../api/schema';
 import { nameKey } from '../../store/applyOp';
@@ -11,13 +12,15 @@ import { newId } from '../../store/newId';
 const opsAtOnce = 100;
 
 /** A list of the business that can be opened. */
-export type BusinessList = Pick<HouseholdDocument, 'id' | 'name' | 'feedsInventory'>;
+export type BusinessList = Pick<HouseholdDocument, 'id' | 'name' | 'feedsInventory' | 'access'>;
 
 export interface ListsOf {
   /** Those that have not ended: what feeds the stock first, as what is bought from it then arrives there. */
   lists(): Promise<AccountResult<readonly BusinessList[]>>;
   /** The first list of a business: its members open it, and what is ticked off on it goes into the stock. Repeating it is safe. */
   register(id: string, name: string): Promise<AccountResult<BusinessList>>;
+  /** What is ticked off on it goes into the stock from now on. */
+  connect(id: string): Promise<AccountResult<BusinessList>>;
   /** What is on it and not ticked off, as `nameKey` writes it. */
   toBuy(id: string): Promise<AccountResult<ReadonlySet<string>>>;
   /** Puts these on it. What is there already stays, once; what was ticked off is to be bought again. `list_full`: not all of them. */
@@ -52,6 +55,15 @@ export function createLists(partyId: string, send: FetchImpl, origin = window.lo
       return { ok: true, value: [...lists.filter((x) => x.feedsInventory), ...lists.filter((x) => !x.feedsInventory)] };
     },
     register: (id, name) => accounts.putDocument(partyId, { id, kind: 'list', name: name.slice(0, maxDocumentNameLength), access: 'members', feedsInventory: true }),
+    connect: async (id) => {
+      // The call replaces all of it: what somebody else changed since must stay.
+      const now = await accounts.documents(partyId);
+      if (!now.ok) {
+        return now;
+      }
+      const found = now.value.find((x) => x.id === id);
+      return found === undefined || found.ended ? documentEnded : accounts.putDocument(partyId, { ...found, feedsInventory: true });
+    },
     toBuy: async (id) => {
       const result = await call(() => client.GET('/api/v2/lists/{listId}', path(id)));
       if (!result.ok) {

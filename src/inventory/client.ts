@@ -41,6 +41,14 @@ export interface MovementRequest {
   readonly unit: Unit;
   readonly reason: MovementReason;
   readonly note?: string;
+  /** The best-before date of what comes in, YYYY-MM-DD. */
+  readonly expiresAt?: string;
+}
+
+/** What there is of a new item, in its base unit, and its best-before date. */
+export interface OpeningStock {
+  readonly amount: number;
+  readonly expiresAt?: string;
 }
 
 /** One row of an item's ledger (InventoryService PLAN D8). */
@@ -639,8 +647,11 @@ export type InventoryResult<T> = { readonly ok: true; readonly value: T } | Inve
 export interface InventoryApi {
   getPendingIntake(): Promise<InventoryResult<IntakeEntry[]>>;
   getItems(): Promise<InventoryResult<StockItem[]>>;
-  /** A new item with nothing in stock. InventoryService takes a second one with the same name too. */
-  createItem(name: string, baseUnit: Unit): Promise<InventoryResult<StockItem>>;
+  /**
+   * A new item; without `stock` there is nothing of it. InventoryService takes a second one with the same name too, and
+   * this has no key: after no answer, look whether it is there before sending it again.
+   */
+  createItem(name: string, baseUnit: Unit, stock?: OpeningStock): Promise<InventoryResult<StockItem>>;
   /** The item a barcode is linked to (InventoryService PLAN D14); 404 when there is none. */
   getItemByBarcode(barcode: string): Promise<InventoryResult<StockItem>>;
   getCapabilities(): Promise<InventoryResult<Capabilities>>;
@@ -1249,7 +1260,7 @@ export function createInventoryApi(
         () => client.GET('/api/Items'),
         (items) => items.map(toStockItem),
       ),
-    createItem: (name, baseUnit) => call(() => client.POST('/api/Items', { body: { name, baseUnit, amount: 0 } }), toStockItem),
+    createItem: (name, baseUnit, stock = { amount: 0 }) => call(() => client.POST('/api/Items', { body: { name, baseUnit, ...stock } }), toStockItem),
     getItemByBarcode: (barcode) =>
       call(
         () => client.GET('/api/Items/by-barcode/{code}', { params: { path: { code: barcode } } }),
@@ -1352,6 +1363,7 @@ export function createInventoryApi(
               unit: request.unit,
               reason: request.reason,
               ...(request.note !== undefined && { note: request.note }),
+              ...(request.expiresAt !== undefined && { expiresAt: request.expiresAt }),
             },
           }),
         toMovement,

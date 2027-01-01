@@ -17,8 +17,8 @@ export const texts = {
   'stock.shown.some': '{shown} de {count} artículos',
   'stock.showMore': 'Mostrar más',
   'stock.none': 'Nada coincide aquí.',
-  'stock.empty': 'Todavía no hay nada en el almacén. Añade tus productos y materiales uno a uno, o trae la hoja de cálculo que ya tienes.',
-  'stock.empty.staff': 'Todavía no hay nada en el almacén. Primero un propietario tiene que añadir los productos y materiales.',
+  'stock.empty': 'Todavía no hay nada en el almacén. «{add}» es para añadir tus productos y materiales uno a uno; «{bringIn}», para todos los de una hoja de cálculo que ya tengas.',
+  'stock.empty.staff': 'Todavía no hay nada en el almacén. Primero un propietario o un miembro tiene que añadir los productos y materiales.',
   'stock.gone': 'Esto ya no está en el almacén.',
   'stock.costs.failed': 'No se ha podido leer lo que cuesta cada cosa.',
 
@@ -50,10 +50,6 @@ export const texts = {
   'stock.change.done': { one: 'Se ha cambiado {count} artículo.', other: 'Se han cambiado {count} artículos.' },
   'stock.more': { one: 'y {count} más', other: 'y {count} más' },
 
-  'stock.add': 'Añadir uno',
-  'stock.add.unit': 'Se cuenta en',
-  'stock.add.taken': 'Ya hay uno con este nombre.',
-  'stock.add.unsaved': 'Lo que has escrito aquí no está guardado.',
   'stock.places': 'Dónde se guarda',
   'stock.places.field': 'Lugares',
   'stock.places.help': 'Elige un lugar o escribe el nombre de uno nuevo.',

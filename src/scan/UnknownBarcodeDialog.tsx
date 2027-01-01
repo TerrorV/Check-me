@@ -6,7 +6,6 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
-import Link from '@mui/material/Link';
 import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
@@ -18,6 +17,7 @@ import { AmountFields } from '../screens/AmountFields';
 import { formatAmount, parseAmount, quantityText, type AmountError } from '../screens/amount';
 import { normalizeName } from '../store/applyOp';
 import { maxNameLength, type Amount, type Item, type Unit } from '../store/types';
+import { OpenFoodFactsCredit } from './OpenFoodFactsCredit';
 
 interface UnknownBarcodeDialogProps {
   readonly barcode: string;
@@ -121,33 +121,12 @@ export function UnknownBarcodeDialog({
           <Button type="submit" variant="outlined" sx={{ mt: 2 }}>
             {t('scan.add')}
           </Button>
-          {product?.source === 'openfoodfacts' && <OpenFoodFactsAttribution barcode={barcode} />}
+          {product?.source === 'openfoodfacts' && <OpenFoodFactsCredit barcode={barcode} />}
         </Box>
       </DialogContent>
       <DialogActions>
         <Button onClick={onSkip}>{t('scan.skip')}</Button>
       </DialogActions>
     </Dialog>
-  );
-}
-
-// Names, the same in every language.
-const openFoodFacts = 'Open Food Facts';
-const openDatabaseLicense = 'ODbL';
-
-/** The credit the Open Database License asks for where Open Food Facts data is shown. */
-function OpenFoodFactsAttribution({ barcode }: { readonly barcode: string }) {
-  const { t } = useTexts();
-  return (
-    <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 1 }}>
-      {t('scan.credit')}{' '}
-      <Link href={`https://world.openfoodfacts.org/product/${encodeURIComponent(barcode)}`} target="_blank" rel="noreferrer">
-        {openFoodFacts}
-      </Link>
-      ,{' '}
-      <Link href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">
-        {openDatabaseLicense}
-      </Link>
-    </Typography>
   );
 }

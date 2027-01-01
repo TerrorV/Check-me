@@ -1,6 +1,5 @@
 // What the app for the household keeps in the browser besides accountStorage.ts, and how what is unsent is counted.
 import { ownedName } from '../deviceOwner';
-import type { PhotoPurpose } from '../photo/modes';
 import { forgetLastListId } from '../routing/lastList';
 import { openReceiptsDb } from '../receipts/receiptsDb';
 import { openLocalDb, type OutboxRecord } from '../store/localDb';
@@ -27,8 +26,6 @@ const hadAccountsKey = 'checkme.hadAccounts';
 const documentsKey = 'checkme.documents';
 /** Lists of the device that this account was offered to copy, and did not want copied. */
 const notCopiedKey = 'checkme.notCopied';
-/** The photo that is wanted while something is missing for it; for this tab only, to go on after signing in. */
-const wantedPhotoKey = 'checkme.wantedPhoto';
 /** What the camera or the choice of files was opened for; for this tab only, to say after a reload that nothing came of it. */
 const awaitedPictureKey = 'checkme.awaitedPicture';
 
@@ -61,23 +58,6 @@ export function readNotCopied(accountId: string): readonly string[] {
 
 export function writeNotCopied(accountId: string, listIds: readonly string[]): void {
   write(local, ownedName(notCopiedKey, accountId), listIds);
-}
-
-/** A photo for a list, and what it is for. */
-export interface WantedPhoto {
-  readonly listId: string;
-  readonly purpose: PhotoPurpose;
-}
-
-export function readWantedPhoto(): WantedPhoto | null {
-  const value = readJson(session, wantedPhotoKey);
-  return typeof value === 'object' && value !== null && 'listId' in value && typeof value.listId === 'string'
-    ? { listId: value.listId, purpose: 'purpose' in value && value.purpose === 'shelf' ? 'shelf' : 'bought' }
-    : null;
-}
-
-export function writeWantedPhoto(wanted: WantedPhoto | null): void {
-  write(session, wantedPhotoKey, wanted);
 }
 
 /** Of an item (`itemId`), or a photo for the list (`mode`: a receipt, a cart, a shelf and so on). */

@@ -602,6 +602,14 @@ describe('InventoryService client', () => {
     expect(await requests[4].json()).toEqual({ name: 'Magnet', baseUnit: 'pcs', amount: 0 });
   });
 
+  it('sends how much there is of a new item, and the best-before date of what comes in', async () => {
+    const { requests, api } = recording(() => json(201, { id: 5, name: 'Rice', amount: 1.5, baseUnit: 'kg' }));
+    await api.createItem('Rice', 'kg', { amount: 1.5, expiresAt: '2027-03-01' });
+    await api.recordMovement(5, { quantity: 1, unit: 'kg', reason: 'intake', expiresAt: '2027-04-01' }, 'k-3');
+    expect(await requests[0].json()).toEqual({ name: 'Rice', baseUnit: 'kg', amount: 1.5, expiresAt: '2027-03-01' });
+    expect(await requests[1].json()).toEqual({ quantity: 1, unit: 'kg', reason: 'intake', expiresAt: '2027-04-01' });
+  });
+
   it('records, lists and undoes a sale, and leaves out recordShort unless it is wanted', async () => {
     const row = {
       ...{ id: 4, createdAt: '2026-12-30T08:00:00Z', memberId: 'acc1', undoneAt: null, undoneByMemberId: null },

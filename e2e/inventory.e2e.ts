@@ -113,7 +113,8 @@ test('what is ticked on a list goes to the inventory of its household once that 
   await tick(page, 'milk', 1);
 
   await goTo(page, 'Inventory');
-  await page.getByRole('alert').getByRole('link', { name: 'Lists and stores' }).click();
+  await expect(button(page, 'Connect “Groceries”')).toBeVisible();
+  await openLists(page); // where it is switched off again below; the button: addItem.e2e.ts
   await button(page, 'Options for Groceries').click();
   await page.getByRole('menuitem', { name: 'Inventory' }).click();
   await page.getByRole('switch', { name: feeds }).check();
@@ -814,7 +815,7 @@ for (const code of ['en', 'bg', 'es']) {
     await call(context, 'POST', '/accounts/v1/parties', { name: 'Home' });
     await createItem(context, home, 'Strawberryraspberryblackcurrantjam', 3);
     await page.reload();
-    await expect(page.locator('main').getByRole('alert')).toBeVisible();
+    await expect(page.locator('main').getByRole('region')).toBeVisible(); // to connect a list; here there is none
     await fits('no-list');
     await page.goto('/#/inventory/stock');
     await page.locator('main').getByRole('list').getByRole('button').click();

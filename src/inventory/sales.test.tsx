@@ -850,6 +850,6 @@ it('nothing of it is offered without an inventory, or with nothing in it', async
   localStorage.setItem(inventorySettingsKey, JSON.stringify({ baseUrl: 'http://inventory.test:5190', apiKey: 'key' }));
   window.history.replaceState(null, '', '/#/inventory/stock');
   render(<App store={new MemoryListStore()} inventoryApi={() => new FakeInventoryApi()} />);
-  expect(await screen.findByText(/^No items yet/)).toBeInTheDocument();
+  expect(await screen.findByText(/^Nothing is in stock yet/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Sold' })).not.toBeInTheDocument();
 });

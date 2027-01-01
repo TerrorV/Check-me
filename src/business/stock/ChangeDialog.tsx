@@ -7,12 +7,12 @@ import Typography from '@mui/material/Typography';
 import type { InventoryApi, InventoryFailure, InventoryResult, StockItem, StockLocation } from '../../inventory/client';
 import { describeFailure, isGone, type Problem } from '../../inventory/failures';
 import { FormDialog } from '../../inventory/FormDialog';
+import { findOrMakePlaces, maxPlaceName } from '../../inventory/itemPlaces';
+import { createPlacesApi } from '../../inventory/placesClient';
 import { parseThreshold } from '../../inventory/reorderFormat';
 import { unitText } from '../../inventory/stockFormat';
 import { useTexts } from '../../i18n/context';
 import type { Unit } from '../../store/types';
-import { findOrMakePlaces, maxPlaceName } from './itemPlaces';
-import { createStockApi } from './stockClient';
 import { useStockTexts } from './stockTexts';
 import { labelled } from './words';
 
@@ -38,7 +38,7 @@ const isForAll = ({ status }: InventoryFailure): boolean => status === 0 || stat
 async function change(api: InventoryApi, item: StockItem, { place, thresholds }: Change): Promise<InventoryResult<StockItem>> {
   let result: InventoryResult<StockItem> = { ok: true, value: item };
   if (place !== null && !(item.locations.length === 1 && item.locations[0].id === place.id)) {
-    result = await api.insights(createStockApi).setPlaces(item.id, [place.id]);
+    result = await api.insights(createPlacesApi).setPlaces(item.id, [place.id]);
   }
   const threshold = thresholds.get(item.baseUnit);
   if (!result.ok || threshold === undefined || threshold === result.value.reorderThreshold) {

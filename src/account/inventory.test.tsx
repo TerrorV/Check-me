@@ -261,12 +261,14 @@ it('writes nothing in the name of someone else who signed in meanwhile', async (
 
 describe('the switch on a list', () => {
   it('sends what is ticked to the inventory, and stops it again; the rest of the list stays', async () => {
-    await openHome('#/inventory', { access: 'link' });
-    expect(await screen.findByText(/^No list of this household is connected to the inventory yet/)).toBeInTheDocument();
-    await user.click(await screen.findByRole('link', { name: 'Lists and stores' }));
-    gateway.changeDocument(listId, { name: 'Food' }); // another member, meanwhile
+    await openHome('#/inventory/reorder', { access: 'link' });
+    expect(await screen.findByText(/^No list is connected to the inventory yet, .* Connect one under “Put away”\.$/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('link', { name: 'Put away' }));
+    expect(await button('Connect “Groceries”')).toBeInTheDocument();
+    go('#/lists');
     await option('Groceries', 'Inventory');
     const dialog = await screen.findByRole('dialog', { name: '“Groceries” and the inventory' });
+    gateway.changeDocument(listId, { name: 'Food' }); // another member, meanwhile
     const toggle = within(dialog).getByRole('switch', { name: feeds });
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription(/^What is ticked off on this list then waits under “Put away” in the inventory of Home\./);
@@ -280,7 +282,7 @@ describe('the switch on a list', () => {
     expect(await screen.findByText(new RegExp(` · ${feeds}$`))).toBeInTheDocument();
     go('#/inventory');
     await screen.findByText('Nothing to put away.');
-    expect(screen.queryByText(/^No list of this household/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Connect a list' })).not.toBeInTheDocument();
 
     go('#/lists');
     await option('Food', 'Inventory');
@@ -322,7 +324,7 @@ describe.each(['missing', 'page'] as const)('without accounts (%s)', (accounts) 
       return Response.json([]);
     });
     await openPage('#/inventory/stock').started;
-    expect(await screen.findByText('No items yet. Put away a purchase to add one.')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing is in stock yet. Tap “Add item” and enter what you have.')).toBeInTheDocument();
     expect(asked.map((x) => [x.url, x.headers.get('X-Api-Key')])).toContainEqual(['http://inventory.test:5190/api/Items', 'household-key']);
     await user.click(await button('Inventory settings'));
     expect(await screen.findByLabelText('InventoryService address')).toHaveValue('http://inventory.test:5190');
@@ -336,7 +338,7 @@ describe.each<[Language, Readonly<Record<'none' | 'options' | 'inventory' | 'fee
   [
     'bg',
     {
-      none: 'Още никой списък на домакинството не е свързан с наличностите, затова отметнатото не идва тук. В „Списъци и магазини“ отвори възможностите за някой списък, избери „Наличности“ и го включи.',
+      none: 'Отметнатото в свързан списък идва тук за прибиране, също и отметнатото досега. Още никой списък не е свързан.',
       options: 'Възможности за „Groceries“',
       inventory: 'Наличности',
       feeds: 'Отметнатото отива в наличностите',
@@ -349,7 +351,7 @@ describe.each<[Language, Readonly<Record<'none' | 'options' | 'inventory' | 'fee
   [
     'es',
     {
-      none: 'Ninguna lista del hogar está conectada todavía con el inventario, así que lo que se tacha no llega aquí. En «Listas y tiendas», abre las opciones de una lista, elige «Inventario» y actívalo.',
+      none: 'Lo que se tacha en una lista conectada llega aquí para colocarlo, también lo que ya estaba tachado. Todavía no hay ninguna conectada.',
       options: 'Opciones de «Groceries»',
       inventory: 'Inventario',
       feeds: 'Lo tachado va al inventario',

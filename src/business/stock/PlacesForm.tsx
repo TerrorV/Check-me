@@ -6,10 +6,10 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { InventoryApi, StockItem } from '../../inventory/client';
 import { describeFailure, isGone, type Problem } from '../../inventory/failures';
+import { findOrMakePlaces, maxPlaceName, placeNames } from '../../inventory/itemPlaces';
+import { createPlacesApi } from '../../inventory/placesClient';
 import { ProblemAlert } from '../../inventory/ProblemAlert';
 import { useTexts } from '../../i18n/context';
-import { findOrMakePlaces, maxPlaceName, placeNames } from './itemPlaces';
-import { createStockApi } from './stockClient';
 import { useStockTexts } from './stockTexts';
 
 interface PlacesFormProps {
@@ -39,7 +39,7 @@ export function PlacesForm({ api, item, places, onSaved, onGone }: PlacesFormPro
     setBusy(true);
     // A name that is typed and not yet one of the places counts too.
     const found = await findOrMakePlaces(api, placeNames([...names, typed]));
-    const result = found.ok ? await api.insights(createStockApi).setPlaces(item.id, found.value.map(({ id }) => id)) : found;
+    const result = found.ok ? await api.insights(createPlacesApi).setPlaces(item.id, found.value.map(({ id }) => id)) : found;
     setBusy(false);
     if (result.ok) {
       setChosen(null);

@@ -15,8 +15,8 @@ export const texts = {
   'stock.shown.some': '{shown} of {count} items',
   'stock.showMore': 'Show more',
   'stock.none': 'Nothing here matches.',
-  'stock.empty': 'There is nothing in stock yet. Add your products and materials one by one, or bring in the spreadsheet you have.',
-  'stock.empty.staff': 'There is nothing in stock yet. An owner has to add the products and materials first.',
+  'stock.empty': 'There is nothing in stock yet. “{add}” is for your products and materials one by one, “{bringIn}” for all those in a spreadsheet you have.',
+  'stock.empty.staff': 'There is nothing in stock yet. An owner or a member has to add the products and materials first.',
   'stock.gone': 'This is no longer in the stock.',
   'stock.costs.failed': 'What things cost could not be read.',
 
@@ -48,10 +48,6 @@ export const texts = {
   'stock.change.done': { one: '{count} item was changed.', other: '{count} items were changed.' },
   'stock.more': { one: 'and {count} more', other: 'and {count} more' },
 
-  'stock.add': 'Add one',
-  'stock.add.unit': 'Counted in',
-  'stock.add.taken': 'There is one with this name already.',
-  'stock.add.unsaved': 'What you entered here is not saved.',
   'stock.places': 'Where it is kept',
   'stock.places.field': 'Places',
   'stock.places.help': 'Choose a place, or type the name of a new one.',

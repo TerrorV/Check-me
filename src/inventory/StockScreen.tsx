@@ -13,6 +13,7 @@ import Typography from '@mui/material/Typography';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import { useTexts } from '../i18n/context';
 import type { InventoryApi, InventoryFailure, StockItem } from './client';
+import { AddToStock, type PhotoForList } from './AddToStock';
 import { describeFailure } from './failures';
 import { ProblemAlert } from './ProblemAlert';
 import { SellAndMake } from './SellAndMake';
@@ -37,17 +38,19 @@ interface StockScreenProps {
   readonly api: InventoryApi;
   /** Who can have made a movement; undefined without accounts. */
   readonly loadPeople?: LoadPeople;
+  /** For a photo of what was bought; null without a list that is connected. */
+  readonly photo?: PhotoForList | null;
 }
 
-/** All items with their amount and locations; search by name and open one to record a movement or see its history. */
-export function StockScreen({ api, loadPeople }: StockScreenProps) {
+/** All items with their amount and locations; add one, search by name, and open one to record a movement or see its history. */
+export function StockScreen({ api, loadPeople, photo = null }: StockScreenProps) {
   const texts = useTexts();
   const { t } = texts;
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState(() => itemOfStock(window.location.hash));
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ readonly severity: 'info' | 'success'; readonly text: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -125,7 +128,7 @@ export function StockScreen({ api, loadPeople }: StockScreenProps) {
         onStockChange={refresh}
         onGone={() => {
           closeItem();
-          setNotice(t('inventory.itemGone', { name: open.name }));
+          setNotice({ severity: 'info', text: t('inventory.itemGone', { name: open.name }) });
           reload();
         }}
       />
@@ -133,36 +136,45 @@ export function StockScreen({ api, loadPeople }: StockScreenProps) {
   }
 
   const shown = searchItems(load.items, query);
+  const isEmpty = load.items.length === 0;
+  const added = (item: StockItem): void => {
+    setItems([...load.items.filter(({ id }) => id !== item.id), item]);
+    if (searchItems([item], query).length === 0) {
+      setQuery(''); // it is to be seen
+    }
+    setNotice({ severity: 'success', text: t('inventory.add.done', { name: item.name, stock: formatQuantity(item.amount, item.baseUnit, texts) }) });
+    refresh();
+  };
 
   return (
     <Stack spacing={2} sx={{ p: 2 }}>
       {notice !== null && (
-        <Alert severity="info" role="status" onClose={() => setNotice(null)}>
-          {notice}
+        <Alert severity={notice.severity} role="status" onClose={() => setNotice(null)} sx={{ overflowWrap: 'anywhere' }}>
+          {notice.text}
         </Alert>
       )}
-      {load.items.length > 0 && <SellAndMake api={api} items={load.items} onChanged={refresh} />}
-      <TextField
-        type="search"
-        label={t('inventory.stock.search')}
-        autoComplete="off"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        slotProps={{
-          input: {
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchRounded />
-              </InputAdornment>
-            ),
-          },
-        }}
-      />
-      {load.items.length === 0 ? (
-        <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
-          {t('inventory.stock.empty')}
-        </Typography>
-      ) : shown.length === 0 ? (
+      {isEmpty && <Typography color="text.secondary">{t('inventory.stock.empty', { add: t('inventory.add') })}</Typography>}
+      <AddToStock api={api} items={load.items} photo={photo} onAdded={added} />
+      {!isEmpty && <SellAndMake api={api} items={load.items} onChanged={refresh} />}
+      {!isEmpty && (
+        <TextField
+          type="search"
+          label={t('inventory.stock.search')}
+          autoComplete="off"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchRounded />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+      )}
+      {isEmpty ? null : shown.length === 0 ? (
         <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
           {t('inventory.stock.noMatch', { query: query.trim() })}
         </Typography>

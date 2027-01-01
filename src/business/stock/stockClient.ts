@@ -1,5 +1,5 @@
-// The calls that only the page Stock needs: places, what everything cost last, and items from a spreadsheet (INV-117).
-import { inOwnZone, toStockItem, type InventoryCalls, type InventoryResult, type StockItem, type StockLocation } from '../../inventory/client';
+// The calls that only the page Stock needs: what everything cost last, and items from a spreadsheet (INV-117).
+import { inOwnZone, type InventoryCalls, type InventoryResult } from '../../inventory/client';
 import type { components } from '../../inventory/schema';
 import type { Unit } from '../../store/types';
 import { parseCsv } from './bringIn/csv';
@@ -64,9 +64,6 @@ export const maxRows = 2000;
 export interface StockApi {
   /** Every item; those with the same name in the order of their IDs. */
   getStockPrices(): Promise<InventoryResult<readonly StockPrice[]>>;
-  createPlace(name: string): Promise<InventoryResult<StockLocation>>;
-  /** It is kept in these places and in no other. */
-  setPlaces(itemId: number, placeIds: readonly number[]): Promise<InventoryResult<StockItem>>;
   /** Without `apply` it only says what the rows would do. With it all of them are written, or none. */
   importItems(rows: readonly ImportRow[], options?: { readonly apply: true; readonly allowLowerAmounts: boolean }): Promise<InventoryResult<ImportResult>>;
 }
@@ -101,8 +98,6 @@ const toImportResult = ({ applied, rows }: Schemas['ItemImportResult']): ImportR
 export function createStockApi({ client, call }: InventoryCalls): StockApi {
   return {
     getStockPrices: () => call(() => client.GET('/api/business/files/stock', { parseAs: 'text' }), toStockPrices),
-    createPlace: (name) => call(() => client.POST('/api/Locations', { body: { name } }), ({ id, name: saved }) => ({ id: id ?? 0, name: saved ?? name })),
-    setPlaces: (id, placeIds) => call(() => client.PUT('/api/Items/{id}/locations', { params: { path: { id } }, body: [...placeIds] }), toStockItem),
     importItems: (rows, options) =>
       inOwnZone((zone) =>
         call(async () => {

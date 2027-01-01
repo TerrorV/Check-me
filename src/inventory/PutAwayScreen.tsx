@@ -8,7 +8,8 @@ import Typography from '@mui/material/Typography';
 import { useTexts } from '../i18n/context';
 import type { Unit } from '../store/types';
 import type { IntakeEntry, InventoryApi, InventoryFailure, StockItem, StockLocation } from './client';
-import { createReadLastSpan } from './expiry';
+import { ConnectLists, type ListConnection } from './ConnectLists';
+import { createReadLastSpan, keepsDates } from './expiry';
 import { describeFailure } from './failures';
 import { IntakeCard } from './IntakeCard';
 import { ProblemAlert } from './ProblemAlert';
@@ -21,7 +22,7 @@ type Load =
       readonly entries: readonly IntakeEntry[];
       readonly items: readonly StockItem[];
       readonly locations: readonly StockLocation[];
-      /** InventoryService keeps a best-before date for each purchase; one from before INV-113 would drop it without a word. */
+      /** InventoryService keeps a best-before date for each purchase. */
       readonly keepsDates: boolean;
     };
 
@@ -36,13 +37,27 @@ async function loadAll(api: InventoryApi): Promise<Load> {
   if (!locations.ok) {
     return { kind: 'failed', failure: locations };
   }
-  // Items tell; while there are none, the call for what expires does.
-  const keepsDates = items.value.length > 0 ? items.value.some(({ portions }) => portions !== undefined) : entries.value.length > 0 && (await api.getExpiring()).ok;
-  return { kind: 'ready', entries: entries.value, items: items.value, locations: locations.value, keepsDates };
+  const isDated = entries.value.length > 0 && (await keepsDates(api, items.value));
+  return { kind: 'ready', entries: entries.value, items: items.value, locations: locations.value, keepsDates: isDated };
 }
 
-/** Pending intake (purchases ticked off on the shopping list): assign each to an item with locations, or dismiss it. */
-export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
+interface PutAwayScreenProps {
+  readonly api: InventoryApi;
+  /** What the page is called on which something is put in by hand. */
+  readonly stockPage: string;
+  /** The lists that can be connected; undefined where the lists are not known to the app, as without accounts. */
+  readonly connection?: ListConnection;
+  /** Staff of a business: they put away what is in stock already, and can connect no list. */
+  readonly isStaff?: boolean;
+  /** Something was put away. */
+  readonly onChanged?: () => void;
+}
+
+/**
+ * Pending intake (purchases ticked off on the shopping list): assign each to an item with locations, or dismiss it. While
+ * no list is connected, so that nothing arrives, the lists are there to connect one.
+ */
+export function PutAwayScreen({ api, stockPage, connection, isStaff = false, onChanged }: PutAwayScreenProps) {
   const texts = useTexts();
   const { t } = texts;
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -73,6 +88,7 @@ export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
     setLoad((current) =>
       current.kind === 'ready' ? { ...current, entries: current.entries.filter((e) => e.id !== entry.id) } : current,
     );
+    onChanged?.();
     // An assignment can create an item or add locations to one: take the server's view.
     void api.getItems().then((items) => {
       if (items.ok) {
@@ -121,17 +137,24 @@ export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
     );
   }
 
+  const lists = connection?.lists ?? null;
   return (
     <Stack spacing={2} sx={{ p: 2 }}>
       {notice !== null && (
-        <Alert severity="success" role="status" onClose={() => setNotice(null)}>
+        <Alert severity="success" role="status" onClose={() => setNotice(null)} sx={{ overflowWrap: 'anywhere' }}>
           {notice}
         </Alert>
       )}
+      {connection !== undefined && lists !== null && !lists.some((list) => list.feedsInventory) && (
+        <ConnectLists lists={lists} connection={connection} onConnected={(name) => setNotice(t('inventory.connect.done', { name, refresh: t('inventory.refresh') }))} />
+      )}
       {load.entries.length === 0 ? (
-        <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
-          {t('inventory.intake.empty')}
-        </Typography>
+        <Stack spacing={1} sx={{ textAlign: 'center', py: 2 }}>
+          <Typography>{t('inventory.intake.empty')}</Typography>
+          <Typography variant="body2" color="text.secondary">
+            {isStaff ? t('inventory.connect.ask') : t('inventory.intake.how', { add: t('inventory.add'), stock: stockPage })}
+          </Typography>
+        </Stack>
       ) : (
         load.entries.map((entry) => (
           <IntakeCard
@@ -141,6 +164,7 @@ export function PutAwayScreen({ api }: { readonly api: InventoryApi }) {
             locations={load.locations}
             api={api}
             readLastSpan={load.keepsDates ? readLastSpan : null}
+            isStaff={isStaff}
             onDone={done}
             onAllowedUnits={narrowUnits}
             onItemFound={addItem}

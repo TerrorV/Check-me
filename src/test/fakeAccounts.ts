@@ -710,7 +710,7 @@ async function answerCounter(api: FakeInventoryApi, request: Request, call: stri
     missing: missing.map(({ unit, ...line }) => ({ ...line, baseUnit: unit })),
   });
   const toBatch = ({ cost, ...batch }: Batch): unknown => ({ ...batch, ...(!hidesPrices && { cost }) });
-  const isOpenToStaff = request.method === 'GET' ? /^(?:Items|recipes|sales|batches|Locations)$|^Items\/(?:\d+|by-barcode\/.+)$|^recipes\/\d+$/ : /^(?:sales|batches)(?:\/\d+\/undo)?$|^Items\/\d+\/(?:movements|discard)$/;
+  const isOpenToStaff = request.method === 'GET' ? /^(?:Items|recipes|sales|batches|Locations|intake)$|^Items\/(?:\d+|by-barcode\/.+)$|^recipes\/\d+$/ : /^intake\/\d+\/assign$|^(?:sales|batches)(?:\/\d+\/undo)?$|^Items\/\d+\/(?:movements|discard)$/;
   if (isStaff && !isOpenToStaff.test(call)) {
     return problem(403, 'owner_or_member_only');
   }

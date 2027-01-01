@@ -7,6 +7,8 @@ export interface HouseholdList {
   readonly id: string;
   readonly name: string;
   readonly feedsInventory: boolean;
+  /** Who can open it: only the members, or anyone with its link. */
+  readonly access?: 'members' | 'link';
 }
 
 /**

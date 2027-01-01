@@ -13,28 +13,33 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import AddRounded from '@mui/icons-material/AddRounded';
+import MoveToInboxRounded from '@mui/icons-material/MoveToInboxRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import UploadFileRounded from '@mui/icons-material/UploadFileRounded';
 import type { Household, Me } from '../../account/api';
 import { useAccount } from '../../account/useAccount';
+import { writeWantedPhoto } from '../../account/accountStorage';
+import { familyPath } from '../../apps';
+import { AddToStock } from '../../inventory/AddToStock';
 import type { InventoryApi, StockItem } from '../../inventory/client';
 import { describeFailure } from '../../inventory/failures';
 import { useInsightsTexts } from '../../inventory/insightsTexts';
+import { placesOf } from '../../inventory/itemPlaces';
 import { ProblemAlert } from '../../inventory/ProblemAlert';
+import { formatQuantity } from '../../inventory/stockFormat';
 import { useTexts } from '../../i18n/context';
+import { listHash } from '../../routing/shareLink';
 import type { BusinessSession } from '../BusinessSession';
 import type { Counter } from '../counter/Counter';
 import type { SalesOutbox } from '../counter/SalesOutbox';
 import { StockState } from '../counter/StockState';
 import { useStockPage } from '../counter/useStockPage';
-import { importHash, itemHash, placeHash, type StockDetail } from '../places';
+import { importHash, itemHash, placeHash, putAwayHash, type StockDetail } from '../places';
 import { useBusinessTexts } from '../texts';
 import type { Trade } from '../trades';
-import { AddItemDialog } from './AddItemDialog';
 import { ChangeDialog } from './ChangeDialog';
 import { ItemPanel } from './ItemPanel';
-import { placesOf } from './itemPlaces';
+import { PutAwayPage } from './PutAwayPage';
 import type { RowTexts } from './rowText';
 import { StockCards } from './StockCards';
 import { filters, kinds, search, sortRows, toRows, type Column, type Filter, type Kind, type Sorting } from './stockRows';
@@ -42,6 +47,7 @@ import { StockTable } from './StockTable';
 import { useStockTexts } from './stockTexts';
 import { counted } from './words';
 import { useCosts } from './useCosts';
+import { useListConnection } from './useListConnection';
 
 const BringIn = lazy(() => import('./bringIn/BringIn').then((module) => ({ default: module.BringIn })));
 
@@ -84,6 +90,9 @@ export function StockPage(props: StockPageProps) {
       />
     );
   }
+  if (props.detail === 'putaway') {
+    return <PutAwayPage {...props} />;
+  }
   return <Tables {...props} notice={notice} onNotice={setNotice} />;
 }
 
@@ -110,7 +119,8 @@ function Tables({ session, me, business, trade, api, counter, outbox, detail, no
   const [sorting, setSorting] = useState<Sorting>({ by: 'name', isDown: false });
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [limit, setLimit] = useState(pageSize);
-  const [dialog, setDialog] = useState<'add' | 'change' | null>(null);
+  const [isChanging, setIsChanging] = useState(false);
+  const connection = useListConnection(session, business);
 
   const waiting = useMemo(() => sales.filter(({ place }) => place === business.id), [sales, business.id]);
   const left = useMemo(() => counter.left([], waiting), [counter, stock, waiting]); // eslint-disable-line react-hooks/exhaustive-deps -- `stock` is what `left` reads
@@ -136,6 +146,14 @@ function Tables({ session, me, business, trade, api, counter, outbox, detail, no
   const chosen = stock.items.filter(({ id }) => picked.has(id));
   const open = typeof detail === 'number' ? rows.find(({ item }) => item.id === detail) : undefined;
 
+  const feeding = connection?.lists?.find((list) => list.feedsInventory);
+  /** The camera for what a list gets is in the app for the household; what is ticked off there is put away here. */
+  const openPhoto = (listId: string): void => {
+    writeWantedPhoto({ listId, purpose: 'bought' });
+    session.prepareFamily(business);
+    window.location.assign(`${familyPath}${listHash(listId)}`);
+  };
+
   const show = (change: () => void): void => {
     change();
     setLimit(pageSize);
@@ -150,6 +168,12 @@ function Tables({ session, me, business, trade, api, counter, outbox, detail, no
     picked: seesPrices ? picked : null,
     onPick: (ids: readonly number[], isPicked: boolean) => setPicked(isPicked ? new Set([...picked, ...ids]) : new Set([...picked].filter((id) => !ids.includes(id)))),
   };
+
+  const toPutAway = (
+    <Button variant="outlined" component="a" href={putAwayHash} startIcon={<MoveToInboxRounded />}>
+      {texts.t('inventory.tab.putAway')}
+    </Button>
+  );
 
   return (
     <Stack spacing={2} sx={{ p: 2 }}>
@@ -174,42 +198,51 @@ function Tables({ session, me, business, trade, api, counter, outbox, detail, no
         <>
           <Typography>{own('business.stock.text')}</Typography>
           <Typography color="text.secondary">{own('business.example', { example: own(`business.stock.${trade}`) })}</Typography>
-          <Alert severity="info">{t(seesPrices ? 'stock.empty' : 'stock.empty.staff')}</Alert>
+          <Alert severity="info">{seesPrices ? t('stock.empty', { add: texts.t('inventory.add'), bringIn: t('stock.in.title') }) : t('stock.empty.staff')}</Alert>
         </>
       )}
-      {(rows.length > 0 || seesPrices) && (
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-          {rows.length > 0 && (
-            <TextField
-              type="search"
-              size="small"
-              label={t('stock.search')}
-              value={query}
-              onChange={(e) => show(() => setQuery(e.target.value))}
-              slotProps={{
-                htmlInput: { autoComplete: 'off' },
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchRounded />
-                    </InputAdornment>
-                  ),
-                },
-              }}
-              sx={{ flex: '1 1 220px', maxWidth: 420 }}
-            />
-          )}
-          {seesPrices && (
-            <>
-              <Button variant="outlined" startIcon={<AddRounded />} onClick={() => setDialog('add')}>
-                {t('stock.add')}
-              </Button>
-              <Button variant="outlined" component="a" href={importHash} startIcon={<UploadFileRounded />}>
-                {t('stock.in.title')}
-              </Button>
-            </>
-          )}
-        </Box>
+      {seesPrices ? (
+        <AddToStock
+          api={api}
+          items={stock.items}
+          photo={feeding === undefined ? null : { list: feeding.name, onOpen: () => openPhoto(feeding.id) }}
+          mayBeNone
+          onAdded={(item, isNew) => {
+            put([item]);
+            if (isNew) {
+              window.location.assign(itemHash(item.id)); // what it costs, and what it is made of, is said there
+            } else {
+              onNotice(texts.t('inventory.add.done', { name: item.name, stock: formatQuantity(item.amount, item.baseUnit, texts) }));
+            }
+          }}
+        >
+          <Button variant="outlined" component="a" href={importHash} startIcon={<UploadFileRounded />}>
+            {t('stock.in.title')}
+          </Button>
+          {toPutAway}
+        </AddToStock>
+      ) : (
+        <Box>{toPutAway}</Box>
+      )}
+      {rows.length > 0 && (
+        <TextField
+          type="search"
+          size="small"
+          label={t('stock.search')}
+          value={query}
+          onChange={(e) => show(() => setQuery(e.target.value))}
+          slotProps={{
+            htmlInput: { autoComplete: 'off' },
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchRounded />
+                </InputAdornment>
+              ),
+            },
+          }}
+          sx={{ maxWidth: 420 }}
+        />
       )}
       {rows.length > 0 && (
         <div>
@@ -260,24 +293,12 @@ function Tables({ session, me, business, trade, api, counter, outbox, detail, no
             {t('stock.chosen', { count: chosen.length })}
           </Typography>
           <Button onClick={() => setPicked(new Set())}>{t('stock.chosen.clear')}</Button>
-          <Button variant="contained" onClick={() => setDialog('change')}>
+          <Button variant="contained" onClick={() => setIsChanging(true)}>
             {t('stock.chosen.change')}
           </Button>
         </Paper>
       )}
-      {dialog === 'add' && (
-        <AddItemDialog
-          api={api}
-          items={stock.items}
-          onAdded={(item) => {
-            setDialog(null);
-            put([item]);
-            window.location.assign(itemHash(item.id));
-          }}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog === 'change' && (
+      {isChanging && (
         <ChangeDialog
           api={api}
           items={chosen}
@@ -286,11 +307,11 @@ function Tables({ session, me, business, trade, api, counter, outbox, detail, no
             put(items);
             setPicked(new Set([...picked].filter((id) => !isAll && !items.some((item) => item.id === id))));
             if (isAll) {
-              setDialog(null);
+              setIsChanging(false);
               onNotice(t('stock.change.done', { count: items.length }));
             }
           }}
-          onClose={() => setDialog(null)}
+          onClose={() => setIsChanging(false)}
         />
       )}
       {open !== undefined && (

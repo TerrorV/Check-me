@@ -59,6 +59,8 @@ const languages = {
     purchase: 'Enter a purchase without a receipt',
     otherCosts: 'Change other costs and selling price',
     deleteReceipt: 'Delete',
+    addItem: 'Add item',
+    addToIt: 'Add to this item',
   },
   bg: {
     products: ['Пълнозърнест хляб', 'Прясно мляко с намалена масленост', 'Яйца'],
@@ -105,6 +107,8 @@ const languages = {
     purchase: 'Въведи покупка без касов бон',
     otherCosts: 'Промени други разходи и продажна цена',
     deleteReceipt: 'Изтрий',
+    addItem: 'Добави продукт',
+    addToIt: 'Добави към него',
   },
   es: {
     products: ['Pan de molde integral', 'Leche semidesnatada ecológica', 'Huevos'],
@@ -151,6 +155,8 @@ const languages = {
     purchase: 'Añadir una compra sin ticket',
     otherCosts: 'Cambiar otros gastos y precio de venta',
     deleteReceipt: 'Eliminar',
+    addItem: 'Añadir producto',
+    addToIt: 'Añadir a este producto',
   },
 } as const;
 
@@ -447,6 +453,36 @@ for (const [language, words] of Object.entries(languages)) {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('alertdialog')).toBeVisible();
       await fits(page, 'recipe-unsaved');
+    });
+
+    test(`adding an item fits a 360 px screen in ${language}`, async ({ page }) => {
+      const dialog = page.getByRole('dialog');
+      await open(page, '#/inventory/stock');
+      await button(page, words.addItem).click();
+      await fits(page, 'add');
+      await button(page, words.save).click();
+      await expect(dialog.locator('[aria-invalid="true"]')).toHaveCount(2);
+      await dialog.getByRole('button', { name: words.aDate, exact: true }).click();
+      await dialog.locator('input[type="date"]').fill('2020-01-31');
+      await button(page, words.save).click();
+      await fits(page, 'add-wrong');
+      await dialog.locator('input[type="date"]').fill('2099-01-31');
+      await dialog.getByRole('textbox').first().fill('Strawberryraspberryblackcurrantjam');
+      await dialog.getByRole('textbox').nth(1).fill('12345,125');
+      await button(page, words.save).click(); // which the fake refuses
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await fits(page, 'add-failed');
+      await dialog.getByRole('textbox').first().fill(words.products[1]);
+      await expect(button(page, words.addToIt)).toBeVisible();
+      await fits(page, 'add-to-it');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('alertdialog')).toBeVisible();
+      await fits(page, 'add-unsaved');
+
+      await page.route('**/api/Items', (route) => route.fulfill({ json: [] }));
+      await open(page, '#/inventory/stock');
+      await fits(page, 'stock-empty');
+      await page.unroute('**/api/Items');
     });
 
     test(`what was sold and made fits a 360 px screen in ${language}`, async ({ page }) => {

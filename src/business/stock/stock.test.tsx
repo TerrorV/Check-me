@@ -212,7 +212,7 @@ describe('staff', () => {
     expect(await cells('Roll')).toEqual(['8 pcs', 'Shelf']);
     expect(screen.queryByRole('columnheader', { name: /Cost|price|left/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^No price|^Add one/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^No price|^Add item|^Scan/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Bring in a spreadsheet' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Roll' }));
     const side = await panel('Roll');
@@ -272,13 +272,15 @@ describe('an item at the side', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('can be a new one, but not a second one of the same name', async () => {
+  it('can be a new one, without any of it in stock, but not a second one of the same name', async () => {
     await open('Ana');
-    await user.click(await button('Add one'));
-    const dialog = await screen.findByRole('dialog', { name: 'Add one' });
+    await user.click(await button('Add item'));
+    const dialog = await screen.findByRole('dialog', { name: 'Add item' });
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'flour');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(await within(dialog).findByText('There is one with this name already.')).toBeInTheDocument();
+    expect(await within(dialog).findByText(/^Flour is in stock already: 2,?000.g\. What you enter here is added to it\.$/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Add to this item' })); // without an amount
+    expect(itemOf('Flour')?.amount).toBe(2000);
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' 2');
     await user.click(within(dialog).getByRole('button', { name: 'kg' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));

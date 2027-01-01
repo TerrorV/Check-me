@@ -46,6 +46,11 @@ export function proposalTitle({ kind, note }: Pick<ConsumptionProposal, 'kind' |
   return kind === 'recipe' ? recipeTitle(note, texts) : note;
 }
 
+/** What the history calls a movement. What an item was made with is a correction to InventoryService, and to people it was added. */
+export function movementTitle({ reason, sourceRef, waste }: Pick<StockMovement, 'reason' | 'sourceRef' | 'waste'>, { t }: Texts): string {
+  return t(waste === true ? 'inventory.useSoon.discard' : `inventory.movement.${sourceRef === 'item:create' ? 'intake' : reason}`);
+}
+
 /** A movement's note; a confirmed deduction passed its own on. */
 export function movementNote({ note, sourceRef }: Pick<StockMovement, 'note' | 'sourceRef'>, texts: Texts): string | null {
   return note !== null && sourceRef?.startsWith('consumption:') === true ? recipeTitle(note, texts) : note;

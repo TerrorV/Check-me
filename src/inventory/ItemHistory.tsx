@@ -13,7 +13,7 @@ import type { StockItem } from './client';
 import { formatExpiry } from './expiry';
 import { describeFailure } from './failures';
 import { ProblemAlert } from './ProblemAlert';
-import { formatChange, formatQuantity, formatWhen, movementMaker, movementNote } from './stockFormat';
+import { formatChange, formatQuantity, formatWhen, movementMaker, movementNote, movementTitle } from './stockFormat';
 import type { ItemHistoryState } from './useItemHistory';
 
 /** What is left of each best-before date; nothing for an item without any. */
@@ -83,7 +83,7 @@ export function ItemHistory({ item, state: { history, people, retry }, titleId }
               return (
                 <ListItem key={movement.id} divider disableGutters>
                   <ListItemText
-                    primary={`${t(movement.waste === true ? 'inventory.useSoon.discard' : `inventory.movement.${movement.reason}`)} ${change}`}
+                    primary={`${movementTitle(movement, texts)} ${change}`}
                     secondary={[
                       formatWhen(movement.createdAt, texts),
                       t('inventory.stock.after', { stock: formatQuantity(movement.amountAfter, item.baseUnit, texts) }),

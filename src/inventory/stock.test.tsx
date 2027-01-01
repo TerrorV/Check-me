@@ -100,7 +100,7 @@ describe('stock list', () => {
   it('says when there are no items yet', async () => {
     renderStock(new FakeInventoryApi());
 
-    expect(await screen.findByText('No items yet. Put away a purchase to add one.')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing is in stock yet. Tap “Add item” and enter what you have.')).toBeInTheDocument();
   });
 
   it('explains a failed load and tries again', async () => {

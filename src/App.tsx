@@ -448,6 +448,14 @@ function Shell({ inventoryApi, stores, receipts, account, photo }: ShellProps) {
           key={signedInAt === null ? 'device' : (household?.id ?? 'none')}
           page={inventoryPage}
           apiFor={inventoryApi}
+          onPhoto={
+            __FEATURE_RECOGNITION__
+              ? (id) => {
+                  window.location.hash = listHash(id); // first: a photo is not wanted any more on another page
+                  photo.ask({ listId: id, purpose: 'bought' });
+                }
+              : undefined
+          }
           accounts={signedInAt === null ? undefined : { account: signedInAt, household: inventoryHousehold }}
         />
       </Suspense>,

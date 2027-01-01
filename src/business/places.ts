@@ -32,16 +32,17 @@ export function isLastHash(hash: string): boolean {
   return (id === 'sell' || id === 'make') && page === 'last';
 }
 
-/** What is open in Stock besides the tables: an item at the side, or a spreadsheet that is brought in. */
-export type StockDetail = number | 'import' | null;
+/** What is open in Stock besides the tables: an item at the side, a spreadsheet that is brought in, or what is to be put away. */
+export type StockDetail = number | 'import' | 'putaway' | null;
 
 export const importHash = '#/stock/import';
+export const putAwayHash = '#/stock/putaway';
 
 export const itemHash = (itemId: number): string => `${placeHash('stock')}/${itemId}`;
 
 export function stockDetail(hash: string): StockDetail {
   const [id, detail = ''] = partsOf(hash);
-  return id !== 'stock' ? null : detail === 'import' ? detail : /^[1-9]\d{0,8}$/.test(detail) ? Number(detail) : null;
+  return id !== 'stock' ? null : detail === 'import' || detail === 'putaway' ? detail : /^[1-9]\d{0,8}$/.test(detail) ? Number(detail) : null;
 }
 
 /** The parts of Money, each with an address of its own: what is left of the sales is where it begins. */
