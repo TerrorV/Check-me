@@ -147,6 +147,11 @@ function useListFromLocation(store: ListStore, active: boolean, hasHousehold: bo
 
 const never = (): (() => void) => () => {};
 
+/** Whether it is being said what became of a receipt (`ReceiptNotice`). */
+function useTellsReceipt(receipts: ReceiptOutbox | undefined): boolean {
+  return useSyncExternalStore(receipts?.subscribe ?? never, () => (receipts?.getNotice() ?? null) !== null);
+}
+
 /** Whether this device knows a store, so that the stores are of use to someone who is not signed in. */
 function useKnowsStores(stores: SyncedStores | undefined): boolean {
   return useSyncExternalStore(
@@ -275,6 +280,7 @@ function Shell({ inventoryApi, stores, receipts, account, photo }: ShellProps) {
   const showsDocuments = household !== null && isDocumentsHash(hash);
   useListFromLocation(store, inventoryPage === null && storesPage === null && !showsHousehold && !showsDocuments, household !== null);
   const knowsStores = useKnowsStores(stores);
+  const tellsReceipt = useTellsReceipt(receipts);
   const householdId = household?.id;
   const showsInventoryPage = inventoryPage !== null;
   useEffect(() => {
@@ -307,6 +313,10 @@ function Shell({ inventoryApi, stores, receipts, account, photo }: ShellProps) {
   /** What stands between sharing and a list that only this device has. */
   const sharingNeeds = who === null ? null : (account?.sharingNeeds() ?? null);
   const isUnshared = sharingNeeds !== null && list?.onlyHere === true;
+
+  /** The open list is on this device only, and there are accounts: an inventory is a household's, and this list is in none. */
+  const cannotFeed =
+    __FEATURE_INVENTORY__ && who !== null && (who.me !== null || sharingNeeds === 'account') && registered === null && closed === null && list?.onlyHere === true;
 
   /** The session once the server is known to have accounts: from then on no address or key of this device is used. */
   const signedInAt = account !== undefined && who !== null && hasAccounts(who) ? account : null;
@@ -510,7 +520,15 @@ function Shell({ inventoryApi, stores, receipts, account, photo }: ShellProps) {
         ) : (
           <Fragment key={list.id}>
             {account !== undefined && <ListHeading account={account} list={list} onOpenList={() => setOpenDialog(true)} />}
-            <ListScreen list={list} inventory={listInventory} stores={stores} onPhoto={(purpose) => photo.ask({ listId: list.id, purpose })} />
+            <ListScreen
+              list={list}
+              inventory={listInventory}
+              // The inventory shows the chosen household, and the list can be another one's.
+              onOpenInventory={registered?.document.feedsInventory === true ? () => account?.chooseHousehold(registered.household.id) : undefined}
+              isBottomTaken={tellsReceipt}
+              stores={stores}
+              onPhoto={(purpose) => photo.ask({ listId: list.id, purpose })}
+            />
           </Fragment>
         )}
       </Container>
@@ -555,6 +573,7 @@ function Shell({ inventoryApi, stores, receipts, account, photo }: ShellProps) {
                 ? t('documents.share.notAdded')
                 : undefined
           }
+          inventoryNote={cannotFeed ? t('inventory.feeds.onlyHere') : undefined}
           onOpen={openList}
           onOpenStore={__FEATURE_STORES__ && stores !== undefined ? (id) => openInstead('store', storeHash(id)) : undefined}
           onInvitation={openInvitation}

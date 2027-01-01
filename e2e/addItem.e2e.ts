@@ -7,7 +7,8 @@ import { textProblems } from './textProblems.ts';
 
 // CM-146: how something gets into the inventory, through the gateway and the real InventoryService, at 360 px: a new household
 // adds an item by hand, connects a list from "Put away", ticks something off and puts it away; the same at the portal for
-// businesses, with somebody of the staff. CHECKME_E2E_SHOTS=<folder> keeps pictures, also in the other languages.
+// businesses, with somebody of the staff. A list that is made in the app feeds the inventory from the start, and says once where
+// what was ticked off is (CM-149). CHECKME_E2E_SHOTS=<folder> keeps pictures, also in the other languages.
 
 const { business, features } = loadBrand(brandNameFromEnv());
 test.skip(!features.inventory, 'this brand has the inventory section switched off');
@@ -17,6 +18,9 @@ const inOtherLanguages = {
   bg: { add: 'Добави продукт', connect: 'Свържи „Groceries“' },
   es: { add: 'Añadir producto', connect: 'Conectar «Groceries»' },
 } as const;
+
+/** That something ticked off waits in the inventory; the last one is what the page ends in. */
+const arrived = { bg: '1 продукт чака в наличностите', es: '1 producto espera en el inventario', en: '1 item is waiting in the inventory' } as const;
 
 async function fits(page: Page, name: string): Promise<void> {
   if (process.env.CHECKME_E2E_SHOTS !== undefined) {
@@ -88,16 +92,14 @@ test('a new household adds an item by hand, connects a list from "Put away", tic
   await expect(dialog).toHaveCount(0);
   await expect(rows(page)).toHaveText([/^RicePantry2\skg$/]);
 
-  // No list yet: one is made and connected with one button. Here there is one that is not connected.
+  // No list yet: one is made and connected with one button. Then there is one that is not connected, as from before CM-149.
   await page.getByRole('tab', { name: 'Put away' }).click();
   await expect(button(page, 'Make the list “Shopping”')).toBeVisible();
   await fits(page, 'en-no-list');
-  await goTo(page, 'Lists');
-  await button(page, 'New list').click();
-  await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Groceries');
-  await button(page, 'Create').click();
-  await expect(page.getByRole('heading', { name: 'Groceries' })).toBeVisible();
-  const list = page.url();
+  const id = crypto.randomUUID();
+  await call(page.context(), 'PUT', `/accounts/v1/parties/${home}/documents/${id}`, { kind: 'list', name: 'Groceries', access: 'members', feedsInventory: false });
+  await call(page.context(), 'POST', '/api/v2/lists', { id });
+  const list = `/#/l/${id}`;
   for (const [language, words] of Object.entries(inOtherLanguages)) {
     await page.evaluate((to) => localStorage.setItem('checkme.language', to), language);
     await page.goto('/#/inventory');
@@ -134,6 +136,46 @@ test('a new household adds an item by hand, connects a list from "Put away", tic
   await page.getByRole('tab', { name: 'Stock' }).click();
   await expect(rows(page)).toHaveText([/^milkNo location2\spcs$/, /^RicePantry2\skg$/]);
   expect(await itemsOf(page, home)).toHaveLength(2);
+});
+
+test('a new household makes a list, ticks an item and finds it in "Put away" without touching a setting', async ({ browser }) => {
+  const page = await openPage(browser);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(page, person('Ana'));
+  await createHousehold(page, 'Our home');
+  await button(page, 'New list').click();
+  await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Groceries');
+  await button(page, 'Create').click();
+  await expect(page.getByRole('heading', { name: 'Groceries' })).toBeVisible();
+  const field = page.getByLabel('Add or search');
+  for (const name of ['milk', 'bread']) {
+    await field.fill(name);
+    await field.press('Enter');
+  }
+  await page.getByRole('checkbox', { name: 'milk', exact: true }).click();
+  const line = page.getByRole('status').filter({ hasText: '1 item is waiting in the inventory' });
+  await expect(line).toBeVisible({ timeout: 30_000 });
+  await fits(page, 'en-arrived');
+  for (const [language, words] of Object.entries(arrived)) {
+    await page.evaluate((to) => {
+      localStorage.setItem('checkme.language', to);
+      // As on a device that has not said it yet.
+      Object.keys(localStorage).filter((key) => key.startsWith('checkme.arrivalsTold')).forEach((key) => localStorage.removeItem(key));
+    }, language);
+    await page.reload();
+    await expect(page.getByText(words)).toBeVisible({ timeout: 30_000 });
+    await fits(page, `${language}-arrived`);
+  }
+  await page.getByRole('status').getByRole('link').click();
+  await expect(page).toHaveURL(/#\/inventory$/);
+  await expect(page.getByRole('region', { name: 'milk', exact: true })).toBeVisible();
+  await expect(page.getByRole('region')).toHaveCount(1);
+
+  // Said once: not with the next one.
+  await page.goBack();
+  await page.getByRole('checkbox', { name: 'bread', exact: true }).click();
+  await page.waitForTimeout(6_000);
+  await expect(page.getByRole('status')).toHaveCount(0);
 });
 
 test('a list is made and connected from "Put away" where there is none', async ({ browser }) => {

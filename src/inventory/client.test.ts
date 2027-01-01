@@ -45,7 +45,7 @@ describe('InventoryService client', () => {
     expect(result).toEqual({
       ok: true,
       value: [
-        { id: 7, name: 'Milk', quantity: 2, unit: 'l', barcode: '4006381333931', createdAt: '2026-12-14T08:00:00Z', suggestedItemId: 3 },
+        { id: 7, listId: '254aff23-20dd-4438-a07c-1569d28eb70e', name: 'Milk', quantity: 2, unit: 'l', barcode: '4006381333931', createdAt: '2026-12-14T08:00:00Z', suggestedItemId: 3 },
       ],
     });
   });

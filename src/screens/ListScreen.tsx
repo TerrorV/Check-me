@@ -11,6 +11,7 @@ import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import ImageSearchRounded from '@mui/icons-material/ImageSearchRounded';
 import PhotoCameraRounded from '@mui/icons-material/PhotoCameraRounded';
 import { useTexts } from '../i18n/context';
+import { ArrivalNotice } from '../inventory/ArrivalNotice';
 import type { InventoryApi } from '../inventory/client';
 import type { PhotoPurpose } from '../photo/modes';
 import { EarlierPicture } from '../pictures/EarlierPicture';
@@ -36,6 +37,10 @@ interface ListScreenProps {
   readonly list: ListView;
   /** The inventory as it is now, for scanned barcodes; it gives null when there is none. */
   readonly inventory: () => InventoryApi | null;
+  /** What is ticked off goes to the inventory, for a list of a household that has this on; called on the way there. */
+  readonly onOpenInventory?: () => void;
+  /** Something about more than this list is being said at the bottom of the page. */
+  readonly isBottomTaken?: boolean;
   /** The stores this device knows, to shop by section; undefined without the feature. */
   readonly stores: SyncedStores | undefined;
   /** The camera is wanted for this list, or a photo; what is missing for one is asked for then (`PhotoTask`). */
@@ -47,7 +52,7 @@ interface ScanSession {
   readonly inventory: InventoryApi | null;
 }
 
-export function ListScreen({ list, inventory, stores, onPhoto }: ListScreenProps) {
+export function ListScreen({ list, inventory, onOpenInventory, isBottomTaken = false, stores, onPhoto }: ListScreenProps) {
   const { t } = useTexts();
   const store = useListStore();
   const pictures = usePictureKeeper(list.id);
@@ -75,6 +80,9 @@ export function ListScreen({ list, inventory, stores, onPhoto }: ListScreenProps
     const { status, itemId } = await store.add(name, amount);
     setAddedId(status === 'applied' ? itemId : null);
   };
+
+  const tellsPicture = isToldHere && change.state !== 'preparing' && change.state !== 'saving';
+  const offersEarlier = !isToldHere && added !== undefined && earlier !== null && editing === undefined;
 
   const toggle = (item: Item): void => {
     void store.setState(item.id, item.state === 'done' ? 'outstanding' : 'done');
@@ -179,7 +187,7 @@ export function ListScreen({ list, inventory, stores, onPhoto }: ListScreenProps
         )}
       </Stack>
       {/* Not in the stack: that would take away its distance from the bar of places. */}
-      {isToldHere && change.state !== 'preparing' && change.state !== 'saving' && (
+      {tellsPicture && (
         <Snackbar
           key={`${change.itemId} ${change.state}`}
           open
@@ -195,7 +203,7 @@ export function ListScreen({ list, inventory, stores, onPhoto }: ListScreenProps
           </Box>
         </Snackbar>
       )}
-      {!isToldHere && added !== undefined && earlier !== null && editing === undefined && (
+      {offersEarlier && (
         <Snackbar key={added.id} open autoHideDuration={10_000} onClose={(_, reason) => reason !== 'clickaway' && setAddedId(null)}>
           <Box sx={{ width: '100%' }}>
             <EarlierPicture
@@ -207,6 +215,9 @@ export function ListScreen({ list, inventory, stores, onPhoto }: ListScreenProps
             />
           </Box>
         </Snackbar>
+      )}
+      {__FEATURE_INVENTORY__ && onOpenInventory !== undefined && (
+        <ArrivalNotice key={list.id} list={list} inventory={inventory} isHeldBack={isBottomTaken || tellsPicture || offersEarlier} onOpen={onOpenInventory} />
       )}
     </>
   );

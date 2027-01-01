@@ -148,7 +148,7 @@ describe('making a list', () => {
     await user.click(await button('Create'));
     expect(await screen.findByRole('heading', { name: 'Weekend' })).toBeInTheDocument();
     const made = gateway.documentsOf(home).at(-1) as HouseholdDocument;
-    expect(made).toMatchObject({ kind: 'list', name: 'Weekend', access: 'members', feedsInventory: false });
+    expect(made).toMatchObject({ kind: 'list', name: 'Weekend', access: 'members', feedsInventory: true });
     expect(window.location.hash).toBe(`#/l/${made.id}`);
     await add('charcoal');
     await waitFor(() => expect(names(made.id)).toEqual(['charcoal']));
@@ -198,14 +198,14 @@ describe('sharing for an event', () => {
     const { home } = await openHome();
     await user.click(await button('Share for an event'));
     const dialog = await screen.findByRole('dialog', { name: 'Share for an event' });
-    expect(within(dialog).getByText(/Anyone with its link or QR code can see and change it, without an account\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Anyone with its link or QR code can see and change it, without an account\..* goes to your inventory, also by guests\. You can switch that off/)).toBeInTheDocument();
     expect((within(dialog).getByLabelText('Name') as HTMLInputElement).value).toMatch(/^Event, .*20\d\d$/);
     await fillName('Birthday');
     await user.click(within(dialog).getByRole('button', { name: 'Create and share' }));
 
     const shared = await screen.findByRole('dialog', { name: 'Birthday' });
     const made = gateway.documentsOf(home).at(-1) as HouseholdDocument;
-    expect(made).toMatchObject({ kind: 'list', name: 'Birthday', access: 'link' });
+    expect(made).toMatchObject({ kind: 'list', name: 'Birthday', access: 'link', feedsInventory: true });
     const address = `${window.location.origin}/#/l/${made.id}`;
     expect(within(shared).getByTestId('document-link')).toHaveTextContent(address);
     expect(await readQrCode(within(shared).getByRole('img', { name: 'QR code with the link to this list' }))).toEqual([address]);
@@ -213,7 +213,7 @@ describe('sharing for an event', () => {
     expect(gateway.checkme.has(made.id)).toBe(true); // whoever scans it now finds it
     await user.click(within(shared).getByRole('button', { name: 'Close' }));
     expect(await screen.findByRole('heading', { name: 'Birthday' })).toBeInTheDocument();
-    expect(screen.getByText('Anyone with the link can see and change it')).toBeInTheDocument();
+    expect(screen.getByText('Anyone with the link can see and change it · Ticked items go to the inventory')).toBeInTheDocument();
   });
 
   it('says so when the list could not be made at the server yet', async () => {

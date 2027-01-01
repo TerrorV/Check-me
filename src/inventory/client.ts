@@ -87,6 +87,8 @@ export interface DiscardRequest {
 /** A purchase read from the shopping list, waiting to be put away. */
 export interface IntakeEntry {
   readonly id: number;
+  /** The list it was ticked off on; not told to staff of a business. */
+  readonly listId?: string;
   readonly name: string;
   readonly quantity: number | null;
   readonly unit: string | null;
@@ -985,6 +987,7 @@ function toSuggestion(suggestion: Schemas['ReorderSuggestion']): ReorderSuggesti
 function toIntakeEntry(entry: Schemas['IntakeEntry']): IntakeEntry {
   return {
     id: entry.id ?? 0,
+    ...(entry.listId !== undefined && { listId: entry.listId }),
     name: entry.name ?? '',
     quantity: entry.quantity ?? null,
     unit: entry.unit ?? null,

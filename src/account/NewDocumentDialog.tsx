@@ -22,10 +22,12 @@ export function NewDocumentDialog({ account, household, kind, onCreated, onClose
   // The same for every try of one dialog, so that no try makes a second one.
   const [id] = useState(newId);
   const isEvent = kind === 'event';
+  // Unless somebody switches it off, in the options of the list (PLAN.md D38).
+  const feedsInventory = __FEATURE_INVENTORY__ && kind !== 'store';
   return (
     <NameDialog
       title={t(isEvent ? 'documents.event' : kind === 'list' ? 'app.newList' : 'documents.newStore')}
-      text={isEvent ? t('documents.event.text') : undefined}
+      text={isEvent ? [t('documents.event.text'), ...(feedsInventory ? [t('inventory.feeds.event')] : [])].join(' ') : undefined}
       submitLabel={t(isEvent ? 'documents.event.create' : 'account.newHousehold.create')}
       initialName={isEvent ? t('documents.event.name', { date: formatDate(new Date()) }) : ''}
       maxLength={maxDocumentNameLength}
@@ -35,6 +37,7 @@ export function NewDocumentDialog({ account, household, kind, onCreated, onClose
           kind: kind === 'store' ? 'store' : 'list',
           name,
           access: isEvent ? 'link' : 'members',
+          feedsInventory,
         });
         if (failure !== null) {
           return describeAccountFailure(failure, texts);

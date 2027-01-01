@@ -110,6 +110,14 @@ test('what is ticked on a list goes to the inventory of its household once that 
   for (const name of ['milk', 'bread', 'salt']) {
     await add(page, name);
   }
+  // A new list has it on (addItem.e2e.ts); here it starts without.
+  await openLists(page);
+  await button(page, 'Options for Groceries').click();
+  await page.getByRole('menuitem', { name: 'Inventory' }).click();
+  await page.getByRole('switch', { name: feeds }).uncheck();
+  await button(page, 'Save').click();
+  await expect(page.getByRole('link', { name: /^Groceries/ })).not.toContainText(feeds);
+  await page.getByRole('link', { name: /^Groceries/ }).click();
   await tick(page, 'milk', 1);
 
   await goTo(page, 'Inventory');

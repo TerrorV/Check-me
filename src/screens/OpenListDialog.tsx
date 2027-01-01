@@ -18,6 +18,8 @@ interface OpenListDialogProps {
   readonly currentLink: string | null;
   /** Who can open that link, where it is not simply everyone who has it. */
   readonly linkNote?: string;
+  /** Why what is ticked off on the open list goes to no inventory, where that is so. */
+  readonly inventoryNote?: string;
   /** Above the field: what to say instead of the link, and other lists to choose from. */
   readonly children?: ReactNode;
   readonly onOpen: (listId: string) => void;
@@ -28,7 +30,7 @@ interface OpenListDialogProps {
   readonly onClose: () => void;
 }
 
-export function OpenListDialog({ currentLink, linkNote, children, onOpen, onOpenStore, onInvitation, onClose }: OpenListDialogProps) {
+export function OpenListDialog({ currentLink, linkNote, inventoryNote, children, onOpen, onOpenStore, onInvitation, onClose }: OpenListDialogProps) {
   const { t } = useTexts();
   const [ref, setRef] = useState('');
   const [error, setError] = useState(false);
@@ -72,6 +74,11 @@ export function OpenListDialog({ currentLink, linkNote, children, onOpen, onOpen
               </>
             )}
             {children}
+            {inventoryNote !== undefined && (
+              <DialogContentText variant="body2" sx={{ mb: 2 }}>
+                {inventoryNote}
+              </DialogContentText>
+            )}
             <TextField
               // On a phone the focus opens the keyboard, which would cover the code.
               autoFocus={currentLink === null && children === undefined}
