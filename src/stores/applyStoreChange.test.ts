@@ -18,7 +18,7 @@ const store: StoreContent = {
 
 const order = (change: StoreChange) => applyStoreChange(store, change).store.sections.map((x) => x.id).join('');
 
-describe('applyStoreChange (stores-v2.md rules 2, 3, 4, 7 and 8)', () => {
+describe('applyStoreChange (stores-v2.md rules 2, 3, 4, 7, 8 and 9)', () => {
   it('trims names and compares them ignoring case, for Cyrillic too', () => {
     expect(applyStoreChange(store, { type: 'addSection', sectionId: 'd', name: ' МЛЯКО ' }).result).toEqual({
       status: 'rejected',
@@ -128,6 +128,39 @@ describe('applyStoreChange (stores-v2.md rules 2, 3, 4, 7 and 8)', () => {
       [{ type: 'setMap', map: { columns: 10, rows: 10, entrance: { x: 0, y: 10 } } }, 'out_of_bounds'],
     ])('rejects %j: %s', (change, reason) => {
       expect(applyStoreChange(drawn, change)).toEqual({ store: drawn, result: { status: 'rejected', reason } });
+    });
+  });
+
+  describe('the aisles (rule 9)', () => {
+    const inAisle = applyStoreChange(store, { type: 'setAisle', sectionId: 'a', aisle: 2 }).store;
+
+    it('gives a section an aisle, which others may share, another one, or none', () => {
+      expect(inAisle.sections).toEqual([{ ...store.sections[0], aisle: 2 }, store.sections[1], store.sections[2]]);
+      const shared = applyStoreChange(inAisle, { type: 'setAisle', sectionId: 'b', aisle: 2 }).store;
+      expect(shared.sections.map((x) => x.aisle)).toEqual([2, 2, undefined]);
+      expect(applyStoreChange(shared, { type: 'setAisle', sectionId: 'b', aisle: 7 }).store.sections[1].aisle).toBe(7);
+      const without = applyStoreChange(inAisle, { type: 'setAisle', sectionId: 'a' }).store;
+      expect(without).toEqual(store);
+      expect('aisle' in without.sections[0]).toBe(false);
+    });
+
+    it.each<StoreChange>([
+      { type: 'renameSection', sectionId: 'a', name: 'Bread' },
+      { type: 'moveSection', sectionId: 'a' },
+      { type: 'setBox', sectionId: 'a', box: { x: 1, y: 1, width: 1, height: 1 } },
+      { type: 'setBox', sectionId: 'a' },
+      { type: 'setMap', map: { columns: 12, rows: 12 } },
+      { type: 'setMap' },
+    ])('%j leaves it alone', (change) => {
+      const { store: after, result } = applyStoreChange(inAisle, change);
+      expect(result.status).toBe('applied');
+      expect(after.sections.find((x) => x.id === 'a')?.aisle).toBe(2);
+    });
+
+    it('changes nothing when it is so already, and refuses a section that is not there', () => {
+      expect(applyStoreChange(inAisle, { type: 'setAisle', sectionId: 'a', aisle: 2 })).toEqual({ store: inAisle, result: { status: 'noop' } });
+      expect(applyStoreChange(store, { type: 'setAisle', sectionId: 'a' })).toEqual({ store, result: { status: 'noop' } });
+      expect(applyStoreChange(store, { type: 'setAisle', sectionId: 'x', aisle: 1 }).result).toEqual({ status: 'rejected', reason: 'not_found' });
     });
   });
 

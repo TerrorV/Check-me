@@ -67,13 +67,13 @@ describe('the map itself', () => {
   it('is made from the store’s screen with a chosen size', async () => {
     seed({ Bakery: null }, null);
     const { user } = startApp('en', `#/s/${storeId}`);
-    const link = await screen.findByRole('link', { name: 'Store map' });
+    const link = await screen.findByRole('link', { name: 'Layout' });
     expect(link).toHaveAttribute('href', `#/s/${storeId}/map`);
     act(() => {
       window.location.hash = link.getAttribute('href') as string;
     });
-    expect(await screen.findByRole('heading', { name: 'Map: Lidl' })).toBeInTheDocument();
-    expect(screen.getByText(/^This store has no map yet/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Layout: Lidl' })).toBeInTheDocument();
+    expect(screen.getByText(/^This store has no layout yet/)).toBeInTheDocument();
 
     await user.click(button('Draw a map'));
     const columns = await screen.findByLabelText('Columns');
@@ -123,7 +123,7 @@ describe('the map itself', () => {
     await user.click(await findButton('Remove map'));
     const dialog = await screen.findByRole('alertdialog', { name: 'Remove the map?' });
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
-    expect(await screen.findByText(/^This store has no map yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/^This store has no layout yet/)).toBeInTheDocument();
     await waitFor(() => expect(serverMap()).toBeUndefined());
     expect(server.storeContent(storeId)?.sections).toEqual([{ id: sectionId(1), name: 'Bakery' }]);
   });
@@ -449,7 +449,7 @@ describe('several devices and no network', () => {
     server.changeStore(storeId, { type: 'setMap' });
     await act(() => phone.goOnline());
     expect(screen.getByText('The place of “Dairy” on the map was not saved: the map was removed on another device.')).toBeInTheDocument();
-    expect(screen.getByText(/^This store has no map yet/)).toBeInTheDocument();
+    expect(screen.getByText(/^This store has no layout yet/)).toBeInTheDocument();
   });
 });
 
@@ -458,7 +458,7 @@ describe('in the other languages', () => {
     {
       language: 'bg',
       labels: {
-        title: 'Карта: Lidl',
+        title: 'Разположение: Lidl',
         draw: 'Начертай карта',
         put: 'Сложи на картата: Мляко',
         box: '1 Мляко: колона 1, ред 1, широчина 3, височина 2',
@@ -470,7 +470,7 @@ describe('in the other languages', () => {
     {
       language: 'es',
       labels: {
-        title: 'Plano: Lidl',
+        title: 'Distribución: Lidl',
         draw: 'Dibujar un plano',
         put: 'Poner en el plano: Мляко',
         box: '1 Мляко: columna 1, fila 1, 3 de ancho, 2 de alto',

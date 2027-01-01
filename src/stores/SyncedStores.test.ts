@@ -234,6 +234,23 @@ describe('SyncedStores', () => {
     expect(view(stores)).toMatchObject({ unsent: 0, sections: [], refused: [{ name: 'Bread', reason: 'not_found' }] });
   });
 
+  it('names the section whose aisle the server did not take, unless it was to have none', async () => {
+    server.seedStore(storeId, 'Lidl', ['Bakery', 'Dairy', 'Drinks']);
+    server.changeStore(storeId, { type: 'setAisle', sectionId: sectionId(2), aisle: 1 });
+    const phone = newDevice();
+    const stores = phone.start();
+    await stores.show({ id: storeId });
+    phone.goOffline();
+    await stores.change(storeId, { type: 'setAisle', sectionId: sectionId(1), aisle: 2 });
+    await stores.change(storeId, { type: 'setAisle', sectionId: sectionId(2) });
+    await stores.change(storeId, { type: 'setAisle', sectionId: sectionId(3), aisle: 3 });
+    server.changeStore(storeId, { type: 'removeSection', sectionId: sectionId(1) });
+    server.changeStore(storeId, { type: 'removeSection', sectionId: sectionId(2) });
+    await phone.goOnline();
+    expect(view(stores)).toMatchObject({ unsent: 0, refused: [{ type: 'setAisle', name: 'Bakery', reason: 'not_found' }] });
+    expect(view(stores)?.sections).toEqual([{ id: sectionId(3), name: 'Drinks', aisle: 3 }]);
+  });
+
   it('drops only the op the server calls malformed', async () => {
     server.seedStore(storeId, 'Lidl');
     const phone = newDevice();

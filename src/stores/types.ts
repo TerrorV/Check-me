@@ -5,7 +5,7 @@ import type { MapBox, StoreMap } from './storeMap';
 
 type Schemas = components['schemas'];
 
-/** `box` is the section's place on the store's map; without it the section is not drawn. */
+/** `box` is the section's place on the store's map; without it the section is not drawn. `aisle` is the number of its aisle, if it is in one. */
 export type Section = Readonly<Schemas['SectionDto']>;
 export type Placement = Readonly<Schemas['PlacementDto']>;
 
@@ -32,7 +32,9 @@ export type StoreChange =
   /** Replaces the whole map, entrance included; the boxes stay. Without `map` it goes, with every box. */
   | { readonly type: 'setMap'; readonly map?: StoreMap }
   /** Without `box` the section is taken off the map. */
-  | { readonly type: 'setBox'; readonly sectionId: string; readonly box?: MapBox };
+  | { readonly type: 'setBox'; readonly sectionId: string; readonly box?: MapBox }
+  /** Without `aisle` the section is in no aisle any more. */
+  | { readonly type: 'setAisle'; readonly sectionId: string; readonly aisle?: number };
 
 export type StoreOp = StoreChange & { readonly opId: string };
 
@@ -47,7 +49,7 @@ export type StoreChangeResult =
 export interface RefusedChange {
   readonly opId: string;
   readonly type: StoreChange['type'];
-  /** The name the change was to give, or that of the section whose place on the map it was to change. */
+  /** The name the change was to give, or that of the section whose place on the map, or whose aisle, it was to change. */
   readonly name?: string;
   /** From the server; absent when it called the change malformed. */
   readonly reason?: string;

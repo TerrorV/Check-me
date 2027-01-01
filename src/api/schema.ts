@@ -288,6 +288,8 @@ export interface components {
             id: string;
             name: string;
             box?: components["schemas"]["BoxDto"];
+            /** Format: int32 */
+            aisle?: number;
         };
         StoreDto: {
             /** Format: uuid */
@@ -311,6 +313,8 @@ export interface components {
             barcode?: string;
             map?: components["schemas"]["MapDto"];
             box?: components["schemas"]["BoxDto"];
+            /** Format: int32 */
+            aisle?: number;
         };
         StoreOpResultDto: {
             /** Format: uuid */
@@ -329,7 +333,7 @@ export interface components {
         /** @enum {unknown} */
         StoreOpStatus: "applied" | "duplicate" | "noop" | "rejected";
         /** @enum {unknown} */
-        StoreOpType: "renameStore" | "addSection" | "renameSection" | "moveSection" | "removeSection" | "place" | "unplace" | "setMap" | "setBox";
+        StoreOpType: "renameStore" | "addSection" | "renameSection" | "moveSection" | "removeSection" | "place" | "unplace" | "setMap" | "setBox" | "setAisle";
         /** @enum {unknown} */
         Unit: "pcs" | "g" | "kg" | "ml" | "l";
     };

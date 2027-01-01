@@ -17,6 +17,7 @@ import ShareRounded from '@mui/icons-material/ShareRounded';
 import { useTexts } from '../i18n/context';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
 import { NameDialog } from '../screens/NameDialog';
+import { AislesScreen } from './AislesScreen';
 import { MapScreen } from './MapScreen';
 import { storeHash, storesHash, type StoresPage } from './route';
 import { ShareStoreDialog } from './ShareStoreDialog';
@@ -156,7 +157,7 @@ interface StoresSectionProps {
   readonly onInvitation: ((token: string) => void) | undefined;
 }
 
-/** The stores (PLAN.md D16): the ones this device knows, one store with its sections, and its map. */
+/** The stores (PLAN.md D16): the ones this device knows, one store with its sections, its aisles and its drawn layout. */
 export function StoresSection({ page, stores, household, needsAccount, onScannedList, onInvitation }: StoresSectionProps) {
   const { t } = useTexts();
   const storeId = page.kind === 'overview' ? null : page.id;
@@ -164,10 +165,12 @@ export function StoresSection({ page, stores, household, needsAccount, onScanned
   const views = useStoreViews(stores);
   const store = views?.find((view) => view.id === storeId);
   const name = store?.state === 'ready' ? store.name : null;
+  const toStore = { label: t('stores.map.back'), go: () => (window.location.hash = storeHash(storeId ?? '')) };
   const back = {
     overview: null,
     store: { label: t('stores.back'), go: () => (window.location.hash = storesHash) },
-    map: { label: t('stores.map.back'), go: () => (window.location.hash = storeHash(storeId ?? '')) },
+    aisles: toStore,
+    map: toStore,
   }[page.kind];
 
   return (
@@ -180,7 +183,13 @@ export function StoresSection({ page, stores, household, needsAccount, onScanned
             </IconButton>
           )}
           <Typography variant="h6" component="h1" sx={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-            {name === null ? t('stores.open') : page.kind === 'map' ? t('stores.map.title', { name }) : name}
+            {name === null
+              ? t('stores.open')
+              : page.kind === 'map'
+                ? t('stores.map.title', { name })
+                : page.kind === 'aisles'
+                  ? t('stores.aisles.title', { name })
+                  : name}
           </Typography>
           {store?.state === 'ready' && page.kind === 'store' && (
             <StoreActions key={store.id} stores={stores} store={store} household={household} needsAccount={needsAccount} />
@@ -196,6 +205,8 @@ export function StoresSection({ page, stores, household, needsAccount, onScanned
           <NotOpened stores={stores} why={store.state} />
         ) : page.kind === 'map' ? (
           <MapScreen key={store.id} stores={stores} store={store} />
+        ) : page.kind === 'aisles' ? (
+          <AislesScreen key={store.id} stores={stores} store={store} />
         ) : (
           <StoreScreen key={store.id} stores={stores} store={store} />
         )}

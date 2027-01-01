@@ -13,7 +13,7 @@ function refusedText({ t }: Texts, { type, name = '', reason }: RefusedChange): 
     case 'name_taken':
       return t('stores.refused.nameTaken', { name });
     case 'not_found':
-      return t(type === 'place' ? 'stores.refused.place' : 'stores.refused.sectionGone', { name });
+      return t(type === 'place' ? 'stores.refused.place' : type === 'setAisle' ? 'stores.refused.aisle' : 'stores.refused.sectionGone', { name });
     case 'store_full':
       return type === 'place'
         ? t('stores.refused.placesFull', { name, max: maxPlacements })

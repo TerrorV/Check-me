@@ -13,14 +13,17 @@ import type { Section } from './types';
 import { useDragReorder } from './useDragReorder';
 
 interface SectionListProps {
+  /** What the list is called. */
+  readonly label: string;
   readonly sections: readonly Section[];
   /** Puts a section before another one, or at the end; `before` says which, from the order there is by then. */
   readonly onMove: (sectionId: string, before: (ids: readonly string[]) => string | undefined) => Promise<unknown>;
-  readonly onEdit: (section: Section) => void;
+  /** Without it there is no button for that. */
+  readonly onEdit?: (section: Section) => void;
 }
 
-/** The sections in walking order; each can be dragged by its handle or moved with its arrows. */
-export function SectionList({ sections, onMove, onEdit }: SectionListProps) {
+/** Sections in walking order, all of a store or those of one aisle; each can be dragged by its handle or moved with its arrows. */
+export function SectionList({ label, sections, onMove, onEdit }: SectionListProps) {
   const { t } = useTexts();
   const ids = useMemo(() => sections.map((section) => section.id), [sections]);
   /** The section moved last, whose new place is read out. */
@@ -56,7 +59,7 @@ export function SectionList({ sections, onMove, onEdit }: SectionListProps) {
 
   return (
     <>
-      <List component="ol" ref={listRef} aria-label={t('stores.sections')} disablePadding>
+      <List component="ol" ref={listRef} aria-label={label} disablePadding>
         {sections.map((section, index) => (
           <ListItem
             key={section.id}
@@ -77,9 +80,11 @@ export function SectionList({ sections, onMove, onEdit }: SectionListProps) {
             <ListItemText primary={section.name} sx={{ overflowWrap: 'anywhere' }} />
             {arrow(section, index, 'up')}
             {arrow(section, index, 'down')}
-            <IconButton aria-label={t('list.edit', { name: section.name })} onClick={() => onEdit(section)}>
-              <EditRounded />
-            </IconButton>
+            {onEdit !== undefined && (
+              <IconButton aria-label={t('list.edit', { name: section.name })} onClick={() => onEdit(section)}>
+                <EditRounded />
+              </IconButton>
+            )}
           </ListItem>
         ))}
       </List>

@@ -10,12 +10,13 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AddRounded from '@mui/icons-material/AddRounded';
 import MapRounded from '@mui/icons-material/MapRounded';
+import SignpostRounded from '@mui/icons-material/SignpostRounded';
 import { useTexts } from '../i18n/context';
 import type { Texts } from '../i18n/messages';
 import { ConfirmDialog } from '../screens/ConfirmDialog';
 import { NameDialog } from '../screens/NameDialog';
 import { RefusedChanges } from './RefusedChanges';
-import { storeMapHash } from './route';
+import { storeAislesHash, storeMapHash } from './route';
 import { SectionList } from './SectionList';
 import { starterSections } from './starterSections';
 import type { SyncedStores } from './SyncedStores';
@@ -142,13 +143,19 @@ export function StoreScreen({ stores, store }: StoreScreenProps) {
         </>
       ) : (
         <>
-          <Button component="a" href={storeMapHash(store.id)} startIcon={<MapRounded />} sx={{ alignSelf: 'flex-start' }}>
-            {t('stores.map.open')}
-          </Button>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+            <Button component="a" variant="contained" href={storeAislesHash(store.id)} startIcon={<SignpostRounded />}>
+              {t('stores.aisles.open')}
+            </Button>
+            <Button component="a" href={storeMapHash(store.id)} startIcon={<MapRounded />}>
+              {t('stores.map.open')}
+            </Button>
+          </Box>
           <Typography variant="body2" color="text.secondary">
             {t('stores.sections.order')}
           </Typography>
           <SectionList
+            label={t('stores.sections')}
             sections={store.sections}
             onMove={(sectionId, before) =>
               stores.change(store.id, ({ sections }) => {

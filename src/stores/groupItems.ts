@@ -9,6 +9,32 @@ export interface ItemGroup {
   readonly items: readonly Item[];
 }
 
+/** What is shown under one heading while shopping: an aisle with the sections in it that have items, or one group without an aisle. */
+export interface AisleGroups {
+  readonly aisle: number | null;
+  readonly groups: readonly ItemGroup[];
+}
+
+/** Puts the groups of one aisle together, where the first of them is in walking order. */
+export function byAisle(groups: readonly ItemGroup[]): readonly AisleGroups[] {
+  const aisles = new Map<number, ItemGroup[]>();
+  const all: AisleGroups[] = [];
+  for (const group of groups) {
+    const aisle = group.section?.aisle;
+    const known = aisle === undefined ? undefined : aisles.get(aisle);
+    if (known !== undefined) {
+      known.push(group);
+      continue;
+    }
+    const together = [group];
+    all.push({ aisle: aisle ?? null, groups: together });
+    if (aisle !== undefined) {
+      aisles.set(aisle, together);
+    }
+  }
+  return all;
+}
+
 /**
  * The items by section, in walking order and without empty sections; the ones without a place come last. An item's
  * place is that of its barcode, else that of its name (stores-v2.md rule 6). Within a group the items keep their order.

@@ -43,19 +43,22 @@ function refusedChange(op: StoreOp, reason: string | undefined, sections: readon
   if (
     (op.type === 'addSection' && reason === 'name_taken') ||
     (op.type === 'removeSection' && reason === 'not_found') ||
-    (op.type === 'setBox' && op.box === undefined && reason === 'not_found')
+    (op.type === 'setBox' && op.box === undefined && reason === 'not_found') ||
+    (op.type === 'setAisle' && op.aisle === undefined && reason === 'not_found')
   ) {
     return null;
   }
-  const name = op.type === 'setBox' ? sections.find((x) => x.id === op.sectionId)?.name : 'name' in op ? op.name : undefined;
+  const name =
+    op.type === 'setBox' || op.type === 'setAisle' ? sections.find((x) => x.id === op.sectionId)?.name : 'name' in op ? op.name : undefined;
   return { opId: op.opId, type: op.type, ...(name !== undefined && { name }), ...(reason !== undefined && { reason }) };
 }
 
-/** Whether `later` says anew what `op` said about the map, so that `op` no longer matters. */
+/** Whether `later` says anew what `op` said about the map or an aisle, so that `op` no longer matters. */
 function replaces(later: StoreOp, op: StoreOp): boolean {
   return (
     (op.type === 'setMap' && later.type === 'setMap') ||
-    (op.type === 'setBox' && later.type === 'setBox' && later.sectionId === op.sectionId)
+    (op.type === 'setBox' && later.type === 'setBox' && later.sectionId === op.sectionId) ||
+    (op.type === 'setAisle' && later.type === 'setAisle' && later.sectionId === op.sectionId)
   );
 }
 
@@ -258,16 +261,21 @@ export class SyncedStores {
     return local;
   }
 
-  private async changeAll(storeId: string, changes: readonly (StoreChange | ((now: StoreContent) => StoreChange))[]): Promise<readonly StoreChangeResult[]> {
+  /** Like `change`, for several changes that are kept and sent together; as a function they all follow from how the store is now. */
+  async changeAll(
+    storeId: string,
+    given: readonly (StoreChange | ((now: StoreContent) => StoreChange))[] | ((now: StoreContent) => readonly StoreChange[]),
+  ): Promise<readonly StoreChangeResult[]> {
     const db = await this.ready;
     const entry = this.entries.get(storeId);
     if (entry === undefined) {
-      return changes.map(() => ({ status: 'rejected', reason: 'not_found' }));
+      return typeof given === 'function' ? [] : given.map(() => ({ status: 'rejected', reason: 'not_found' }));
     }
     const records: StoreOutboxRecord[] = [];
     let content = this.current(entry, [...this.outbox, ...this.storing]);
-    const results = changes.map((given) => {
-      const change = typeof given === 'function' ? given(content) : given;
+    const changes = typeof given === 'function' ? given(content) : given;
+    const results = changes.map((next) => {
+      const change = typeof next === 'function' ? next(content) : next;
       const { store, result } = applyStoreChange(content, change);
       content = store;
       if (result.status === 'applied') {

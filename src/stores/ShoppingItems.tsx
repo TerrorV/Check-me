@@ -6,6 +6,8 @@ import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import AddLocationAltRounded from '@mui/icons-material/AddLocationAltRounded';
 import FormatListBulletedRounded from '@mui/icons-material/FormatListBulletedRounded';
@@ -14,11 +16,14 @@ import PlaceRounded from '@mui/icons-material/PlaceRounded';
 import { useTexts } from '../i18n/context';
 import { ItemRow } from '../screens/ItemRow';
 import type { Item } from '../store/types';
-import { groupItems } from './groupItems';
+import { highestAisle } from './aisles';
+import { AisleSign } from './AisleSign';
+import { byAisle, groupItems, type ItemGroup } from './groupItems';
 import { readListStore, writeListStore } from './listStores';
 import { RefusedChanges } from './RefusedChanges';
 import { SectionPicker } from './SectionPicker';
 import { ShoppingMap } from './ShoppingMap';
+import { readStoreNotes, writeStoreNotes, type MapKind } from './storeNotes';
 import type { SyncedStores } from './SyncedStores';
 import { maxPlacements, type StoreView } from './types';
 import { useShown, useStoreViews } from './useStores';
@@ -63,12 +68,25 @@ interface ItemsProps {
 interface ItemsBySectionProps extends ItemsProps {
   readonly stores: SyncedStores;
   readonly store: StoreView;
-  /** Whether the user wants the map, which only shows when the store has one. */
+  /** Whether the user wants the map, which only shows when the store has aisles or a drawn layout. */
   readonly onMap: boolean;
   readonly onMapChange: (onMap: boolean) => void;
 }
 
-/** The items under the sections of the store, in walking order, or behind the sections on its map. */
+/** The section that had more items a moment ago: that is where the user is. Null while nothing was ticked off. */
+function useLastTicked(groups: readonly ItemGroup[]): string | null {
+  const [seen, setSeen] = useState<{ readonly groups: readonly ItemGroup[]; readonly sectionId: string | null }>({ groups, sectionId: null });
+  if (seen.groups === groups) {
+    return seen.sectionId;
+  }
+  const left = new Map(groups.map(({ section, items }) => [section?.id, items.length]));
+  const ticked = seen.groups.find(({ section, items }) => section !== null && (left.get(section.id) ?? 0) < items.length);
+  const sectionId = ticked?.section?.id ?? seen.sectionId;
+  setSeen({ groups, sectionId });
+  return sectionId;
+}
+
+/** The items under the sections of the store, in walking order and by aisle, or behind the sections on a map of it. */
 function ItemsBySection({ stores, store, items, onToggle, onEdit, onMap, onMapChange }: ItemsBySectionProps) {
   const { t } = useTexts();
   const headingId = useId();
@@ -79,14 +97,18 @@ function ItemsBySection({ stores, store, items, onToggle, onEdit, onMap, onMapCh
   const groups = useMemo(() => groupItems(store, items), [store, items]);
   // Gone when the item was ticked off or removed on another device meanwhile: the question closes.
   const placing = items.find((item) => item.id === placingId);
-  const map = onMap ? store.map : undefined;
+  const hasAisles = highestAisle(store.sections) > 0;
+  const [wanted, setWanted] = useState<MapKind>(() => readStoreNotes(store.id).map ?? 'aisles');
+  const kind: MapKind | null = hasAisles && (wanted === 'aisles' || store.map === undefined) ? 'aisles' : store.map !== undefined ? 'layout' : null;
+  const mapShown = onMap && kind !== null;
+  const fromId = useLastTicked(groups);
   const currentId = groups.find((group) => placing !== undefined && group.items.includes(placing))?.section?.id ?? null;
 
   const place = async (item: Item, sectionId: string): Promise<void> => {
     setPlacingId(null);
     setNoRoomFor(null);
     // On the map the item is out of sight then.
-    focusNextRef.current = sectionId === currentId || map !== undefined ? null : item.id;
+    focusNextRef.current = sectionId === currentId || mapShown ? null : item.id;
     const result = await stores.change(store.id, {
       type: 'place',
       name: item.name,
@@ -112,6 +134,23 @@ function ItemsBySection({ stores, store, items, onToggle, onEdit, onMap, onMapCh
       ))}
     </List>
   );
+  const groupOf = ({ section, items: rows }: ItemGroup, heading: 'h2' | 'h3') => {
+    const id = `${headingId}-${section?.id ?? 'unsorted'}`;
+    return (
+      <Box key={section?.id ?? 'unsorted'} sx={{ mt: 1 }}>
+        <Typography id={id} component={heading} variant="subtitle2" color="text.secondary" sx={{ px: 2, overflowWrap: 'anywhere' }}>
+          {section?.name ?? t('stores.shopping.unsorted')}
+          {section?.aisle !== undefined && (
+            <>
+              {' '}
+              <AisleSign aisle={section.aisle} />
+            </>
+          )}
+        </Typography>
+        {rowsOf(rows, section !== null, id)}
+      </Box>
+    );
+  };
   const notice = noRoomFor !== null && (
     <Alert severity="warning" onClose={() => setNoRoomFor(null)}>
       {t('stores.refused.placesFull', { name: noRoomFor, max: maxPlacements })}
@@ -121,7 +160,7 @@ function ItemsBySection({ stores, store, items, onToggle, onEdit, onMap, onMapCh
   return (
     <>
       <RefusedChanges stores={stores} store={store} />
-      {store.map !== undefined && (
+      {kind !== null && (
         // One button, so that the keyboard focus stays on it.
         <Button
           startIcon={onMap ? <FormatListBulletedRounded /> : <MapRounded />}
@@ -131,23 +170,54 @@ function ItemsBySection({ stores, store, items, onToggle, onEdit, onMap, onMapCh
           {t(onMap ? 'stores.shopping.list' : 'stores.shopping.map')}
         </Button>
       )}
-      {map !== undefined ? (
-        <ShoppingMap map={map} sections={store.sections} groups={groups} rowsOf={rowsOf} notice={notice} />
+      {mapShown && hasAisles && store.map !== undefined && (
+        <ToggleButtonGroup
+          exclusive
+          fullWidth
+          size="small"
+          color="primary"
+          value={kind}
+          aria-label={t('stores.shopping.mapKind')}
+          onChange={(_, value: MapKind | null) => {
+            if (value !== null) {
+              setWanted(value);
+              writeStoreNotes(store.id, { map: value });
+            }
+          }}
+        >
+          <ToggleButton value="aisles" sx={{ textTransform: 'none' }}>
+            {t('stores.aisles.open')}
+          </ToggleButton>
+          <ToggleButton value="layout" sx={{ textTransform: 'none' }}>
+            {t('stores.map.open')}
+          </ToggleButton>
+        </ToggleButtonGroup>
+      )}
+      {mapShown ? (
+        <ShoppingMap
+          map={kind === 'layout' ? (store.map ?? null) : null}
+          sections={store.sections}
+          groups={groups}
+          fromId={fromId}
+          rowsOf={rowsOf}
+          notice={notice}
+        />
       ) : (
         <>
           {notice}
           <section aria-label={t('list.outstanding')}>
-            {groups.map(({ section, items: rows }) => {
-              const id = `${headingId}-${section?.id ?? 'unsorted'}`;
-              return (
-                <Box key={section?.id ?? 'unsorted'} sx={{ mt: 1 }}>
-                  <Typography id={id} component="h2" variant="subtitle2" color="text.secondary" sx={{ px: 2, overflowWrap: 'anywhere' }}>
-                    {section?.name ?? t('stores.shopping.unsorted')}
+            {byAisle(groups).map(({ aisle, groups: together }) =>
+              aisle === null ? (
+                together.map((group) => groupOf(group, 'h2'))
+              ) : (
+                <Box key={aisle} sx={{ mt: 2 }}>
+                  <Typography component="h2" variant="subtitle1" sx={{ px: 2 }}>
+                    {t('stores.aisle', { aisle })}
                   </Typography>
-                  {rowsOf(rows, section !== null, id)}
+                  {together.map((group) => groupOf(group, 'h3'))}
                 </Box>
-              );
-            })}
+              ),
+            )}
           </section>
         </>
       )}

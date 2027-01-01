@@ -18,25 +18,13 @@ import type { Item } from '../store/types';
 import type { ItemGroup } from './groupItems';
 import { labelFits } from './labelFits';
 import { boxStyle, boxSx, gridSx, useCellSize } from './mapLayout';
-import { cellBox, type MapBox, type StoreMap } from './storeMap';
+import { ShoppingAisles } from './ShoppingAisles';
+import type { Stop } from './shoppingStop';
+import { cellBox, type StoreMap } from './storeMap';
 import type { Section } from './types';
 
 /** Stands for the items without a place, which are in no section. */
 const unsortedId = 'unsorted';
-
-/** A section, or the unsorted items, with what is still to get there. */
-interface Stop {
-  readonly id: string;
-  readonly name: string;
-  /** Its place in walking order, from 1; null for the unsorted items. */
-  readonly number: number | null;
-  readonly box: MapBox | undefined;
-  readonly items: readonly Item[];
-  /** The first section in walking order that still has items. */
-  readonly next: boolean;
-  /** How many items are left, whether it is the next one, and whether the map shows it. */
-  readonly details: string;
-}
 
 interface GridProps {
   readonly map: StoreMap;
@@ -44,7 +32,7 @@ interface GridProps {
   readonly onOpen: (stop: Stop) => void;
 }
 
-/** The map to look at and to tap: sections with items left are filled and have their count, the others are faint. */
+/** The drawn layout to look at and to tap: sections with items left are filled and have their count, the others are faint. */
 function Grid({ map, stops, onOpen }: GridProps) {
   const { t, formatNumber } = useTexts();
   const gridRef = useRef<HTMLDivElement>(null);
@@ -173,10 +161,13 @@ function Grid({ map, stops, onOpen }: GridProps) {
 }
 
 interface ShoppingMapProps {
-  readonly map: StoreMap;
+  /** The drawn layout to show; null: the aisles. */
+  readonly map: StoreMap | null;
   readonly sections: readonly Section[];
   /** The outstanding items, as `groupItems` gives them. */
   readonly groups: readonly ItemGroup[];
+  /** The section where something was ticked off last, or null. */
+  readonly fromId: string | null;
   /** The list of these items to tick off; `placed`: they are in a section. */
   readonly rowsOf: (items: readonly Item[], placed: boolean, labelledBy: string) => ReactNode;
   /** A message about the last tap. */
@@ -184,24 +175,27 @@ interface ShoppingMapProps {
 }
 
 /**
- * The store's map while shopping, and the same as a list: for a screen reader, for boxes too small for a name, and for
- * sections that are not on the map. A tap on a section shows its items.
+ * The store's map while shopping, its aisles or the drawn layout, and the same as a list: for a screen reader, for boxes
+ * too small for a name, and for sections that are not on the map. A tap on a section shows its items.
  */
-export function ShoppingMap({ map, sections, groups, rowsOf, notice }: ShoppingMapProps) {
+export function ShoppingMap({ map, sections, groups, fromId, rowsOf, notice }: ShoppingMapProps) {
   const { t, formatList } = useTexts();
   const id = useId();
   const listRef = useRef<HTMLUListElement>(null);
   const [opened, setOpened] = useState<{ readonly id: string; readonly hadItems: boolean } | null>(null);
 
   const nextId = groups.find(({ section }) => section !== null)?.section?.id;
+  const whereInAisles = ({ aisle }: Section): string =>
+    aisle === undefined ? t('stores.shopping.noAisle') : t('stores.shopping.inAisle', { aisle });
   const stopOf = (section: Section | null, number: number | null, items: readonly Item[]): Stop => {
     const next = section !== null && section.id === nextId;
+    const where = section === null ? null : map === null ? whereInAisles(section) : section.box === undefined ? t('stores.shopping.notDrawn') : null;
     const details = [
       items.length === 0 ? t('stores.shopping.nothing') : t('stores.shopping.left', { count: items.length }),
       ...(next ? [t('stores.shopping.isNext')] : []),
-      ...(section !== null && section.box === undefined ? [t('stores.shopping.notDrawn')] : []),
+      ...(where !== null ? [where] : []),
     ].join(', ');
-    return { id: section?.id ?? unsortedId, name: section?.name ?? t('stores.shopping.unsorted'), number, box: section?.box, items, next, details };
+    return { id: section?.id ?? unsortedId, name: section?.name ?? t('stores.shopping.unsorted'), number, box: section?.box, aisle: section?.aisle, items, next, where, details };
   };
   const itemsIn = (sectionId: string | undefined) => groups.find(({ section }) => section?.id === sectionId)?.items ?? [];
   const stops = [...sections.map((section, i) => stopOf(section, i + 1, itemsIn(section.id))), stopOf(null, null, itemsIn(undefined))];
@@ -231,7 +225,7 @@ export function ShoppingMap({ map, sections, groups, rowsOf, notice }: ShoppingM
       <Box role="status" sx={{ overflowWrap: 'anywhere' }}>
         <Typography variant="subtitle1" component="p">
           {next === undefined ? t('stores.shopping.onlyUnsorted') : t('stores.shopping.next', { name: next.name })}
-          {next !== undefined && next.box === undefined && ` (${t('stores.shopping.notDrawn')})`}
+          {next !== undefined && next.where !== null && ` (${next.where})`}
         </Typography>
       </Box>
       <Typography variant="body2" color="textSecondary">
@@ -239,7 +233,11 @@ export function ShoppingMap({ map, sections, groups, rowsOf, notice }: ShoppingM
       </Typography>
       {/* Room for the mark of the next section at the top. */}
       <Box sx={{ pt: 2, pb: 1 }}>
-        <Grid map={map} stops={stops} onOpen={show} />
+        {map === null ? (
+          <ShoppingAisles sections={sections} stops={stops} fromId={fromId} onOpen={show} />
+        ) : (
+          <Grid map={map} stops={stops} onOpen={show} />
+        )}
       </Box>
       <section>
         <Typography id={`${id}-left`} variant="subtitle2" component="h2">
@@ -249,9 +247,12 @@ export function ShoppingMap({ map, sections, groups, rowsOf, notice }: ShoppingM
           {withItems.map((stop) => (
             <ListItem key={stop.id} disablePadding>
               <ListItemButton onClick={() => show(stop)} sx={{ px: 1 }}>
-                <Box component="span" sx={{ minWidth: 32, fontWeight: 'bold' }}>
-                  {stop.number}
-                </Box>
+                {/* On the aisles, the numbers are those of the aisles. */}
+                {map !== null && (
+                  <Box component="span" sx={{ minWidth: 32, fontWeight: 'bold' }}>
+                    {stop.number}
+                  </Box>
+                )}
                 <ListItemText primary={stop.name} secondary={stop.details} sx={{ overflowWrap: 'anywhere' }} />
                 {stop.next && <DirectionsWalkRounded />}
               </ListItemButton>
@@ -260,7 +261,7 @@ export function ShoppingMap({ map, sections, groups, rowsOf, notice }: ShoppingM
         </List>
         {finished.length > 0 && (
           <Typography variant="body2" color="textSecondary" sx={{ px: 1, overflowWrap: 'anywhere' }}>
-            {t('stores.shopping.finished', { names: formatList(finished.map(({ number, name }) => `${number} ${name}`)) })}
+            {t('stores.shopping.finished', { names: formatList(finished.map(({ number, name }) => (map === null ? name : `${number} ${name}`))) })}
           </Typography>
         )}
       </section>

@@ -8,6 +8,7 @@ import { textProblems } from './textProblems.ts';
 // CM-082: stores against the real API: shared by link, edited offline, sections dragged with mouse and finger, and the
 // screens at 360 px in every language. CM-083: a list grouped by the sections of the store the user is in. CM-084: the
 // map drawn with a finger, the mouse and the keyboard, also offline. CM-085: the map while shopping.
+// CM-148: a store laid out by its aisles, and shopping along them.
 
 test.skip(!loadBrand(brandNameFromEnv()).features.stores, 'this brand has the stores switched off');
 
@@ -17,6 +18,10 @@ async function sectionsOnServer(request: APIRequestContext, storeId: string): Pr
   const response = await request.get(`/api/v2/stores/${storeId}`);
   expect(response.status()).toBe(200);
   return ((await response.json()) as { sections: { name: string }[] }).sections.map((section) => section.name);
+}
+
+async function sectionsWithAisle(request: APIRequestContext, storeId: string): Promise<(number | undefined)[]> {
+  return ((await (await request.get(`/api/v2/stores/${storeId}`)).json()) as { sections: { aisle?: number }[] }).sections.map((section) => section.aisle);
 }
 
 const rows = (page: Page) => page.getByRole('list', { name: 'Sections' }).getByRole('listitem');
@@ -256,7 +261,7 @@ test.describe('the map, on a phone', () => {
     const storeId = await newStore(page, 'Corner shop');
     await page.getByRole('button', { name: 'Add these sections' }).tap();
     await expect(rows(page)).toHaveCount(12);
-    await page.getByRole('link', { name: 'Store map' }).tap();
+    await page.getByRole('link', { name: 'Layout' }).tap();
     await page.getByRole('button', { name: 'Draw a map' }).tap();
     await page.getByRole('dialog').getByRole('button', { name: 'Draw a map' }).tap();
     const grid = page.getByRole('group', { name: 'Map with 10 columns and 12 rows' });
@@ -369,7 +374,7 @@ test('the map is drawn with the mouse and with the keyboard', async ({ page, req
   const storeId = await newStore(page, 'Corner shop');
   await addSection(page, 'Bakery');
   await addSection(page, 'Dairy');
-  await page.getByRole('link', { name: 'Store map' }).click();
+  await page.getByRole('link', { name: 'Layout' }).click();
   await page.getByRole('button', { name: 'Draw a map' }).click();
   await page.keyboard.press('Enter'); // the size as it is
   await page.getByRole('button', { name: 'Put on the map: Bakery' }).press('Enter');
@@ -493,18 +498,161 @@ test.describe('the map while shopping, on a phone', () => {
   });
 });
 
+test('one browser says what is in the aisles, the other one shops along them', async ({ browser, request }) => {
+  const errors: string[] = [];
+  const a = await openBrowser(browser, errors);
+  const storeId = await newStore(a, 'Corner shop');
+  for (const name of ['Drinks', 'Bakery', 'Snacks', 'Dairy', 'Till']) {
+    await addSection(a, name);
+  }
+  const aislesOnServer = async (): Promise<string[]> => {
+    const store = (await (await request.get(`/api/v2/stores/${storeId}`)).json()) as { sections: { name: string; aisle?: number }[] };
+    return store.sections.map(({ name, aisle }) => `${name} ${aisle ?? '-'}`);
+  };
+  await expect.poll(aislesOnServer).toEqual(['Drinks -', 'Bakery -', 'Snacks -', 'Dairy -', 'Till -']);
+
+  // The other browser has the store and a list with something from most sections.
+  const b = await openBrowser(browser, errors);
+  await b.goto(`/#/s/${storeId}`);
+  await expect(b.getByRole('heading', { name: 'Corner shop' })).toBeVisible();
+  const ids = ((await (await request.get(`/api/v2/stores/${storeId}`)).json()) as StoreOnServer).sections;
+  const places = { bread: 'Bakery', milk: 'Dairy', juice: 'Drinks', crisps: 'Snacks', gum: 'Till' };
+  const ops = Object.entries(places).map(([name, section]) => ({
+    opId: crypto.randomUUID(),
+    type: 'place',
+    name,
+    sectionId: ids.find((x) => x.name === section)?.id,
+  }));
+  expect((await request.post(`/api/v2/stores/${storeId}/ops`, { data: { ops } })).status()).toBe(200);
+  await b.getByRole('button', { name: 'Back to the stores' }).click();
+  await b.getByRole('link', { name: 'Lists' }).click();
+  for (const name of Object.keys(places)) {
+    await addItem(b, name);
+  }
+  await pickStore(b, 'Store you are in', 'Corner shop');
+  await expect.poll(() => groups(b)).toEqual(['Drinks: juice', 'Bakery: bread', 'Snacks: crisps', 'Dairy: milk', 'Till: gum']);
+  await expect(b.getByRole('button', { name: 'Map', exact: true })).toHaveCount(0);
+
+  // Two sections share aisle 1, two aisle 2, and the till is in none.
+  await a.getByRole('link', { name: 'Aisles' }).click();
+  await a.getByLabel('Number of aisles').fill('2');
+  await a.getByRole('checkbox', { name: 'Bakery' }).click();
+  await a.getByRole('checkbox', { name: 'Dairy' }).click();
+  await a.getByRole('button', { name: 'Aisle 2' }).click();
+  await a.getByRole('checkbox', { name: 'Drinks' }).click();
+  await a.getByRole('checkbox', { name: 'Snacks' }).click();
+  await expect.poll(aislesOnServer).toEqual(['Drinks 2', 'Bakery 1', 'Snacks 2', 'Dairy 1', 'Till -']);
+  // The first one in aisle 2 is dragged behind the other one.
+  await a.getByTestId('drag-Drinks').evaluate((x) => x.scrollIntoView({ block: 'center' }));
+  const handle = await middle(a.getByTestId('drag-Drinks'));
+  const over = await middle(a.getByTestId('drag-Snacks'));
+  await a.mouse.move(handle.x, handle.y);
+  await a.mouse.down();
+  await a.mouse.move(over.x, over.y + 5, { steps: 5 });
+  await a.mouse.up();
+  await expect.poll(aislesOnServer).toEqual(['Bakery 1', 'Snacks 2', 'Drinks 2', 'Dairy 1', 'Till -']);
+  await a.getByRole('button', { name: 'Walk the aisles' }).click();
+  await a.getByRole('dialog').getByRole('button', { name: 'Use this order' }).click();
+  await expect.poll(aislesOnServer).toEqual(['Bakery 1', 'Dairy 1', 'Snacks 2', 'Drinks 2', 'Till -']);
+
+  // The other one sees the sections of an aisle under one heading.
+  await b.evaluate(() => window.dispatchEvent(new Event('focus')));
+  const outline = () =>
+    b.getByRole('region', { name: 'Outstanding' }).evaluate((region) => [...region.querySelectorAll('h2, h3')].map((x) => `${x.tagName} ${x.textContent}`));
+  await expect.poll(outline).toEqual(['H2 Aisle 1', 'H3 Bakery 1', 'H3 Dairy 1', 'H2 Aisle 2', 'H3 Snacks 2', 'H3 Drinks 2', 'H2 Till']);
+
+  // And the corridors, though nobody has drawn anything: the first section of aisle 2 is at the bottom, next to the end of aisle 1.
+  await b.getByRole('button', { name: 'Map', exact: true }).click();
+  const map = b.getByRole('group', { name: 'Map of the aisles' });
+  const shelf = (name: string) => map.getByRole('button', { name: new RegExp(`^${name}: `) });
+  const at = async (name: string) => middle(shelf(name));
+  const [bakery, dairy, snacks, drinks] = [await at('Bakery'), await at('Dairy'), await at('Snacks'), await at('Drinks')];
+  expect(Math.abs(bakery.x - dairy.x)).toBeLessThan(1);
+  expect(bakery.y).toBeLessThan(dairy.y);
+  expect(snacks.x).toBeGreaterThan(dairy.x);
+  expect(Math.abs(snacks.y - dairy.y)).toBeLessThan(1);
+  expect(drinks.y).toBeLessThan(snacks.y);
+  await expect(shelf('Bakery')).toHaveAccessibleName('Bakery: 1 item, next, aisle 1');
+
+  const tick = async (section: string, item: string): Promise<void> => {
+    await shelf(section).click();
+    await b.getByRole('dialog', { name: section }).getByRole('checkbox', { name: item }).click();
+    await expect(b.getByRole('dialog')).toHaveCount(0);
+  };
+  const look = (name: string) => shelf(name).evaluate((element) => getComputedStyle(element).backgroundColor);
+  const filled = await look('Bakery');
+  await tick('Bakery', 'bread');
+  await expect(shelf('Dairy')).toHaveAccessibleName('Dairy: 1 item, next, aisle 1');
+  await tick('Dairy', 'milk');
+  // That was the last item of the aisle: it is faded, and the way leads into the other one.
+  await expect(shelf('Dairy')).toHaveAccessibleName('Dairy: nothing to get, aisle 1');
+  await expect(shelf('Snacks')).toHaveAccessibleName('Snacks: 1 item, next, aisle 2');
+  expect(await look('Dairy')).not.toBe(filled);
+  expect(await look('Snacks')).toBe(filled);
+  const onTheWay = () => map.getByRole('listitem').evaluateAll((all) => all.filter((x) => x.querySelector('[data-way]') !== null).map((x) => x.querySelector('button span')?.textContent));
+  await expect.poll(onTheWay).toEqual(['Dairy', 'Snacks']);
+  expect(errors).toEqual([]);
+});
+
+test.describe('the aisles on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 740 } });
+
+  test('a row stays under the finger, and many aisles scroll inside the map only', async ({ page, request }) => {
+    const storeId = await newStore(page, 'Corner shop');
+    await page.getByRole('button', { name: 'Add these sections' }).tap();
+    await expect(rows(page)).toHaveCount(12);
+    await page.getByRole('link', { name: 'Aisles' }).tap();
+    await page.getByLabel('Number of aisles').fill('8');
+    // Each one grows the map above, and the list stays where it is.
+    for (let i = 4; i < 8; i++) {
+      const row = page.getByRole('checkbox').nth(i);
+      await row.scrollIntoViewIfNeeded();
+      const before = (await row.boundingBox())?.y ?? 0;
+      await row.tap();
+      await expect(row).toBeChecked();
+      await expect.poll(async () => Math.abs(((await row.boundingBox())?.y ?? 0) - before)).toBeLessThan(1);
+    }
+    const map = page.getByRole('group', { name: 'Map of the aisles' });
+    await map.getByRole('button', { name: 'Aisle 8' }).tap();
+    await page.getByRole('checkbox').first().tap();
+    await expect.poll(async () => (await sectionsWithAisle(request, storeId)).filter((x) => x !== undefined)).toEqual([8, 1, 1, 1, 1]);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(map.getByRole('button', { name: 'Aisle 8' })).toBeInViewport({ ratio: 1 });
+    const widths = await map.evaluate((x) => [x.scrollWidth > x.clientWidth, document.documentElement.scrollWidth <= window.innerWidth]);
+    expect(widths).toEqual([true, true]);
+    if (shots !== undefined) {
+      await page.screenshot({ path: join(shots, 'aisles-many.png'), fullPage: true });
+    }
+
+    // While shopping the map opens at the next section, here in the last aisle.
+    await page.getByRole('button', { name: 'Back to the store' }).tap();
+    await page.getByRole('button', { name: 'Back to the stores' }).tap();
+    await page.getByRole('link', { name: 'Lists' }).tap();
+    await addItem(page, 'apples');
+    await pickStore(page, 'Store you are in', 'Corner shop');
+    await page.getByRole('button', { name: 'Choose a section for apples' }).tap();
+    await page.getByRole('dialog').getByRole('button', { name: 'Fruit and vegetables' }).tap();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Map', exact: true }).tap();
+    await expect(map.getByRole('button', { name: 'Fruit and vegetables: 1 item, next, aisle 8' })).toBeInViewport({ ratio: 1 });
+    if (shots !== undefined) {
+      await page.screenshot({ path: join(shots, 'aisles-many-shopping.png'), fullPage: true });
+    }
+  });
+});
+
 const languages = [
   {
     code: 'en',
-    labels: { stores: 'Stores', create: 'New store', submit: 'Create store', name: 'Name', starter: 'Add these sections', field: 'New section', edit: 'Edit', remove: 'Remove section', cancel: 'Cancel', share: 'Share store', close: 'Close', more: 'More', forget: 'Forget store', back: 'Back to the stores', link: 'Open by link', at: 'Store you are in', add: 'Add or search', choose: 'Choose a section for', map: 'Store map', draw: 'Draw a map', put: 'Put on the map:', entrance: 'Mark the entrance', size: 'Change size', columns: 'Columns', rows: 'Rows', save: 'Save', removeMap: 'Remove map', shoppingMap: 'Map', isNext: 'next' },
+    labels: { stores: 'Stores', create: 'New store', submit: 'Create store', name: 'Name', starter: 'Add these sections', field: 'New section', edit: 'Edit', remove: 'Remove section', cancel: 'Cancel', share: 'Share store', close: 'Close', more: 'More', forget: 'Forget store', back: 'Back to the stores', link: 'Open by link', at: 'Store you are in', add: 'Add or search', choose: 'Choose a section for', map: 'Layout', aisles: 'Aisles', aisleCount: 'Number of aisles', aisle: 'Aisle', walk: 'Walk the aisles', walkNow: 'Use this order', fewer: 'One aisle less', mapOfAisles: 'Map of the aisles', draw: 'Draw a map', put: 'Put on the map:', entrance: 'Mark the entrance', size: 'Change size', columns: 'Columns', rows: 'Rows', save: 'Save', removeMap: 'Remove map', shoppingMap: 'Map', isNext: 'next' },
   },
   {
     code: 'bg',
-    labels: { stores: 'Магазини', create: 'Нов магазин', submit: 'Създай магазин', name: 'Име', starter: 'Добави тези секции', field: 'Нова секция', edit: 'Редактирай', remove: 'Премахни секцията', cancel: 'Отказ', share: 'Сподели магазина', close: 'Затвори', more: 'Още', forget: 'Забрави магазина', back: 'Назад към магазините', link: 'Отвори по връзка', at: 'Магазинът, в който си', add: 'Добави/търси', choose: 'Избери секция:', map: 'Карта на магазина', draw: 'Начертай карта', put: 'Сложи на картата:', entrance: 'Отбележи входа', size: 'Промени размера', columns: 'Колони', rows: 'Редове', save: 'Запази', removeMap: 'Премахни картата', shoppingMap: 'Карта', isNext: 'следваща' },
+    labels: { stores: 'Магазини', create: 'Нов магазин', submit: 'Създай магазин', name: 'Име', starter: 'Добави тези секции', field: 'Нова секция', edit: 'Редактирай', remove: 'Премахни секцията', cancel: 'Отказ', share: 'Сподели магазина', close: 'Затвори', more: 'Още', forget: 'Забрави магазина', back: 'Назад към магазините', link: 'Отвори по връзка', at: 'Магазинът, в който си', add: 'Добави/търси', choose: 'Избери секция:', map: 'Разположение', aisles: 'Пътеки', aisleCount: 'Брой пътеки', aisle: 'Пътека', walk: 'Обиколи пътеките', walkNow: 'Използвай този ред', fewer: 'Една пътека по-малко', mapOfAisles: 'Карта на пътеките', draw: 'Начертай карта', put: 'Сложи на картата:', entrance: 'Отбележи входа', size: 'Промени размера', columns: 'Колони', rows: 'Редове', save: 'Запази', removeMap: 'Премахни картата', shoppingMap: 'Карта', isNext: 'следваща' },
   },
   {
     code: 'es',
-    labels: { stores: 'Tiendas', create: 'Tienda nueva', submit: 'Crear tienda', name: 'Nombre', starter: 'Añadir estas secciones', field: 'Sección nueva', edit: 'Editar', remove: 'Quitar sección', cancel: 'Cancelar', share: 'Compartir tienda', close: 'Cerrar', more: 'Más', forget: 'Olvidar tienda', back: 'Volver a las tiendas', link: 'Abrir con enlace', at: 'Tienda en la que estás', add: 'Añadir o buscar', choose: 'Elegir sección:', map: 'Plano de la tienda', draw: 'Dibujar un plano', put: 'Poner en el plano:', entrance: 'Marcar la entrada', size: 'Cambiar el tamaño', columns: 'Columnas', rows: 'Filas', save: 'Guardar', removeMap: 'Quitar el plano', shoppingMap: 'Plano', isNext: 'siguiente' },
+    labels: { stores: 'Tiendas', create: 'Tienda nueva', submit: 'Crear tienda', name: 'Nombre', starter: 'Añadir estas secciones', field: 'Sección nueva', edit: 'Editar', remove: 'Quitar sección', cancel: 'Cancelar', share: 'Compartir tienda', close: 'Cerrar', more: 'Más', forget: 'Olvidar tienda', back: 'Volver a las tiendas', link: 'Abrir con enlace', at: 'Tienda en la que estás', add: 'Añadir o buscar', choose: 'Elegir sección:', map: 'Distribución', aisles: 'Pasillos', aisleCount: 'Número de pasillos', aisle: 'Pasillo', walk: 'Recorrer los pasillos', walkNow: 'Usar este orden', fewer: 'Un pasillo menos', mapOfAisles: 'Plano de los pasillos', draw: 'Dibujar un plano', put: 'Poner en el plano:', entrance: 'Marcar la entrada', size: 'Cambiar el tamaño', columns: 'Columnas', rows: 'Filas', save: 'Guardar', removeMap: 'Quitar el plano', shoppingMap: 'Plano', isNext: 'siguiente' },
   },
 ];
 
@@ -562,11 +710,38 @@ for (const { code, labels } of languages) {
     await check();
     await button(labels.cancel).click();
     await button(labels.back).click();
-    await expect(page.getByRole('main').getByRole('link')).toBeVisible();
+    await expect(button(labels.link)).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link')).toHaveCount(1);
     await check();
 
-    // Its map.
+    // Its aisles: three of them, the last section and the one before it in the third.
     await page.getByRole('main').getByRole('link').click();
+    await page.getByRole('link', { name: labels.aisles, exact: true }).click();
+    await check();
+    await page.getByLabel(labels.aisleCount).fill('3');
+    const aisles = page.getByRole('group', { name: labels.mapOfAisles });
+    const inAisles: readonly (readonly number[])[] = [[0, 1, 2, 3], [5, 6], [12, 10, 11]];
+    for (const [i, rowsIn] of inAisles.entries()) {
+      await aisles.getByRole('button', { name: `${labels.aisle} ${i + 1}` }).click();
+      for (const row of rowsIn) {
+        await page.getByRole('checkbox').nth(row).click();
+        await expect(page.getByRole('checkbox').nth(row)).toBeChecked();
+      }
+    }
+    await button(labels.fewer).click();
+    await expect(page.getByRole('alert')).not.toBeEmpty();
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await check();
+    }
+    await button(labels.walk).click();
+    await check();
+    await button(labels.walkNow).click();
+    await expect(button(labels.walk)).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.goBack();
+
+    // Its map.
     await page.getByRole('link', { name: labels.map }).click();
     await check();
     await button(labels.draw).click();
@@ -616,12 +791,21 @@ for (const { code, labels } of languages) {
     await check();
     await page.getByRole('button', { name: new RegExp(`^${labels.choose} Straw`) }).click();
     await check();
-    await page.getByRole('dialog').getByRole('listitem').last().getByRole('button').click();
-    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(2);
+    // Into the section at the end of the third aisle.
+    await page.getByRole('dialog').getByRole('listitem').filter({ hasText: 'Strawberry' }).getByRole('button').click();
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText([`${labels.aisle} 3`, /./]);
     await check();
 
-    // The same on the map, where two boxes are over each other since the arrow key above.
+    // The same on the map of the aisles, which comes first.
     await button(labels.shoppingMap).click();
+    await expect(aisles.getByRole('button')).toHaveCount(9);
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await check();
+    }
+
+    // And on the layout, where two boxes are over each other since the arrow key above.
+    await button(labels.map).click();
     const map = page.getByTestId('shopping-map');
     await expect(map.getByRole('button')).toHaveCount(13);
     for (const colorScheme of ['dark', 'light'] as const) {

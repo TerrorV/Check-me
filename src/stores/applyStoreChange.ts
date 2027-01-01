@@ -20,7 +20,9 @@ interface Applied {
   readonly result: StoreChangeResult;
 }
 
-/** Applies one change the way the server does (stores-v2.md rules 2, 3, 4, 7 and 8), so the screen shows what the server will end up with. */
+const withoutBox = ({ id, name, aisle }: Section): Section => ({ id, name, ...(aisle !== undefined && { aisle }) });
+
+/** Applies one change the way the server does (stores-v2.md rules 2, 3, 4, 7, 8 and 9), so the screen shows what the server will end up with. */
 export function applyStoreChange(store: StoreContent, change: StoreChange): Applied {
   const applied = (part: Partial<StoreContent>): Applied => ({ store: { ...store, ...part }, result: { status: 'applied' } });
   const noop: Applied = { store, result: { status: 'noop' } };
@@ -43,7 +45,7 @@ export function applyStoreChange(store: StoreContent, change: StoreChange): Appl
       // Only a store with a map has boxes.
       return store.map === undefined
         ? noop
-        : applied({ map, sections: sections.map(({ id, name }): Section => ({ id, name })) });
+        : applied({ map, sections: sections.map(withoutBox) });
     }
     const drawn = [...sections.map((x) => x.box), map.entrance && cellBox(map.entrance)];
     if (drawn.some((box) => box !== undefined && !isOnMap(map, box))) {
@@ -129,8 +131,14 @@ export function applyStoreChange(store: StoreContent, change: StoreChange): Appl
       if (box !== undefined && store.map !== undefined && !isOnMap(store.map, box)) {
         return rejected('out_of_bounds');
       }
-      const drawn: Section = { id: section.id, name: section.name, ...(box !== undefined && { box }) };
+      const drawn: Section = { ...withoutBox(section), ...(box !== undefined && { box }) };
       return sameBox(section.box, box) ? noop : applied({ sections: sections.map((x) => (x === section ? drawn : x)) });
+    }
+    case 'setAisle': {
+      const { aisle } = change;
+      const { id, name, box } = section;
+      const moved: Section = { id, name, ...(box !== undefined && { box }), ...(aisle !== undefined && { aisle }) };
+      return aisle === section.aisle ? noop : applied({ sections: sections.map((x) => (x === section ? moved : x)) });
     }
   }
 }
